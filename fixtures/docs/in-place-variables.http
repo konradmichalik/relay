@@ -1,0 +1,12 @@
+# In-place variables are declared with @name = value and used as {{name}}.
+@genre = mystery
+@pageSize = 4
+
+### Use in-place variables
+GET {{host}}/docs/variables?genre={{genre}}&limit={{pageSize}}
+
+> {%
+    client.test("In-place values are substituted", function () {
+        client.assert(response.body.query.genre[0] === "mystery" && response.body.query.limit[0] === "4", "genre and limit should be substituted");
+    });
+%}

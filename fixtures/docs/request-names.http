@@ -1,0 +1,33 @@
+# Names can also be given with "# @name" and "# @name =".
+
+###
+# @name list-genres
+GET {{host}}/docs/names/genres
+
+> {%
+    client.test("Named with @name", function () {
+        client.assert(response.body.path === "/docs/names/genres", "path should be /docs/names/genres");
+    });
+%}
+
+###
+# @name = show-genre
+GET {{host}}/docs/names/genres/poetry
+
+> {%
+    client.test("Named with @name =", function () {
+        client.assert(response.body.path === "/docs/names/genres/poetry", "path should end with poetry");
+    });
+%}
+
+### Duplicate title
+GET {{host}}/docs/names/duplicate?n=1
+
+### Duplicate title
+GET {{host}}/docs/names/duplicate?n=2
+
+> {%
+    client.test("Second request with a duplicate name runs", function () {
+        client.assert(response.body.query.n[0] === "2", "n should be 2");
+    });
+%}

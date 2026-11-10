@@ -1,0 +1,23 @@
+# A handler stores a value with client.global.set, later requests read it as {{name}}.
+
+### Open a session
+POST {{host}}/docs/session?__body=%7B%22sessionId%22%3A%22s-9%22%7D
+
+> {%
+    client.global.set("sessionId", response.body.sessionId);
+    client.test("Session id is returned", function () {
+        client.assert(response.body.sessionId === "s-9", "sessionId should be s-9");
+    });
+%}
+
+### Use the session id
+GET {{host}}/docs/session/{{sessionId}}
+X-Session: {{sessionId}}
+
+> {%
+    client.test("Global is substituted in URL and header", function () {
+        client.assert(client.global.get("sessionId") === "s-9", "global should be s-9");
+        client.assert(response.body.path === "/docs/session/s-9", "path should contain the session id");
+        client.assert(response.body.headers["x-session"][0] === "s-9", "header should contain the session id");
+    });
+%}

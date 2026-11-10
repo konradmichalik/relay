@@ -1,0 +1,14 @@
+# Comment lines start with # or //.
+// Both forms work as whole-line comments before a request.
+
+### Comments before the request line
+# A hash comment.
+// A slash comment.
+GET {{host}}/docs/comments
+Accept: application/json
+
+> {%
+    client.test("Comments are not sent", function () {
+        client.assert(response.body.headers.accept[0] === "application/json", "accept header should be sent");
+    });
+%}

@@ -1,0 +1,62 @@
+# Loans of the Bookshelf API: reserve, extend and return books.
+# The write requests carry no body, the echo shows only method and path.
+#
+# Unnamed list of all loans.
+GET {{host}}/loans
+
+### Open loans
+# Only loans that are not returned yet.
+GET {{host}}/loans?status=open
+
+> {%
+    client.test("Open loans are filtered", function () {
+        client.assert(response.body.query.status[0] === "open", "status should be open");
+    });
+%}
+
+### Loan details
+# Sets the global "lastLoanPath", read only by the conformance harness.
+GET {{host}}/loans/l-305
+
+> {%
+    client.global.set("lastLoanPath", response.body.path);
+    client.test("Loan detail path", function () {
+        client.assert(response.body.path === "/loans/l-305", "path should be /loans/l-305");
+    });
+%}
+
+### Reserve a book
+# Reservation without a body.
+PUT {{host}}/loans/l-305/reservation
+
+> {%
+    client.test("Reservation uses PUT", function () {
+        client.assert(response.body.method === "PUT", "method should be PUT");
+    });
+%}
+
+### Extend a loan
+PUT {{host}}/loans/l-305/extension?days=14
+
+> {%
+    client.test("Extension asks for 14 days", function () {
+        client.assert(response.body.query.days[0] === "14", "days should be 14");
+    });
+%}
+
+### Loan history
+# Last ten entries.
+GET {{host}}/loans/history?limit=10
+
+### Overdue loans
+GET {{host}}/loans/overdue
+
+### Return a book
+# Ends the loan.
+DELETE {{host}}/loans/l-305
+
+> {%
+    client.test("Return uses DELETE", function () {
+        client.assert(response.body.method === "DELETE", "method should be DELETE");
+    });
+%}

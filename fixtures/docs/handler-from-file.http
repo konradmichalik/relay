@@ -1,0 +1,6 @@
+# A response handler can live in a separate JavaScript file: "> path/to/file.js".
+
+### Handler from a file
+GET {{host}}/docs/handler-file?source=file
+
+> handlers/check-echo.js

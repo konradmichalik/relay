@@ -1,0 +1,29 @@
+# Handlers can read the status code and response headers.
+
+### Created status
+POST {{host}}/docs/status?__status=201
+
+> {%
+    client.test("Status 201 is reported", function () {
+        client.assert(response.status === 201, "status should be 201");
+    });
+%}
+
+### Not found status
+GET {{host}}/docs/status/missing?__status=404
+
+> {%
+    client.test("Status 404 is reported", function () {
+        client.assert(response.status === 404, "status should be 404");
+    });
+%}
+
+### Response header
+GET {{host}}/docs/status/header?__header=X-Shelf-Version:7
+
+> {%
+    client.log("content type: " + response.headers.valueOf("Content-Type"));
+    client.test("Response header is readable", function () {
+        client.assert(response.headers.valueOf("X-Shelf-Version") === "7", "X-Shelf-Version should be 7");
+    });
+%}

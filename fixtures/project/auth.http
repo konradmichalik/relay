@@ -1,0 +1,66 @@
+# Authentication for the Bookshelf API (invented domain).
+# The login returns a token that the next requests send as a bearer token.
+# The password comes from the private env file and is a fake value.
+#
+# Unnamed health check, addressed by position.
+GET {{host}}/health
+
+### Log in as a reader
+# Sets the global "token".
+# The echo server answers with the __body control parameter, so the token is fixed.
+POST {{host}}/auth/login?__body=%7B%22token%22%3A%22fixture-token-1%22%7D
+Content-Type: application/json
+
+{
+  "user": "reader",
+  "password": "{{password}}"
+}
+
+> {%
+    client.global.set("token", response.body.token);
+    client.test("Login returns a token", function () {
+        client.assert(response.body.token === "fixture-token-1", "token should be fixture-token-1");
+    });
+%}
+
+### Current account
+# Sends the token from the login handler.
+GET {{host}}/account
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("Account request carries the bearer token", function () {
+        client.assert(response.body.headers.authorization[0] === "Bearer fixture-token-1", "authorization header should carry the token");
+    });
+%}
+
+### Account loans
+# Same token, with a page size.
+GET {{host}}/account/loans?limit=5
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("Loans are requested with limit 5", function () {
+        client.assert(response.body.query.limit[0] === "5", "limit should be 5");
+    });
+%}
+
+### Session status
+# No token on purpose.
+GET {{host}}/auth/session
+
+> {%
+    client.test("Session status uses GET", function () {
+        client.assert(response.body.method === "GET", "method should be GET");
+    });
+%}
+
+### Password policy
+# Public endpoint, no token needed.
+GET {{host}}/auth/policy?format=short
+
+> {%
+    client.test("Policy format is short", function () {
+        client.assert(response.body.query.format[0] === "short", "format should be short");
+    });
+%}

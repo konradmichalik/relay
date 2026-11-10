@@ -1,0 +1,81 @@
+# Catalog of the Bookshelf API: books, authors and genres.
+# All responses are echoes, so the checks look at what was sent.
+#
+# Unnamed overview request.
+GET {{host}}/catalog
+
+### List books
+# First page with two entries.
+GET {{host}}/catalog/books?limit=2
+
+> {%
+    client.test("Book list asks for two entries", function () {
+        client.assert(response.body.query.limit[0] === "2", "limit should be 2");
+    });
+%}
+
+### List books, second page
+GET {{host}}/catalog/books?limit=2&page=2
+
+> {%
+    client.test("Second page is requested", function () {
+        client.assert(response.body.query.page[0] === "2", "page should be 2");
+    });
+%}
+
+### Find a book by id
+# Remembers the id for the detail request below.
+GET {{host}}/catalog/books?id=b-1042
+
+> {%
+    client.global.set("bookId", response.body.query.id[0]);
+    client.test("Book id is echoed", function () {
+        client.assert(response.body.query.id[0] === "b-1042", "id should be b-1042");
+    });
+%}
+
+### Book details
+# Uses the id set by the previous handler.
+GET {{host}}/catalog/books/{{bookId}}
+
+> {%
+    client.test("Detail path contains the book id", function () {
+        client.assert(response.body.path === "/catalog/books/b-1042", "path should end with the book id");
+    });
+%}
+
+### Book cover metadata
+# No handler, the request only has to be sent.
+GET {{host}}/catalog/books/b-1042/cover
+
+### List authors
+# Sorted by family name.
+GET {{host}}/catalog/authors?sort=family
+
+> {%
+    client.test("Authors are sorted by family name", function () {
+        client.assert(response.body.query.sort[0] === "family", "sort should be family");
+    });
+%}
+
+### Author details
+GET {{host}}/catalog/authors/a-77
+
+### List genres
+GET {{host}}/catalog/genres
+
+> {%
+    client.test("Genre list path", function () {
+        client.assert(response.body.path === "/catalog/genres", "path should be /catalog/genres");
+    });
+%}
+
+### Search the catalog
+# Free text search, one word.
+GET {{host}}/catalog/search?q=lighthouse
+
+> {%
+    client.test("Search term is sent", function () {
+        client.assert(response.body.query.q[0] === "lighthouse", "q should be lighthouse");
+    });
+%}

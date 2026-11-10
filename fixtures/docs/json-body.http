@@ -1,0 +1,17 @@
+# The body starts after one blank line below the headers.
+
+### Create a review
+POST {{host}}/docs/reviews
+Content-Type: application/json
+
+{
+  "bookId": "b-2001",
+  "stars": 4,
+  "text": "Quiet and well paced."
+}
+
+> {%
+    client.test("JSON body is sent", function () {
+        client.assert(response.body.body.bookId === "b-2001" && response.body.body.stars === 4, "body should be echoed as JSON");
+    });
+%}

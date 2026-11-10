@@ -1,0 +1,59 @@
+# Shelves of the Bookshelf API: reading lists kept per reader.
+# One request asks the echo server for a 404 to cover status checks.
+#
+# Unnamed list of all shelves.
+GET {{host}}/shelves
+
+### Pick a shelf
+# Remembers the shelf name for the next request.
+GET {{host}}/shelves?name=evening-reading
+
+> {%
+    client.global.set("shelf", response.body.query.name[0]);
+    client.test("Shelf name is echoed", function () {
+        client.assert(response.body.query.name[0] === "evening-reading", "name should be evening-reading");
+    });
+%}
+
+### Shelf contents
+# Uses the global "shelf".
+GET {{host}}/shelves/{{shelf}}/books
+
+> {%
+    client.test("Shelf path uses the remembered name", function () {
+        client.assert(response.body.path === "/shelves/evening-reading/books", "path should contain the shelf name");
+    });
+%}
+
+### Shelf statistics
+# Same shelf, written out literally.
+GET {{host}}/shelves/evening-reading/stats
+
+> {%
+    client.test("Statistics path", function () {
+        client.assert(response.body.path === "/shelves/evening-reading/stats", "path should end with stats");
+    });
+%}
+
+### Archived shelf
+# The echo server is told to answer 404.
+GET {{host}}/shelves/archived?__status=404
+
+> {%
+    client.test("Archived shelf is not found", function () {
+        client.assert(response.status === 404 && response.body.path === "/shelves/archived", "status should be 404");
+    });
+%}
+
+### Shared shelves
+GET {{host}}/shelves/shared
+
+### Remove a shelf
+# Ends the file with a write request.
+DELETE {{host}}/shelves/old-favourites
+
+> {%
+    client.test("Removal uses DELETE", function () {
+        client.assert(response.body.method === "DELETE", "method should be DELETE");
+    });
+%}

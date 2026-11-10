@@ -1,0 +1,17 @@
+# Short-form GET: a line with only the URL is a GET request.
+{{host}}/docs/short-form
+
+> {%
+    client.test("Short form is sent as GET", function () {
+        client.assert(response.body.method === "GET", "method should be GET");
+    });
+%}
+
+###
+{{host}}/docs/short-form?page=3
+
+> {%
+    client.test("Short form keeps the query", function () {
+        client.assert(response.body.query.page[0] === "3", "page should be 3");
+    });
+%}

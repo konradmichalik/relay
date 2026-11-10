@@ -1,0 +1,12 @@
+# A long URL can continue on indented lines that start with ? or &.
+
+### Search with a multi-line URL
+GET {{host}}/docs/search
+    ?q=harbour
+    &limit=3
+
+> {%
+    client.test("Indented URL lines are joined", function () {
+        client.assert(response.body.path === "/docs/search" && response.body.query.q[0] === "harbour" && response.body.query.limit[0] === "3", "query should be joined");
+    });
+%}
