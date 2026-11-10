@@ -390,3 +390,16 @@ fn closed_stdout_does_not_panic() {
     assert!(!stderr.contains("panicked"), "{stderr}");
     assert_eq!(out.status.code(), Some(0), "{stderr}");
 }
+
+#[test]
+fn json_report_keeps_the_documented_field_order() {
+    let ws = Workspace::new(PASSING);
+
+    let out = ws.relay(&["run", "api.http", "--env", "local", "--json"]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let at = |key: &str| stdout.find(&format!("\"{key}\"")).expect(key);
+    assert!(at("schemaVersion") < at("tool"), "{stdout}");
+    assert!(at("tool") < at("run"), "{stdout}");
+    assert!(at("run") < at("results"), "{stdout}");
+}
