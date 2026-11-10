@@ -1,0 +1,283 @@
+use std::error::Error as StdError;
+use std::sync::Arc;
+use std::time::Duration;
+
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
+use hyper::body::Body;
+use hyper::header::{ACCEPT, CONTENT_LENGTH, HOST, HeaderName, HeaderValue};
+use hyper::{Method, Request};
+use hyper_util::rt::TokioIo;
+use rustls::ClientConfig;
+use rustls::pki_types::CertificateDer;
+use rustls_platform_verifier::Verifier;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+use tokio_rustls::TlsConnector;
+
+use super::connect;
+use super::error::{Phase, TransportError, TransportErrorKind};
+use super::redirect::{self, Hop, MAX_REDIRECTS};
+use super::target::{self, Scheme, Target};
+use super::{Engine, ResolvedRequest, Response};
+use crate::exchange::{RequestOptions, Timings};
+
+/// Bodies are collected in memory; the cap keeps a broken or hostile server from exhausting it.
+const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;
+
+/// HTTP/1.1 engine on hyper with platform TLS verification. Cheap to share; holds no connections.
+#[derive(Clone)]
+pub struct HttpEngine {
+    tls: TlsConnector,
+}
+
+impl HttpEngine {
+    /// An engine that trusts the platform trust store (macOS keychain incl. mkcert roots).
+    pub fn new() -> Result<Self, TransportError> {
+        Self::with_extra_roots(Vec::new())
+    }
+
+    /// An engine that trusts `roots` in addition to the platform trust store.
+    pub fn with_extra_roots(roots: Vec<CertificateDer<'static>>) -> Result<Self, TransportError> {
+        let tls_error = |error: rustls::Error| {
+            TransportError::new(
+                TransportErrorKind::Tls,
+                format!("TLS setup failed: {error}"),
+            )
+        };
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let verifier =
+            Verifier::new_with_extra_roots(roots, provider.clone()).map_err(tls_error)?;
+        let mut config = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(tls_error)?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(verifier))
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Ok(Self {
+            tls: TlsConnector::from(Arc::new(config)),
+        })
+    }
+
+    async fn send_following(&self, request: &ResolvedRequest) -> Result<Response, TransportError> {
+        let started = Instant::now();
+        let mut hop = Hop {
+            method: request.method.clone(),
+            url: request.url.clone(),
+            headers: request.headers.clone(),
+            body: request.body.clone(),
+        };
+        let mut redirects = 0;
+        loop {
+            let target = target::parse(&hop.url)?;
+            let mut response = self.exchange(&target, &hop, &request.options).await?;
+            let next = request
+                .options
+                .follow_redirects
+                .then(|| redirect::next_hop(&hop, &target, &response))
+                .flatten();
+            let Some(next) = next else {
+                response.timings.total = started.elapsed();
+                return Ok(response);
+            };
+            refuse_downgrade(&target, &next)?;
+            if redirects == MAX_REDIRECTS {
+                return Err(TransportError::new(
+                    TransportErrorKind::TooManyRedirects,
+                    format!("more than {MAX_REDIRECTS} redirects, last to {}", next.url),
+                ));
+            }
+            redirects += 1;
+            hop = next;
+        }
+    }
+
+    /// One request on a fresh connection. Timings cover this hop only; the caller sets the total.
+    async fn exchange(
+        &self,
+        target: &Target,
+        hop: &Hop,
+        options: &RequestOptions,
+    ) -> Result<Response, TransportError> {
+        let request = build_request(target, hop)?;
+        let opened = connect::open(target, &self.tls, options.connection_timeout).await?;
+        let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
+            .title_case_headers(true)
+            .handshake::<_, Full<Bytes>>(TokioIo::new(opened.stream))
+            .await
+            .map_err(|error| TransportError::from_hyper(&error, Phase::Connect))?;
+        let _driver = AbortOnDrop(tokio::spawn(connection));
+
+        let limit = options.read_timeout;
+        let started = Instant::now();
+        let response = read_phase(limit, Phase::FirstByte, sender.send_request(request)).await?;
+        let first_byte = started.elapsed();
+
+        let (parts, body) = response.into_parts();
+        let started = Instant::now();
+        let body = tokio::time::timeout(limit, collect_limited(body, MAX_BODY_BYTES))
+            .await
+            .map_err(|_| TransportError::timeout(Phase::Download, limit))??;
+        let download = started.elapsed();
+
+        Ok(Response {
+            status: parts.status.as_u16(),
+            headers: parts
+                .headers
+                .iter()
+                .map(|(name, value)| {
+                    let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+                    (name.as_str().to_owned(), value)
+                })
+                .collect(),
+            body: body.to_vec(),
+            timings: Timings {
+                dns: Some(opened.dns),
+                connect: Some(opened.connect),
+                tls: opened.tls,
+                first_byte: Some(first_byte),
+                download: Some(download),
+                total: Duration::ZERO,
+            },
+        })
+    }
+}
+
+impl Engine for HttpEngine {
+    fn send(
+        &self,
+        request: &ResolvedRequest,
+    ) -> impl Future<Output = Result<Response, TransportError>> + Send {
+        self.send_following(request)
+    }
+}
+
+/// The connection task only lives as long as the exchange; a timeout must not leave it running.
+struct AbortOnDrop(JoinHandle<Result<(), hyper::Error>>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+async fn read_phase<T>(
+    limit: Duration,
+    phase: Phase,
+    work: impl Future<Output = Result<T, hyper::Error>>,
+) -> Result<T, TransportError> {
+    tokio::time::timeout(limit, work)
+        .await
+        .map_err(|_| TransportError::timeout(phase, limit))?
+        .map_err(|error| TransportError::from_hyper(&error, phase))
+}
+
+async fn collect_limited<B>(body: B, max: usize) -> Result<Bytes, TransportError>
+where
+    B: Body,
+    B::Error: Into<Box<dyn StdError + Send + Sync>>,
+{
+    let too_large = || {
+        TransportError::new(
+            TransportErrorKind::BodyTooLarge,
+            format!("response body exceeds {max} bytes"),
+        )
+        .in_phase(Phase::Download)
+    };
+    // A declared length above the cap fails before anything is downloaded.
+    if usize::try_from(body.size_hint().lower()).map_or(true, |lower| lower > max) {
+        return Err(too_large());
+    }
+    match Limited::new(body, max).collect().await {
+        Ok(collected) => Ok(collected.to_bytes()),
+        Err(error) if error.is::<LengthLimitError>() => Err(too_large()),
+        Err(error) => Err(match error.downcast::<hyper::Error>() {
+            Ok(error) => TransportError::from_hyper(&error, Phase::Download),
+            Err(other) => TransportError::new(TransportErrorKind::Io, other.to_string())
+                .in_phase(Phase::Download),
+        }),
+    }
+}
+
+fn build_request(target: &Target, hop: &Hop) -> Result<Request<Full<Bytes>>, TransportError> {
+    let invalid =
+        |message: String| TransportError::new(TransportErrorKind::InvalidRequest, message);
+    let body = hop.body.clone().unwrap_or_default();
+    let body_length = body.len();
+    let mut request = Request::new(Full::new(Bytes::from(body)));
+    *request.method_mut() = Method::from_bytes(hop.method.as_bytes())
+        .map_err(|_| invalid(format!("invalid method: {}", hop.method)))?;
+    *request.uri_mut() = target.uri.clone();
+
+    let has = |name: &HeaderName| hop.headers.iter().any(|(given, _)| name == given.as_str());
+    let headers = request.headers_mut();
+    if !has(&HOST) {
+        let host = HeaderValue::from_str(&target.authority)
+            .map_err(|_| invalid("invalid host in the URL".to_owned()))?;
+        headers.append(HOST, host);
+    }
+    for (name, value) in &hop.headers {
+        let header_name = HeaderName::from_bytes(name.as_bytes())
+            .map_err(|_| invalid(format!("invalid header name: {name}")))?;
+        let header_value = HeaderValue::from_bytes(value.as_bytes())
+            .map_err(|_| invalid(invalid_value_message(name, value)))?;
+        headers.append(header_name, header_value);
+    }
+    // ijhttp sends this default; servers that negotiate content depend on it.
+    if !has(&ACCEPT) {
+        headers.append(ACCEPT, HeaderValue::from_static("*/*"));
+    }
+    if hop.body.is_some() && !has(&CONTENT_LENGTH) {
+        headers.append(CONTENT_LENGTH, HeaderValue::from(body_length));
+    }
+    Ok(request)
+}
+
+/// Values may come from private env files, so the message points at the byte instead of
+/// quoting the value.
+fn invalid_value_message(name: &str, value: &str) -> String {
+    let position = value
+        .bytes()
+        .position(|byte| (byte < b' ' && byte != b'\t') || byte == 0x7f);
+    match position {
+        Some(index) => {
+            format!("invalid value for header {name}: control character at byte {index}")
+        }
+        None => format!("invalid value for header {name}"),
+    }
+}
+
+/// Headers and body sent over TLS must not continue in plain text (concept §12).
+fn refuse_downgrade(current: &Target, next: &redirect::Hop) -> Result<(), TransportError> {
+    let downgrade = current.scheme == Scheme::Https
+        && target::parse(&next.url).is_ok_and(|n| n.scheme == Scheme::Http);
+    if downgrade {
+        return Err(TransportError::new(
+            TransportErrorKind::InsecureRedirect,
+            "redirect from https to http refused; add `# @no-redirect` to inspect it".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn body_streaming_past_the_cap_is_body_too_large() {
+        // `map_frame` hides the exact size, so only the streaming check can catch it.
+        let body = Full::new(Bytes::from_static(b"0123456789")).map_frame(|frame| frame);
+        let error = collect_limited(body, 4).await.expect_err("too large");
+        assert_eq!(error.kind, TransportErrorKind::BodyTooLarge);
+        assert_eq!(error.phase, Some(Phase::Download));
+    }
+
+    #[tokio::test]
+    async fn body_within_the_cap_is_collected() {
+        let body = Full::new(Bytes::from_static(b"0123")).map_frame(|frame| frame);
+        let collected = collect_limited(body, 4).await.expect("collected");
+        assert_eq!(collected.as_ref(), b"0123");
+    }
+}

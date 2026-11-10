@@ -1,0 +1,42 @@
+//! Sends a [`ResolvedRequest`] over the network and returns the [`Response`] with phase timings.
+//!
+//! [`HttpEngine`] talks to hyper's connection API directly with its own connector (tokio
+//! `TcpStream`, then `tokio-rustls`), so DNS, connect, TLS, first byte and download can be
+//! measured, and the request target is sent exactly as the resolver produced it.
+//!
+//! Behaviour in M0:
+//! - HTTP/1.1 only; ALPN offers `http/1.1`. Every request opens a new connection.
+//! - Header names are written in title case (`X-Api-Key`), because hyper keeps the original case
+//!   only through a private extension. Distinct names keep the given order; repeated names are
+//!   written together at the position of their first occurrence.
+//! - `Host` comes first and is taken from the URL unless the request has its own.
+//! - Redirects (301, 302, 303, 307, 308) are followed up to [`MAX_REDIRECTS`] times;
+//!   `Authorization`, `Proxy-Authorization` and `Cookie` are dropped when a redirect leaves the
+//!   origin.
+//! - TLS is verified against the platform trust store; there is deliberately no way to turn
+//!   verification off.
+//!
+//! Not in M0: cookie jar, gzip/br decoding, proxies, Digest authentication, response redirect to
+//! a file (`>>`), streaming of large bodies (bodies are collected in memory, up to 100 MiB), HTTP/2, connection
+//! reuse, cancellation.
+
+mod connect;
+mod error;
+mod http;
+mod redirect;
+mod target;
+
+pub use error::{Phase, TransportError, TransportErrorKind};
+pub use http::HttpEngine;
+pub use redirect::MAX_REDIRECTS;
+
+use crate::exchange::{ResolvedRequest, Response};
+
+/// Turns resolved requests into responses; the seam where the runner and the GUI plug in an
+/// engine and tests could plug in a fake.
+pub trait Engine {
+    fn send(
+        &self,
+        request: &ResolvedRequest,
+    ) -> impl Future<Output = Result<Response, TransportError>> + Send;
+}
