@@ -17,16 +17,16 @@ Rule: a member relay does not implement raises `script.unsupported_api` with the
 | `client.global.set(name, value)` | Store a variable for later requests | P0 | M0 | 4 / 1 |
 | `client.global.get(name)` | Read a stored variable | P0 | M0 | 0 / 1 |
 | `client.global.isEmpty/clear/clearAll` | Global housekeeping | P1 | M1 | 0 / 0 |
-| `client.global.headers.set/clear` | Headers applied to subsequent requests | P1 | M1 | 0 / 0 |
-| `client.exit()` | Stop handler execution | P1 | M1 | 0 / 0 |
-| `client.variables.environment/global/file/request` | Unified variable access | P1 | M1 | 0 / 0 |
-| `response.body` | JSON object, string, DOM `Document` (XML) or text stream | P0 (JSON, text), P1 (XML), P3 (streams) | M0 / M1 / later | 26 / 20 |
+| `client.global.headers.set/clear` | Headers applied to every later request of the run, across files; a header the request sets itself wins. `clear` is a relay addition (`ijhttp` 2025.2 has only `set`) | P1 | M1, done | 0 / 0 |
+| `client.exit()` | Stop the handler without failing it; registered tests do not run and the handler's `client.global.set` calls are discarded, as in `ijhttp`; inside a test it fails only that test | P1 | M1, done | 0 / 0 |
+| `client.variables.environment/global/file/request` | Unified variable access; missing in `ijhttp` 2025.2, so relay keeps reporting `script.unsupported_api` | P1 | deferred | 0 / 0 |
+| `response.body` | JSON object, string, DOM `Document` (XML) or text stream. XML (`application/xml`, `text/xml`, `*+xml`) is a read-only DOM from relay's own parser (`script/xml.js`): `getElementsByTagName`, `getElementById`, `documentElement`, `childNodes`, `firstChild`, `lastChild`, `parentNode`, sibling links, `textContent`, `getAttribute`, `nodeType`, `nodeName`, `nodeValue`, `tagName`; malformed XML stays text | P0 (JSON, text), P1 (XML), P3 (streams) | M0 / M1, done / later | 26 / 20 |
 | `response.status` | Status code | P0 | M0 | 1 / 2 |
 | `response.headers.valueOf/valuesOf` | Header access | P0 | M0 | 0 / 2 (`valueOf`) |
 | `response.contentType.mimeType/charset` | Content type | P1 | M1 | 0 / 0 |
-| `response.cookies()`, `response.cookiesByName(name)` | Cookies from `Set-Cookie` | P1 | M1 | 0 / 0 |
+| `response.cookies()`, `response.cookiesByName(name)` | Cookies from `Set-Cookie`; missing in `ijhttp` 2025.2, so relay keeps reporting `script.unsupported_api` | P1 | deferred | 0 / 0 |
 | `request.variables.get/set` | Per-request variables (pre-request) | P1 | v0.2 | 0 / 0 |
-| `request.environment.get(name)` | Environment value | P1 | M1 | 0 / 0 |
+| `request.environment.get(name)` | Value from the selected environment (private over public), `null` when unknown | P1 | M1, done | 0 / 0 |
 | `request.url`, `request.body`, `request.headers`, `request.method` | Request inspection (raw or substituted in pre-request) | P2 | v0.2 | 0 / 0 |
 | `request.iteration()`, `request.templateValue(i)` | Collection iteration | P2 | later | 0 / 0 |
 | `jsonPath(value, expr)` | JSONPath helper | P0 | M0 | 0 / 0 |

@@ -58,4 +58,4 @@
 | `results[].warnings[].kind` | Stable code such as `resolve.missing_variable` |
 | `results[].warnings[].line` | Line where the problem was found; for an in-place variable its definition line |
 
-Planned for M1-13, not implemented yet: values from the private env file and from `$env.*` are masked in `request.url` unless `--show-secrets` is given.
+Values from the private env file, from `-P` and from `$env.*` appear as `***` in `results[].request.url`, `checks[].message`, `warnings[].message` and `error.message`, unless `--show-secrets` is given. They are replaced by value, including their URL-encoded forms; values shorter than 4 characters are not masked.

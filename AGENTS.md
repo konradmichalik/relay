@@ -14,10 +14,10 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
 - `crates/relay-core/src/`: one module per stage, in the order a request passes them
   - `syntax/`: lossless parser, `parse_file` never fails, diagnostics with spans
   - `env/`: env file lookup and loading
-  - `resolve/`: variable resolution with provenance, URL encoding, trust checks; module docs list the `ijhttp` rules it follows
+  - `resolve/`: variable resolution with provenance, URL encoding, trust checks, secret masking (`mask.rs`); module docs list the `ijhttp` rules it follows
   - `engine/`: HTTP/1.1 on hyper with platform TLS and phase timings
   - `script/`: QuickJS response handlers (`prelude.js` is the JS API); module docs list the observed `ijhttp` semantics
-  - `runner/`: runs files in order, carries globals, builds the `RunSummary`
+  - `runner/`: `plan` reads and checks every file before anything is sent (production guard, `production.rs`), `execute` runs them in order, carries globals, builds the `RunSummary`
   - `report/`: JSON (`docs/output-schema.md`) and JUnit output, exit codes
   - `exchange.rs`: types passed between resolver, engine and script runtime
 - `crates/relay-cli/`: the `relay` binary (clap); `relay run` lives in `src/run.rs`

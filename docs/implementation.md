@@ -164,18 +164,18 @@ Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth 
 **Exit criterion:** relay replaces `ijhttp` in one real CI pipeline.
 
 - [ ] **M1-01 Command surface.** `open`, `run`, `send`, `check`, `import curl`, `completions`, `--version`, `--help` (concept §8.1, §8.2). Bare paths map to `open`; subcommand names win over paths.
-- [ ] **M1-02 Flags.** `ijhttp`-compatible: `--env`, `--env-file`, `--private-env-file`, `-V name=value`, `-P name=value`, `-L HEADERS|VERBOSE`, `--report` (JUnit at `reports/report.xml`). relay additions: `--report json`, `--json`, `--bail`, `--yes`, `--production-pattern`.
-- [ ] **M1-03 Exit codes and error taxonomy** (§9), including precedence when several kinds of failure occur. Tests for each code.
+- [x] **M1-02 Flags.** `ijhttp`-compatible: `--env`, `--env-file`, `--private-env-file`, `-V name=value`, `-P name=value`, `-L HEADERS|VERBOSE`, `--report` (JUnit at `reports/report.xml`). relay additions: `--report json`, `--json`, `--bail`, `--yes`, `--production-pattern`.
+- [x] **M1-03 Exit codes and error taxonomy** (§9), including precedence when several kinds of failure occur. Tests for each code.
 - [ ] **M1-04 Output modes.** TTY detection, `NO_COLOR`, `CI=true`, plain output when piped, `--raw` for `send`.
 - [ ] **M1-05 Cancellation.** `Ctrl+C` stops after the current request, prints a partial summary, exit 130.
 - [ ] **M1-06 Diagnostics.** `miette` rendering with source snippets for parse/resolve errors.
-- [ ] **M1-07 cURL import.** Parse common cURL flags (`-X`, `-H`, `-d`, `--data-raw`, `-F`, `-u`, `--url`), output `.http` text.
-- [ ] **M1-08 Copy as cURL.** `relay send … --as-curl`.
+- [x] **M1-07 cURL import.** Parse common cURL flags (`-X`, `-H`, `-d`, `--data-raw`, `-F`, `-u`, `--url`), output `.http` text.
+- [x] **M1-08 Copy as cURL.** `relay send … --as-curl`.
 - [ ] **M1-09 Release pipeline.** `cargo-dist`: macOS (universal), Linux binaries, checksums, Homebrew formula (fallback name if needed, D14).
 - [ ] **M1-10 OAuth 2.0 (non-interactive).** `{{$auth.token("id")}}` and `{{$auth.idToken("id")}}` from `Security.Auth`: types `Mock` and `OAuth2` with Client Credentials and Password grants, token cache per run, custom request parameters/headers. A CLI capability `ijhttp` does not offer. Interactive grants (Authorization Code + PKCE, Device, Implicit) follow in the GUI via the system browser and a loopback redirect.
-- [ ] **M1-11 Remaining P1 script API.** `client.global.isEmpty/clear/clearAll`, `client.global.headers.set/clear`, `client.exit`, `client.variables.*`, `response.contentType`, `response.cookies()`/`cookiesByName()`, `request.environment.get`, XML bodies as DOM `Document` (bundled DOM).
+- [x] **M1-11 Remaining P1 script API.** `client.global.isEmpty/clear/clearAll`, `client.global.headers.set/clear`, `client.exit`, `client.variables.*`, `response.contentType`, `response.cookies()`/`cookiesByName()`, `request.environment.get`, XML bodies as DOM `Document` (bundled DOM).
 - [ ] **M1-12 Docs.** `docs/cli.md`, README with trust commitments (concept §3.4), migration note for `ijhttp` users (binary swap, `--allow-env`, exit codes).
-- [ ] **M1-13 Trust and production flags.** `--allow-env`, `--allow-env NAME,…`, `--allow-outside-workspace`; production guard in the CLI (concept §8.2.1): prompt on a TTY, `--yes` otherwise, `usage.production_confirmation_required`. Masking of `$env.*` values in all outputs.
+- [x] **M1-13 Trust and production flags.** `--allow-env`, `--allow-env NAME,…`, `--allow-outside-workspace`; production guard in the CLI (concept §8.2.1): prompt on a TTY, `--yes` otherwise, `usage.production_confirmation_required`. Masking of `$env.*` values in all outputs.
 - [ ] **M1-14 Baseline benchmarks.** Parse (1,000-line file), resolve, script execution, `relay --version` startup, per-request overhead vs. `curl`. *Done when* numbers are recorded in `docs/benchmarks.md`.
 - [ ] **M1-15 Digest auth** (if not done in M0).
 - [ ] **M1-16 Proxy.** `HTTP(S)_PROXY`/`NO_PROXY` in the CLI; macOS system proxy settings for the app (M2).
@@ -350,7 +350,7 @@ Error kinds (stable identifiers, used in JSON output and GUI states). The prefix
 | `resolve.*` | 3 | `resolve.missing_variable`, `resolve.missing_file`, `resolve.env_not_allowed`, `resolve.path_outside_workspace`, `resolve.nesting_too_deep` |
 | `transport.*` | 2 | `transport.dns`, `transport.refused`, `transport.tls_untrusted`, `transport.tls`, `transport.timeout`, `transport.invalid_url`, `transport.invalid_request`, `transport.too_many_redirects`, `transport.body_too_large`, `transport.insecure_redirect`, `transport.setup`, `transport.io` |
 | `script.*` | 1 | `script.exception`, `script.timeout`, `script.unsupported_api` (reported as a failed check of that request) |
-| `usage.*` | 64 | `usage.unknown_environment`, `usage.ambiguous_request`, `usage.unknown_flag`, `usage.production_confirmation_required`, `usage.env_file_outside_workspace`, `usage.no_requests` |
+| `usage.*` | 64 | `usage.unknown_environment`, `usage.unknown_request`, `usage.ambiguous_request`, `usage.invalid_curl`, `usage.unwritable_file`, `usage.unknown_flag`, `usage.production_confirmation_required`, `usage.env_file_outside_workspace`, `usage.no_requests` |
 
 ---
 
@@ -433,6 +433,11 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 - 2026-11-10 · M0 result, real project · On the author's real project (4 files, 27 requests, against its stage environment) relay and `ijhttp` 2025.2 both report 27 requests and 9 failed tests, with the same failures at the same lines and messages where both outputs were compared. The failures come from the data, not from either tool. The fixture inventory had counted titles that the real files do not have (bare `###` separators); the fixtures keep their titles and the README says so. · M0 exit criterion met on real files.
 - 2026-11-10 · Trust boundary · The workspace root for trust checks is computed per `.http` file (nearest `.git`, else the file's folder) and narrowed to the package folder below `vendor/` or `node_modules/`; discovered env files must resolve inside it. A run without any request is a usage error. · `/k-check` security review: a dependency's `.http` file could read the project's `.env`; an empty folder run was a false green in CI.
 - 2026-11-10 · Redirects · relay refuses redirects from https to http (`transport.insecure_redirect`) and drops `Proxy-Authorization` cross-origin; `ijhttp` behaviour for downgrades is unverified. · Headers and bodies sent over TLS must not continue in plain text.
+- 2026-11-10 · Production guard · The production pattern is a `|`-separated list of whole words (`prod|production|live`), matched case-insensitively between non-alphanumeric boundaries, not a regex: `prod-eu` and `eu_live` match, `product` and `preprod` do not. A declined prompt also exits 64 with `usage.production_confirmation_required`. · Avoids a regex dependency and keeps the concept's notation.
+- 2026-11-10 · Masking · Secrets are masked by value (and their URL-encoded forms), not by position, with a 4-character minimum; a secret copied into a global by a script is not masked. · The URL is re-encoded after substitution, so positions do not survive.
+- 2026-11-10 · Cookies · One cookie jar per run, shared across files and redirect hops (Domain, Path, Expires, Max-Age, Secure; no public suffix list, so a Domain without an inner dot is refused). `@no-cookie-jar` only stops storing that response's cookies and still sends stored ones, as `ijhttp` does. relay keeps host-only cookies with their host; `ijhttp` also sends cookies from `localhost` to `127.0.0.1`. · Observed with probes.
+- 2026-11-10 · Script API M1 · `client.variables` and `response.cookies*` are missing in `ijhttp` 2025.2 and stay unsupported; `client.exit` exists there and is implemented with its semantics; `client.global.headers.clear` is a relay addition. XML bodies use an own parser (about 16 KB of binary): malformed XML stays text (`ijhttp` parses leniently) and qualified names such as `a:x` match. · Resolves the open DOM question in §14.
+- 2026-11-10 · send and check · `relay send` runs no response handlers and asks the production guard like `run`; `--as-curl` prints secrets unmasked with a warning on stderr, because copying the command is its purpose. `relay check` treats a missing variable as a warning when an earlier handler in the same run contains `client.global.set("name"`. The `Authorization: Basic user password` shorthand is still sent literally; encoding it moves to M1-15. · Decisions while building M1-01, -07, -08.
 - 2026-11-10 · Ownership · relay is a private project of Konrad Michalik; resolves the open point in §14.
 
 ---
@@ -445,7 +450,6 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 | Variable precedence (documentation is contradictory) and public/private override | Confirmed by conformance in M0 |
 | `$shared` environment: behaviour and documentation | M0-04 |
 | Pre-request handlers and interactive OAuth in M0/M1 or later | M0-02 inventory |
-| DOM implementation for XML bodies (size, compatibility) | M1-11 spike |
 | URL scheme handoff fast enough, or socket needed (D13) | M2-09 |
 | Package name availability (`relay` vs. `relay-http`), binary collisions | M0-01 |
 | Facts marked ⚠ in concept §3.1, §11.3, §17 | Before the README is written (M1-12) |
