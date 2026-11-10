@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "conformance/echo-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+authors = ["Konrad Michalik"]
+repository = "https://github.com/konradmichalik/relay"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

@@ -1,0 +1,6 @@
+target/
+reports/
+.DS_Store
+.idea/
+.issues/
+__pycache__/
