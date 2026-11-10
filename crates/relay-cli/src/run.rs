@@ -1,0 +1,213 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use clap::{Args, ValueEnum};
+use relay_core::engine::HttpEngine;
+use relay_core::report::{RunSummary, exit_code, to_json, to_junit};
+use relay_core::resolve::AllowEnv;
+use relay_core::runner::{RunError, RunOptions, Runner, collect_http_files};
+
+use crate::{EXIT_USAGE, output, report_file};
+
+/// Flags shared with `ijhttp` keep its names, so CI scripts can swap the binary.
+#[derive(Args)]
+pub struct RunArgs {
+    /// Files or folders to run, in this order.
+    #[arg(required = true)]
+    paths: Vec<PathBuf>,
+    /// Environment name from the env files.
+    #[arg(short = 'e', long = "env")]
+    env: Option<String>,
+    /// Public env file instead of the lookup next to the `.http` file.
+    #[arg(long)]
+    env_file: Option<PathBuf>,
+    /// Private env file instead of the lookup next to the `.http` file.
+    #[arg(long)]
+    private_env_file: Option<PathBuf>,
+    /// Variable as `name=value`, repeatable.
+    #[arg(short = 'V', value_parser = parse_variable)]
+    variables: Vec<(String, String)>,
+    /// Private variable as `name=value`, repeatable.
+    #[arg(short = 'P', value_parser = parse_variable)]
+    private_variables: Vec<(String, String)>,
+    /// Write a report; without a value `junit`.
+    #[arg(long, value_enum, num_args = 0..=1, default_missing_value = "junit")]
+    report: Option<ReportFormat>,
+    /// Folder for `--report`.
+    #[arg(long, default_value = "reports")]
+    report_dir: PathBuf,
+    /// Print the JSON report to stdout instead of the human summary.
+    #[arg(long)]
+    json: bool,
+    /// Allow `{{$env.NAME}}`: all variables, or a comma-separated list of names.
+    #[arg(long, num_args = 0..=1, default_missing_value = "*", value_name = "NAMES")]
+    allow_env: Option<String>,
+    /// Allow body and handler files outside the workspace.
+    #[arg(long)]
+    allow_outside_workspace: bool,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ReportFormat {
+    Junit,
+    Json,
+}
+
+fn parse_variable(raw: &str) -> Result<(String, String), String> {
+    raw.split_once('=')
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .ok_or_else(|| format!("expected name=value, got `{raw}`"))
+}
+
+pub fn execute(args: &RunArgs) -> u8 {
+    match run(args) {
+        Ok(summary) => finish(args, &summary),
+        Err(error) => {
+            eprintln!("relay: {error}");
+            exit_code_for(&error)
+        }
+    }
+}
+
+/// `docs/implementation.md` §9: the kind prefix decides the exit code.
+fn exit_code_for(error: &RunError) -> u8 {
+    let kind = error.kind();
+    if kind.starts_with("usage.") {
+        EXIT_USAGE
+    } else if kind.starts_with("transport.") {
+        2
+    } else {
+        3
+    }
+}
+
+fn run(args: &RunArgs) -> Result<RunSummary, RunError> {
+    let files = collect_http_files(&args.paths)?;
+    let workspace = workspace_root(args.paths.first().map_or(Path::new("."), PathBuf::as_path));
+    let runner = Runner::new(engine()?, options(args, workspace));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| RunError::Setup(format!("async runtime: {error}")))?;
+    let summary = runtime.block_on(runner.run(&files))?;
+    if summary.results.is_empty() {
+        return Err(RunError::NoRequests {
+            paths: args.paths.clone(),
+        });
+    }
+    Ok(summary)
+}
+
+fn engine() -> Result<HttpEngine, RunError> {
+    HttpEngine::new().map_err(|error| RunError::Setup(error.to_string()))
+}
+
+fn options(args: &RunArgs, workspace_root: PathBuf) -> RunOptions {
+    let to_map = |pairs: &[(String, String)]| pairs.iter().cloned().collect::<BTreeMap<_, _>>();
+    RunOptions {
+        environment: args.env.clone(),
+        public_env_file: args.env_file.clone(),
+        private_env_file: args.private_env_file.clone(),
+        cli_variables: to_map(&args.variables),
+        cli_private_variables: to_map(&args.private_variables),
+        allow_env: allow_env(args.allow_env.as_deref()),
+        allow_outside_workspace: args.allow_outside_workspace,
+        ..RunOptions::new(workspace_root)
+    }
+}
+
+fn allow_env(raw: Option<&str>) -> AllowEnv {
+    match raw {
+        None => AllowEnv::None,
+        Some("*") => AllowEnv::All,
+        Some(names) => AllowEnv::Names(
+            names
+                .split(',')
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned)
+                .collect::<BTreeSet<_>>(),
+        ),
+    }
+}
+
+/// Nearest folder with a `.git` entry above the first path, else that path's folder.
+fn workspace_root(first: &Path) -> PathBuf {
+    let absolute = first.canonicalize().unwrap_or_else(|_| first.to_path_buf());
+    let start = if absolute.is_dir() {
+        absolute
+    } else {
+        absolute
+            .parent()
+            .map_or(absolute.clone(), Path::to_path_buf)
+    };
+    start
+        .ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .map_or(start.clone(), Path::to_path_buf)
+}
+
+fn finish(args: &RunArgs, summary: &RunSummary) -> u8 {
+    if let Some(format) = args.report
+        && let Err(error) = write_report(&args.report_dir, format, summary)
+    {
+        eprintln!("relay: cannot write report: {error}");
+        return EXIT_USAGE;
+    }
+    if args.json {
+        println!("{:#}", to_json(summary));
+    } else {
+        print!("{}", output::human(summary));
+        if let Some(format) = args.report {
+            println!(
+                "Report: {}",
+                args.report_dir.join(report_name(format)).display()
+            );
+        }
+    }
+    exit_code(summary)
+}
+
+fn write_report(dir: &Path, format: ReportFormat, summary: &RunSummary) -> std::io::Result<()> {
+    let content = match format {
+        ReportFormat::Junit => to_junit(summary),
+        ReportFormat::Json => format!("{:#}\n", to_json(summary)),
+    };
+    report_file::write(dir, report_name(format), &content)
+}
+
+fn report_name(format: ReportFormat) -> &'static str {
+    match format {
+        ReportFormat::Junit => "report.xml",
+        ReportFormat::Json => "report.json",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setup_errors_exit_with_the_transport_code() {
+        assert_eq!(exit_code_for(&RunError::Setup("tls".to_owned())), 2);
+    }
+
+    #[test]
+    fn unreadable_files_stay_usage_errors() {
+        let error = RunError::Read {
+            path: PathBuf::from("api.http"),
+            source: std::io::Error::other("gone"),
+        };
+        assert_eq!(exit_code_for(&error), EXIT_USAGE);
+    }
+
+    #[test]
+    fn empty_runs_are_usage_errors() {
+        let error = RunError::NoRequests {
+            paths: vec![PathBuf::from("a"), PathBuf::from("b.http")],
+        };
+        assert_eq!(error.kind(), "usage.no_requests");
+        assert_eq!(error.to_string(), "no requests found in a, b.http");
+        assert_eq!(exit_code_for(&error), EXIT_USAGE);
+    }
+}

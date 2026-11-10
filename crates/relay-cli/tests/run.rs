@@ -1,0 +1,359 @@
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::OnceLock;
+
+/// One echo server for all tests in this binary, on its own runtime thread.
+fn echo_host() -> &'static str {
+    static HOST: OnceLock<String> = OnceLock::new();
+    HOST.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Runtime::new().expect("runtime");
+            runtime.block_on(async {
+                let addr = relay_echo_server::spawn(relay_echo_server::State::default())
+                    .await
+                    .expect("echo server");
+                tx.send(addr).expect("send");
+                std::future::pending::<()>().await;
+            });
+        });
+        format!("http://{}", rx.recv().expect("echo address"))
+    })
+}
+
+struct Workspace {
+    dir: tempfile::TempDir,
+}
+
+impl Workspace {
+    fn new(http: &str) -> Self {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(dir.path().join(".git")).expect("git marker");
+        std::fs::write(dir.path().join("api.http"), http).expect("http");
+        std::fs::write(
+            dir.path().join("http-client.env.json"),
+            format!(
+                r#"{{"local": {{"host": "{}"}}, "staging": {{"host": "x"}}}}"#,
+                echo_host()
+            ),
+        )
+        .expect("env");
+        Self { dir }
+    }
+
+    fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn relay(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_relay"))
+            .current_dir(self.path())
+            .args(args)
+            .output()
+            .expect("relay runs")
+    }
+
+    fn report(&self, name: &str) -> PathBuf {
+        self.path().join("out").join(name)
+    }
+}
+
+const PASSING: &str = "### Ping\nGET {{host}}/ping\n\n> {%\n  client.test(\"ok\", () => client.assert(response.status === 200, \"status\"));\n%}\n";
+const FAILING: &str = "### Ping\nGET {{host}}/ping?__status=500\n\n> {%\n  client.test(\"ok\", () => client.assert(response.status === 200, \"status\"));\n%}\n";
+
+#[test]
+fn passing_run_exits_zero_and_writes_a_json_report() {
+    let ws = Workspace::new(PASSING);
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "--report",
+        "json",
+        "--report-dir",
+        "out",
+    ]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(ws.report("report.json")).expect("report"))
+            .expect("json");
+    assert_eq!(json["schemaVersion"], 1);
+    assert_eq!(json["run"]["counts"]["passed"], 1);
+    assert_eq!(json["results"][0]["id"], "api.http#Ping");
+}
+
+#[test]
+fn failed_check_exits_one_and_report_defaults_to_junit() {
+    let ws = Workspace::new(FAILING);
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "--report",
+        "--report-dir",
+        "out",
+    ]);
+
+    assert_eq!(out.status.code(), Some(1));
+    let xml = std::fs::read_to_string(ws.report("report.xml")).expect("junit");
+    assert!(xml.contains("failures=\"1\""), "{xml}");
+}
+
+#[test]
+fn folder_argument_runs_every_http_file() {
+    let ws = Workspace::new(PASSING);
+    std::fs::create_dir(ws.path().join("more")).expect("dir");
+    std::fs::write(ws.path().join("more/second.http"), PASSING).expect("second");
+
+    let out = ws.relay(&["run", ".", "--env", "local", "--json"]);
+
+    assert_eq!(out.status.code(), Some(0));
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json on stdout");
+    assert_eq!(json["run"]["counts"]["requests"], 2);
+}
+
+#[test]
+fn unknown_environment_is_a_usage_error_naming_the_available_ones() {
+    let ws = Workspace::new(PASSING);
+
+    let out = ws.relay(&["run", "api.http", "--env", "nope"]);
+
+    assert_eq!(out.status.code(), Some(64));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("local") && stderr.contains("staging"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn missing_variable_exits_three() {
+    let ws = Workspace::new("GET {{host}}/{{nope}}\n");
+
+    let out = ws.relay(&["run", "api.http", "--env", "local"]);
+
+    assert_eq!(out.status.code(), Some(3));
+}
+
+#[test]
+fn cli_variables_are_substituted() {
+    let ws = Workspace::new(
+        "### Q\nGET {{host}}/q?v={{v}}\n\n> {%\n  client.test(\"v\", () => client.assert(response.body.query.v[0] === \"42\", \"v\"));\n%}\n",
+    );
+
+    let out = ws.relay(&["run", "api.http", "--env", "local", "-V", "v=42"]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
+#[test]
+fn human_output_lists_requests_and_failed_checks() {
+    let ws = Workspace::new(FAILING);
+
+    let out = ws.relay(&["run", "api.http", "--env", "local"]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("api.http"), "{stdout}");
+    assert!(stdout.contains("Ping"), "{stdout}");
+    assert!(stdout.contains("500"), "{stdout}");
+    assert!(
+        stdout.contains("ok") && stdout.contains("status"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("1 failed"), "{stdout}");
+}
+
+#[test]
+fn human_output_follows_the_runner_view() {
+    let ws = Workspace::new(FAILING);
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "--report",
+        "--report-dir",
+        "out",
+    ]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(lines[0].starts_with("api.http  1 request"), "{stdout}");
+    assert!(lines[1].starts_with("  ✕ GET  Ping  500 · "), "{stdout}");
+    assert!(lines[1].ends_with(" · 1 check"), "{stdout}");
+    assert_eq!(lines[2], "      ✕ “ok” failed: status");
+    assert_eq!(lines[3], "        at api.http:5");
+    assert!(stdout.contains("Report: out/report.xml"), "{stdout}");
+}
+
+#[test]
+fn human_output_names_unnamed_requests_by_position_and_counts_errors() {
+    let ws = Workspace::new("GET {{host}}/a\n\n###\nGET http://127.0.0.1:1/\n");
+
+    let out = ws.relay(&["run", "api.http", "--env", "local"]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("  ✓ GET  #1  200"), "{stdout}");
+    assert!(
+        stdout.contains("      transport.refused: ")
+            && !stdout.contains("transport.refused: transport.refused"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("· 1 error ·"), "{stdout}");
+}
+
+#[cfg(unix)]
+#[test]
+fn report_replaces_a_symlinked_report_file_instead_of_writing_through_it() {
+    let ws = Workspace::new(PASSING);
+    let victim = ws.path().join("victim.sh");
+    std::fs::write(&victim, "original").expect("victim");
+    std::fs::create_dir(ws.path().join("out")).expect("out");
+    std::os::unix::fs::symlink("../victim.sh", ws.report("report.json")).expect("symlink");
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "--report",
+        "json",
+        "--report-dir",
+        "out",
+    ]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&victim).expect("victim"),
+        "original"
+    );
+    let written = std::fs::symlink_metadata(ws.report("report.json")).expect("report");
+    assert!(written.file_type().is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn report_refuses_a_symlinked_report_dir() {
+    let ws = Workspace::new(PASSING);
+    std::fs::create_dir(ws.path().join("elsewhere")).expect("elsewhere");
+    std::os::unix::fs::symlink("elsewhere", ws.path().join("out")).expect("symlink");
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "--report",
+        "json",
+        "--report-dir",
+        "out",
+    ]);
+
+    assert_eq!(out.status.code(), Some(64));
+    assert!(!ws.path().join("elsewhere/report.json").exists());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("symlink"), "{stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+fn report_refuses_a_symlinked_parent_of_the_report_dir() {
+    let ws = Workspace::new(PASSING);
+    std::fs::create_dir(ws.path().join("elsewhere")).expect("elsewhere");
+    std::os::unix::fs::symlink("elsewhere", ws.path().join("link")).expect("symlink");
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "--report",
+        "json",
+        "--report-dir",
+        "link/out",
+    ]);
+
+    assert_eq!(out.status.code(), Some(64));
+    assert!(!ws.path().join("elsewhere/out").exists());
+}
+
+#[test]
+fn folder_without_requests_is_a_usage_error() {
+    let ws = Workspace::new(PASSING);
+    std::fs::create_dir(ws.path().join("empty")).expect("dir");
+
+    let out = ws.relay(&[
+        "run",
+        "empty",
+        "--env",
+        "local",
+        "--report",
+        "json",
+        "--report-dir",
+        "out",
+    ]);
+
+    assert_eq!(out.status.code(), Some(64));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("relay: no requests found in empty"),
+        "{stderr}"
+    );
+    assert!(!ws.report("report.json").exists());
+}
+
+#[test]
+fn file_with_only_comments_is_a_usage_error() {
+    let ws = Workspace::new("# nothing to send\n// still nothing\n");
+
+    let out = ws.relay(&["run", "api.http", "--env", "local", "--json"]);
+
+    assert_eq!(out.status.code(), Some(64));
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("relay: no requests found in api.http"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn human_output_shows_resolver_warnings_without_changing_the_exit_code() {
+    let ws = Workspace::new(
+        "### Ping\n@token = {{undefined}}\nGET {{host}}/ping\nAuthorization: Bearer {{token}}\n",
+    );
+
+    let out = ws.relay(&["run", "api.http", "--env", "local"]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(lines[1].starts_with("  ✓ GET  Ping  200"), "{stdout}");
+    assert!(
+        lines[2].starts_with("      ⚠ resolve.missing_variable: ")
+            && lines[2].contains("undefined"),
+        "{stdout}"
+    );
+    assert_eq!(lines[3], "        at api.http:2");
+}
