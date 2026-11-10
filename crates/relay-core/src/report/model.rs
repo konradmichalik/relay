@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use crate::span::Span;
+
 /// Outcome of one run, the input for every report format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunSummary {
@@ -10,6 +12,10 @@ pub struct RunSummary {
     pub environment: Option<String>,
     pub workspace: PathBuf,
     pub results: Vec<RequestResult>,
+    /// The run was stopped (Ctrl+C) before every request was sent.
+    pub cancelled: bool,
+    /// Requests not started because the run was cancelled.
+    pub not_run: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +33,30 @@ pub struct RequestResult {
     /// Problems that did not stop the request, e.g. an undefined variable that became empty.
     pub warnings: Vec<ResultWarning>,
     pub error: Option<ResultError>,
+    /// Headers and bodies as sent and received, when the run captures them (`-L`).
+    pub exchange: Option<Exchange>,
+}
+
+/// What went over the wire, masked like the rest of the result.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Exchange {
+    pub request_headers: Vec<(String, String)>,
+    /// `None` when bodies are not captured or the request has none.
+    pub request_body: Option<LoggedBody>,
+    /// Lowercased names, in received order; empty when no response arrived.
+    pub response_headers: Vec<(String, String)>,
+    pub response_body: Option<LoggedBody>,
+}
+
+/// A body for the log, cut at [`crate::runner::LOG_BODY_LIMIT`] bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedBody {
+    /// `None` for bodies that are not UTF-8.
+    pub text: Option<String>,
+    /// Size of the whole body.
+    pub size_bytes: usize,
+    /// `text` stops at the limit.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +92,8 @@ pub enum CheckStatus {
 pub struct ResultError {
     pub kind: String,
     pub message: String,
+    /// Source location in the `.http` file, for parse and resolve errors.
+    pub location: Option<Span>,
 }
 
 /// A non-fatal diagnostic; it never changes the outcome or the exit code.

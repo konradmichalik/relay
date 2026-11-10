@@ -8,6 +8,6 @@ mod timestamp;
 pub use json::{SCHEMA_VERSION, to_json};
 pub use junit::to_junit;
 pub use model::{
-    Check, CheckStatus, Outcome, RequestInfo, RequestResult, ResponseInfo, ResultError,
-    ResultWarning, RunSummary, exit_code,
+    Check, CheckStatus, Exchange, LoggedBody, Outcome, RequestInfo, RequestResult, ResponseInfo,
+    ResultError, ResultWarning, RunSummary, exit_code,
 };

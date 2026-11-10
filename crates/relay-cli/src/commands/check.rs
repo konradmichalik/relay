@@ -17,6 +17,8 @@ use relay_core::syntax::{HandlerKind, ParsedFile, Request, RequestStatus, parse_
 use relay_core::{Diagnostic, DiagnosticKind, Severity};
 
 use super::{EnvArgs, fail, format_diagnostic};
+use crate::snippet::{self, Located};
+use crate::style::Style;
 
 const SET_GLOBAL: &str = "client.global.set(";
 
@@ -42,7 +44,7 @@ struct Tally {
     warnings: usize,
 }
 
-pub fn execute(args: &CheckArgs) -> u8 {
+pub fn execute(args: &CheckArgs, style: Style) -> u8 {
     let prepared = match prepare(args) {
         Ok(prepared) => prepared,
         Err(code) => return code,
@@ -56,8 +58,7 @@ pub fn execute(args: &CheckArgs) -> u8 {
                 Severity::Error => tally.errors += 1,
                 Severity::Warning => tally.warnings += 1,
             }
-            out.push_str(&format_diagnostic(&file.display, &diagnostic));
-            out.push('\n');
+            out.push_str(&render(file, &diagnostic, style));
         }
         tally.requests += file.parsed.requests.len();
     }
@@ -123,6 +124,7 @@ fn resolve_request(
         Err(diagnostics) => diagnostics
             .into_iter()
             .map(|d| downgrade_runtime_global(&file.parsed, d, provided))
+            .map(downgrade_missing_token)
             .collect(),
     }
 }
@@ -144,6 +146,21 @@ fn downgrade_runtime_global(
             ..diagnostic
         },
         _ => diagnostic,
+    }
+}
+
+/// `check` sends nothing, so it never acquires the tokens `{{$auth.*}}` needs.
+fn downgrade_missing_token(diagnostic: Diagnostic) -> Diagnostic {
+    if diagnostic.kind != DiagnosticKind::AuthFailed {
+        return diagnostic;
+    }
+    Diagnostic {
+        severity: Severity::Warning,
+        message: format!(
+            "{}; check does not fetch OAuth tokens, run does",
+            diagnostic.message
+        ),
+        ..diagnostic
     }
 }
 
@@ -217,6 +234,24 @@ fn set_globals(code: &str) -> Vec<String> {
             rest.find(quote).map(|end| rest[..end].to_owned())
         })
         .collect()
+}
+
+/// One line `file:line severity kind message`, or a source snippet in rich style.
+fn render(file: &Prepared, diagnostic: &Diagnostic, style: Style) -> String {
+    if !style.rich {
+        return format!("{}\n", format_diagnostic(&file.display, diagnostic));
+    }
+    snippet::render(
+        &Located {
+            file: &file.display,
+            source: &file.parsed.source,
+            span: diagnostic.span,
+            kind: diagnostic.kind.code(),
+            message: &diagnostic.message,
+            warning: diagnostic.severity == Severity::Warning,
+        },
+        style,
+    )
 }
 
 fn summary(tally: &Tally) -> String {

@@ -34,6 +34,7 @@ fn result(id: &str) -> RequestResult {
         globals_set: vec![],
         warnings: vec![],
         error: None,
+        exchange: None,
     }
 }
 
@@ -45,6 +46,8 @@ fn summary(results: Vec<RequestResult>) -> RunSummary {
         environment: Some("local".to_owned()),
         workspace: PathBuf::from("/tmp/ws"),
         results,
+        cancelled: false,
+        not_run: 0,
     }
 }
 
@@ -61,6 +64,7 @@ fn error(kind: &str) -> ResultError {
     ResultError {
         kind: kind.to_owned(),
         message: "boom".to_owned(),
+        location: None,
     }
 }
 

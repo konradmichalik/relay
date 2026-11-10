@@ -68,6 +68,7 @@ fn load_file(parsed: &ParsedFile, trust: &Trust, relative: &str) -> Result<Sourc
                     "handler {} is outside the workspace; allow it with `--allow-outside-workspace`",
                     path.display()
                 ),
+                location: None,
             },
         })?;
     let code = std::fs::read_to_string(&canonical).map_err(|error| io_error(&path, &error))?;
@@ -87,6 +88,7 @@ fn io_error(path: &Path, error: &std::io::Error) -> ResultError {
     ResultError {
         kind: kind.code().to_owned(),
         message: format!("handler {}: {error}", path.display()),
+        location: None,
     }
 }
 
@@ -114,6 +116,7 @@ pub(super) fn run_handlers(
             state.error = Some(ResultError {
                 kind: error.kind.code().to_owned(),
                 message: located(&error.message, error.line),
+                location: None,
             });
             break;
         }

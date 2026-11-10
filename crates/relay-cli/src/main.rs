@@ -1,7 +1,10 @@
 mod commands;
+mod log;
 mod output;
 mod report_file;
 mod run;
+mod snippet;
+mod style;
 
 use std::process::ExitCode;
 
@@ -17,6 +20,9 @@ pub const EXIT_USAGE: u8 = 64;
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
+    /// Colours and source snippets: on a terminal (`auto`), `always` or `never`.
+    #[arg(long, global = true, value_enum, default_value_t = style::ColorChoice::Auto)]
+    color: style::ColorChoice,
 }
 
 #[derive(Subcommand)]
@@ -42,10 +48,11 @@ fn main() -> ExitCode {
             };
         }
     };
+    let style = style::Style::detect(cli.color);
     match cli.command {
-        Some(Command::Run(args)) => ExitCode::from(run::execute(&args)),
+        Some(Command::Run(args)) => ExitCode::from(run::execute(&args, style)),
         Some(Command::Send(args)) => ExitCode::from(commands::send::execute(&args)),
-        Some(Command::Check(args)) => ExitCode::from(commands::check::execute(&args)),
+        Some(Command::Check(args)) => ExitCode::from(commands::check::execute(&args, style)),
         Some(Command::Import(args)) => ExitCode::from(commands::import::execute(&args)),
         None => ExitCode::SUCCESS,
     }

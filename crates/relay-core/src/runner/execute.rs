@@ -3,7 +3,10 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
+use super::capture::{Capture, capture};
 use super::handlers::{HandlerRun, Source, load_sources, run_handlers};
+use super::redirect::{self, Target};
+use crate::auth::TokenCache;
 use crate::diagnostic::{Diagnostic, DiagnosticKind, Severity};
 use crate::engine::{CookieJar, Engine};
 use crate::env::EnvSet;
@@ -16,6 +19,7 @@ pub(super) struct FileContext<'a> {
     pub parsed: &'a ParsedFile,
     pub display: &'a str,
     pub show_secrets: bool,
+    pub capture: Capture,
     /// Values of the selected environment, for `request.environment.get`.
     pub environment: &'a BTreeMap<String, Value>,
 }
@@ -26,6 +30,8 @@ pub(super) struct Session {
     pub globals: BTreeMap<String, Value>,
     pub global_headers: Vec<(String, String)>,
     pub jar: CookieJar,
+    /// OAuth tokens fetched in this run, reused while valid.
+    pub tokens: TokenCache,
 }
 
 /// Effective environment values: private wins over public, as in variable lookup.
@@ -46,7 +52,20 @@ pub(super) async fn run_request<E: Engine>(
     session: &mut Session,
 ) -> RequestResult {
     let mut result = empty_result(file, request);
-    let (resolved, sources) = match prepare(file, request, ctx) {
+    if let Some(diagnostic) = parse_error(file.parsed, request) {
+        result.error = Some(diagnostic_error(diagnostic));
+        return result;
+    }
+    let mut ctx = ctx.clone();
+    if let Err(diagnostics) = session
+        .tokens
+        .prepare(engine, file.parsed, request, &mut ctx)
+        .await
+    {
+        result.error = Some(first_error(&diagnostics));
+        return result;
+    }
+    let prepared = match prepare(file, request, &ctx) {
         Ok(prepared) => prepared,
         Err(error) => {
             result.error = Some(error);
@@ -56,23 +75,37 @@ pub(super) async fn run_request<E: Engine>(
     let masker = if file.show_secrets {
         Masker::default()
     } else {
-        Masker::new(&resolved.secrets)
+        Masker::new(
+            prepared
+                .resolved
+                .secrets
+                .iter()
+                .chain(&prepared.redirect_secrets),
+        )
     };
-    let result = send(engine, result, &resolved, &sources, file, session).await;
+    let result = send(engine, result, &prepared, file, session, &masker).await;
     masked(result, &masker)
 }
 
-/// Sends the resolved request and runs its handlers.
+/// What [`prepare`] checked before anything is sent.
+struct Prepared {
+    resolved: Resolved,
+    sources: Vec<Source>,
+    redirect: Option<Target>,
+    redirect_secrets: Vec<String>,
+}
+
+/// Sends the resolved request, runs its handlers and writes a response redirect.
 async fn send<E: Engine>(
     engine: &E,
     mut result: RequestResult,
-    resolved: &Resolved,
-    sources: &[Source],
+    prepared: &Prepared,
     file: &FileContext<'_>,
     session: &mut Session,
+    masker: &Masker,
 ) -> RequestResult {
-    result.warnings = resolved.warnings.iter().map(warning).collect();
-    let sent = with_global_headers(&resolved.request, &session.global_headers);
+    result.warnings = prepared.resolved.warnings.iter().map(warning).collect();
+    let sent = with_global_headers(&prepared.resolved.request, &session.global_headers);
     result.request = Some(RequestInfo {
         method: sent.method.clone(),
         url: sent.url.clone(),
@@ -80,13 +113,16 @@ async fn send<E: Engine>(
     let response = match engine.send_with_jar(&sent, &mut session.jar).await {
         Ok(response) => response,
         Err(error) => {
+            result.exchange = capture(file.capture, &sent, None, masker);
             result.error = Some(ResultError {
                 kind: error.kind.code().to_owned(),
                 message: error.message.clone(),
+                location: None,
             });
             return result;
         }
     };
+    result.exchange = capture(file.capture, &sent, Some(&response), masker);
     result.response = Some(ResponseInfo {
         status: response.status,
         duration: response.timings.total,
@@ -99,7 +135,7 @@ async fn send<E: Engine>(
     };
     let outcome = run_handlers(
         &run,
-        sources,
+        &prepared.sources,
         session.globals.clone(),
         session.global_headers.clone(),
     );
@@ -107,7 +143,11 @@ async fn send<E: Engine>(
     session.global_headers = outcome.global_headers;
     result.checks = outcome.checks;
     result.globals_set = outcome.globals_set;
-    result.error = outcome.error;
+    let written = prepared
+        .redirect
+        .as_ref()
+        .map(|target| redirect::write(target, &response.body));
+    result.error = outcome.error.or_else(|| written.and_then(Result::err));
     result
 }
 
@@ -157,18 +197,24 @@ fn masked(result: RequestResult, masker: &Masker) -> RequestResult {
     }
 }
 
-/// Everything that can fail before the request is sent.
+/// Everything that can fail before the request is sent, once tokens are acquired.
 fn prepare(
     file: &FileContext<'_>,
     request: &Request,
     ctx: &ResolveContext,
-) -> Result<(Resolved, Vec<Source>), ResultError> {
-    if let Some(diagnostic) = parse_error(file.parsed, request) {
-        return Err(diagnostic_error(diagnostic));
-    }
+) -> Result<Prepared, ResultError> {
     let resolved = resolve(file.parsed, request, ctx).map_err(|d| first_error(&d))?;
     let sources = load_sources(file.parsed, request, &ctx.trust)?;
-    Ok((resolved, sources))
+    let (redirect, redirect_secrets) = match redirect::plan(file.parsed, request, ctx)? {
+        Some((target, secrets)) => (Some(target), secrets),
+        None => (None, Vec::new()),
+    };
+    Ok(Prepared {
+        resolved,
+        sources,
+        redirect,
+        redirect_secrets,
+    })
 }
 
 /// A parse error that belongs to no request, e.g. a block without a request line.
@@ -185,6 +231,7 @@ pub(super) fn orphan_result(file: &FileContext<'_>, diagnostic: &Diagnostic) -> 
         globals_set: Vec::new(),
         warnings: Vec::new(),
         error: Some(diagnostic_error(diagnostic)),
+        exchange: None,
     }
 }
 
@@ -204,6 +251,7 @@ fn empty_result(file: &FileContext<'_>, request: &Request) -> RequestResult {
         globals_set: Vec::new(),
         warnings: Vec::new(),
         error: None,
+        exchange: None,
     }
 }
 
@@ -229,6 +277,7 @@ fn first_error(diagnostics: &[Diagnostic]) -> ResultError {
             || ResultError {
                 kind: DiagnosticKind::RequestInvalid.code().to_owned(),
                 message: "request could not be resolved".to_owned(),
+                location: None,
             },
             diagnostic_error,
         )
@@ -241,6 +290,7 @@ fn diagnostic_error(diagnostic: &Diagnostic) -> ResultError {
             "line {}: {}",
             diagnostic.span.start.line, diagnostic.message
         ),
+        location: Some(diagnostic.span),
     }
 }
 

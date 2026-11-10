@@ -6,10 +6,13 @@
 //! stop the whole run (unknown environment, unreadable file) are returned as
 //! [`RunError`]; everything that concerns one request ends up in its result.
 
+mod cancel;
+mod capture;
 mod execute;
 mod files;
 mod handlers;
 mod production;
+mod redirect;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,6 +25,8 @@ use crate::report::{RequestResult, RunSummary};
 use crate::resolve::{AllowEnv, ResolveContext, Trust};
 use crate::syntax::{ParsedFile, Request, RequestStatus};
 
+pub use cancel::CancelToken;
+pub use capture::{Capture, LOG_BODY_LIMIT};
 pub use files::{collect_http_files, trust_root};
 pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, WRITING_METHODS, is_writing};
 
@@ -39,6 +44,10 @@ pub struct RunOptions {
     pub allow_outside_workspace: bool,
     /// Keep private values in results instead of masking them ([`crate::resolve::Masker`]).
     pub show_secrets: bool,
+    /// Checked before each request; once cancelled, no further request starts.
+    pub cancel: CancelToken,
+    /// How much of each exchange the results keep for a log.
+    pub capture: Capture,
 }
 
 impl RunOptions {
@@ -54,6 +63,8 @@ impl RunOptions {
             allow_env: AllowEnv::None,
             allow_outside_workspace: false,
             show_secrets: false,
+            cancel: CancelToken::default(),
+            capture: Capture::None,
         }
     }
 }
@@ -246,8 +257,9 @@ impl<E: Engine> Runner<E> {
         let clock = Instant::now();
         let mut session = execute::Session::default();
         let mut results = Vec::new();
+        let mut not_run = 0;
         for file in &plan.files {
-            results.extend(self.run_file(file, &mut session).await);
+            not_run += self.run_file(file, &mut session, &mut results).await;
         }
         RunSummary {
             tool_version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -256,6 +268,8 @@ impl<E: Engine> Runner<E> {
             environment: self.options.environment.clone(),
             workspace: self.options.workspace_root.clone(),
             results,
+            cancelled: self.options.cancel.is_cancelled(),
+            not_run,
         }
     }
 
@@ -267,21 +281,29 @@ impl<E: Engine> Runner<E> {
         })
     }
 
+    /// Appends the file's results; returns how many requests were skipped because the run
+    /// was cancelled.
     async fn run_file(
         &self,
         prepared: &PreparedFile,
         session: &mut execute::Session,
-    ) -> Vec<RequestResult> {
+        results: &mut Vec<RequestResult>,
+    ) -> usize {
         let environment = execute::environment_values(&prepared.ctx.env);
         let file = execute::FileContext {
             parsed: &prepared.parsed,
             display: &prepared.display,
             show_secrets: self.options.show_secrets,
+            capture: self.options.capture,
             environment: &environment,
         };
         let mut ctx = prepared.ctx.clone();
-        let mut results = Vec::new();
+        let mut skipped = 0;
         for step in steps(&prepared.parsed) {
+            if self.options.cancel.is_cancelled() {
+                skipped += usize::from(matches!(step, Step::Request(_)));
+                continue;
+            }
             let request = match step {
                 Step::Orphan(diagnostic) => {
                     results.push(execute::orphan_result(&file, diagnostic));
@@ -292,7 +314,7 @@ impl<E: Engine> Runner<E> {
             ctx.globals.clone_from(&session.globals);
             results.push(execute::run_request(&self.engine, &file, request, &ctx, session).await);
         }
-        results
+        skipped
     }
 
     /// Trust checks and env lookup use the file's own trust root, not the

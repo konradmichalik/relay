@@ -128,3 +128,22 @@ fn unknown_environment_is_a_usage_error() {
 
     assert_eq!(out.status.code(), Some(64));
 }
+
+#[test]
+fn oauth_tokens_are_warnings_because_check_does_not_fetch_them() {
+    let ws = Workspace::new(
+        "GET http://127.0.0.1:1/a\nAuthorization: Bearer {{$auth.token(\"api\")}}\n",
+    );
+    std::fs::write(
+        ws.path().join("http-client.env.json"),
+        r#"{"local": {"Security": {"Auth": {"api": {"Type": "Mock", "Token": "t-mock"}}}}}"#,
+    )
+    .expect("env");
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("warning resolve.auth_failed"), "{text}");
+    assert!(text.contains("check does not fetch OAuth tokens"), "{text}");
+}

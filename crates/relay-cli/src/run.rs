@@ -1,4 +1,5 @@
 pub(crate) mod guard;
+mod interrupt;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -9,10 +10,15 @@ use relay_core::engine::HttpEngine;
 use relay_core::report::{RunSummary, exit_code, to_json, to_junit};
 use relay_core::resolve::AllowEnv;
 use relay_core::runner::{
-    DEFAULT_PRODUCTION_PATTERN, ProductionPattern, RunError, RunOptions, Runner, collect_http_files,
+    CancelToken, DEFAULT_PRODUCTION_PATTERN, ProductionPattern, RunError, RunOptions, Runner,
+    collect_http_files,
 };
 
+use crate::log::LogLevel;
+use crate::output::View;
+use crate::style::Style;
 use crate::{EXIT_USAGE, output, report_file};
+use interrupt::EXIT_INTERRUPTED;
 
 /// Flags shared with `ijhttp` keep its names, so CI scripts can swap the binary.
 // Each bool is an independent command-line switch; grouping them would only obscure clap's mapping.
@@ -66,6 +72,9 @@ pub struct RunArgs {
     /// Show values from the private env file, `-P` and `$env.*` instead of `***`.
     #[arg(long)]
     show_secrets: bool,
+    /// Log each request and response above its result: BASIC, HEADERS or VERBOSE.
+    #[arg(short = 'L', long = "log-level", value_enum, ignore_case = true)]
+    log_level: Option<LogLevel>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -80,9 +89,9 @@ fn parse_variable(raw: &str) -> Result<(String, String), String> {
         .ok_or_else(|| format!("expected name=value, got `{raw}`"))
 }
 
-pub fn execute(args: &RunArgs) -> u8 {
+pub fn execute(args: &RunArgs, style: Style) -> u8 {
     match run(args) {
-        Ok(summary) => finish(args, &summary),
+        Ok(summary) => finish(args, &summary, style),
         Err(error) => {
             eprintln!("relay: {error}");
             exit_code_for(&error)
@@ -105,7 +114,14 @@ fn exit_code_for(error: &RunError) -> u8 {
 fn run(args: &RunArgs) -> Result<RunSummary, RunError> {
     let files = collect_http_files(&args.paths)?;
     let workspace = workspace_root(args.paths.first().map_or(Path::new("."), PathBuf::as_path));
-    let runner = Runner::new(engine()?, options(args, workspace));
+    let cancel = CancelToken::default();
+    let runner = Runner::new(
+        engine()?,
+        RunOptions {
+            cancel: cancel.clone(),
+            ..options(args, workspace)
+        },
+    );
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -118,8 +134,8 @@ fn run(args: &RunArgs) -> Result<RunSummary, RunError> {
         args.yes,
         guard::ask_on_terminal,
     )?;
-    let summary = runtime.block_on(runner.execute(plan));
-    if summary.results.is_empty() {
+    let summary = runtime.block_on(interrupt::cancellable(cancel, runner.execute(plan)));
+    if summary.results.is_empty() && !summary.cancelled {
         return Err(RunError::NoRequests {
             paths: args.paths.clone(),
         });
@@ -142,6 +158,7 @@ fn options(args: &RunArgs, workspace_root: PathBuf) -> RunOptions {
         allow_env: allow_env(args.allow_env.as_deref()),
         allow_outside_workspace: args.allow_outside_workspace,
         show_secrets: args.show_secrets,
+        capture: args.log_level.map(LogLevel::capture).unwrap_or_default(),
         ..RunOptions::new(workspace_root)
     }
 }
@@ -177,7 +194,7 @@ fn workspace_root(first: &Path) -> PathBuf {
         .map_or(start.clone(), Path::to_path_buf)
 }
 
-fn finish(args: &RunArgs, summary: &RunSummary) -> u8 {
+fn finish(args: &RunArgs, summary: &RunSummary, style: Style) -> u8 {
     if let Some(format) = args.report
         && let Err(error) = write_report(&args.report_dir, format, summary)
     {
@@ -187,7 +204,11 @@ fn finish(args: &RunArgs, summary: &RunSummary) -> u8 {
     let text = if args.json {
         format!("{:#}\n", to_json(summary))
     } else {
-        let mut text = output::human(summary);
+        let view = View {
+            style,
+            log: args.log_level,
+        };
+        let mut text = output::human(summary, view);
         if let Some(format) = args.report {
             let path = args.report_dir.join(report_name(format));
             let _ = writeln!(text, "Report: {}", path.display());
@@ -196,7 +217,11 @@ fn finish(args: &RunArgs, summary: &RunSummary) -> u8 {
     };
     // A closed pipe (`relay run … | head`) is the reader's choice, not an error of the run.
     let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), text.as_bytes());
-    exit_code(summary)
+    if summary.cancelled {
+        EXIT_INTERRUPTED
+    } else {
+        exit_code(summary)
+    }
 }
 
 fn write_report(dir: &Path, format: ReportFormat, summary: &RunSummary) -> std::io::Result<()> {
