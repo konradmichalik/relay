@@ -1,3 +1,5 @@
+pub(crate) mod guard;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -6,11 +8,15 @@ use clap::{Args, ValueEnum};
 use relay_core::engine::HttpEngine;
 use relay_core::report::{RunSummary, exit_code, to_json, to_junit};
 use relay_core::resolve::AllowEnv;
-use relay_core::runner::{RunError, RunOptions, Runner, collect_http_files};
+use relay_core::runner::{
+    DEFAULT_PRODUCTION_PATTERN, ProductionPattern, RunError, RunOptions, Runner, collect_http_files,
+};
 
 use crate::{EXIT_USAGE, output, report_file};
 
 /// Flags shared with `ijhttp` keep its names, so CI scripts can swap the binary.
+// Each bool is an independent command-line switch; grouping them would only obscure clap's mapping.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Args)]
 pub struct RunArgs {
     /// Files or folders to run, in this order.
@@ -46,6 +52,20 @@ pub struct RunArgs {
     /// Allow body and handler files outside the workspace.
     #[arg(long)]
     allow_outside_workspace: bool,
+    /// Send writing requests to a production environment without asking.
+    #[arg(long)]
+    yes: bool,
+    /// Words that mark an environment as production, `|`-separated, each matched as a whole word.
+    #[arg(
+        long,
+        value_name = "WORDS",
+        value_parser = ProductionPattern::parse,
+        default_value = DEFAULT_PRODUCTION_PATTERN
+    )]
+    production_pattern: ProductionPattern,
+    /// Show values from the private env file, `-P` and `$env.*` instead of `***`.
+    #[arg(long)]
+    show_secrets: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -90,7 +110,15 @@ fn run(args: &RunArgs) -> Result<RunSummary, RunError> {
         .enable_all()
         .build()
         .map_err(|error| RunError::Setup(format!("async runtime: {error}")))?;
-    let summary = runtime.block_on(runner.run(&files))?;
+    let plan = runner.plan(&files)?;
+    guard::check(
+        args.env.as_deref(),
+        &args.production_pattern,
+        plan.writing_methods(),
+        args.yes,
+        guard::ask_on_terminal,
+    )?;
+    let summary = runtime.block_on(runner.execute(plan));
     if summary.results.is_empty() {
         return Err(RunError::NoRequests {
             paths: args.paths.clone(),
@@ -113,6 +141,7 @@ fn options(args: &RunArgs, workspace_root: PathBuf) -> RunOptions {
         cli_private_variables: to_map(&args.private_variables),
         allow_env: allow_env(args.allow_env.as_deref()),
         allow_outside_workspace: args.allow_outside_workspace,
+        show_secrets: args.show_secrets,
         ..RunOptions::new(workspace_root)
     }
 }

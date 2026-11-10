@@ -108,7 +108,7 @@ fn is_escape(bytes: &[u8], idx: usize) -> bool {
 }
 
 /// hyper only accepts ASCII request targets, so non-ASCII is always escaped.
-fn non_ascii_escaped(text: &str) -> String {
+pub(super) fn non_ascii_escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         if ch.is_ascii() {
@@ -148,7 +148,7 @@ fn encode_query(query: &str) -> Result<String, String> {
 }
 
 /// Expects every `%` to start a valid escape (checked by [`encode_query`]).
-fn decode(text: &str) -> String {
+pub(super) fn decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut idx = 0;
@@ -168,7 +168,7 @@ fn decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn form_encode(text: &str) -> String {
+pub(super) fn form_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for &byte in text.as_bytes() {
         match byte {

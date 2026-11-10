@@ -51,6 +51,8 @@ pub(super) struct Scope<'a> {
     pub warnings: Vec<Diagnostic>,
     /// Errors met while evaluating in-place values.
     pub errors: Vec<Diagnostic>,
+    /// Every private value looked up, also inside in-place values, for masking.
+    pub secrets: Vec<String>,
 }
 
 impl<'a> Scope<'a> {
@@ -69,6 +71,7 @@ impl<'a> Scope<'a> {
             depth: 0,
             warnings: Vec::new(),
             errors: Vec::new(),
+            secrets: Vec::new(),
         }
     }
 
@@ -76,6 +79,14 @@ impl<'a> Scope<'a> {
     /// globals, `-P`, private env, `-V`, public env. The first source that
     /// defines the root name decides, even if the path below it is missing.
     pub fn lookup(&mut self, name: &str, span: Span, globals: bool) -> Result<Found, Problem> {
+        let found = self.find(name, span, globals)?;
+        if found.source.is_secret() {
+            self.secrets.push(found.value.clone());
+        }
+        Ok(found)
+    }
+
+    fn find(&mut self, name: &str, span: Span, globals: bool) -> Result<Found, Problem> {
         if name.starts_with('$') && !name.starts_with("$.") {
             return self.dynamic(name, span);
         }

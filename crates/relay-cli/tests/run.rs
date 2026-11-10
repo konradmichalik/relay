@@ -403,3 +403,231 @@ fn json_report_keeps_the_documented_field_order() {
     assert!(at("tool") < at("run"), "{stdout}");
     assert!(at("run") < at("results"), "{stdout}");
 }
+
+/// Requests recorded by the echo server under `run`, see the echo server README.
+fn recorded(run: &str) -> usize {
+    use std::io::{Read, Write};
+    let addr = echo_host().trim_start_matches("http://");
+    let mut stream = std::net::TcpStream::connect(addr).expect("connect");
+    write!(
+        stream,
+        "GET /__runs/{run} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+    )
+    .expect("write");
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).expect("read");
+    let (_, body) = raw.split_once("\r\n\r\n").expect("http response");
+    let runs: serde_json::Value = serde_json::from_str(body).expect("json body");
+    runs.as_array().map_or(0, Vec::len)
+}
+
+/// A workspace whose environments all point at the echo server; requests carry `run` as id.
+fn production_workspace(run: &str, requests: &[&str]) -> Workspace {
+    let http: Vec<String> = requests
+        .iter()
+        .map(|method| format!("{method} {{{{host}}}}/x\nX-Conformance-Run: {run}\n"))
+        .collect();
+    let ws = Workspace::new(&http.join("\n###\n"));
+    let envs: Vec<String> = ["prod", "prod-eu", "product", "customer"]
+        .iter()
+        .map(|name| format!(r#""{name}": {{"host": "{}"}}"#, echo_host()))
+        .collect();
+    std::fs::write(
+        ws.path().join("http-client.env.json"),
+        format!("{{{}}}", envs.join(", ")),
+    )
+    .expect("env");
+    ws
+}
+
+#[test]
+fn production_write_without_a_tty_needs_yes_and_sends_nothing() {
+    let ws = production_workspace("guard-no-yes", &["GET", "POST", "DELETE"]);
+
+    let out = ws.relay(&["run", "api.http", "--env", "prod-eu"]);
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(64), "{stderr}");
+    assert!(stderr.contains("--yes"), "{stderr}");
+    assert!(
+        stderr.contains("2 writing requests (POST, DELETE)"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("\"prod-eu\""), "{stderr}");
+    assert_eq!(recorded("guard-no-yes"), 0);
+}
+
+#[test]
+fn production_write_with_yes_is_sent() {
+    let ws = production_workspace("guard-yes", &["POST"]);
+
+    let out = ws.relay(&["run", "api.http", "--env", "prod", "--yes"]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(recorded("guard-yes"), 1);
+}
+
+#[test]
+fn read_only_production_run_needs_no_confirmation() {
+    let ws = production_workspace("guard-read", &["GET", "HEAD"]);
+
+    let out = ws.relay(&["run", "api.http", "--env", "prod"]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(recorded("guard-read"), 2);
+}
+
+#[test]
+fn names_that_only_contain_prod_are_not_production() {
+    let ws = production_workspace("guard-product", &["PUT"]);
+
+    let out = ws.relay(&["run", "api.http", "--env", "product"]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(recorded("guard-product"), 1);
+}
+
+#[test]
+fn production_pattern_replaces_the_default() {
+    let ws = production_workspace("guard-pattern", &["PATCH"]);
+
+    let guarded = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "customer",
+        "--production-pattern",
+        "customer|live",
+    ]);
+    let unguarded = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "prod",
+        "--production-pattern",
+        "customer|live",
+    ]);
+
+    assert_eq!(guarded.status.code(), Some(64));
+    assert_eq!(
+        unguarded.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&unguarded.stderr)
+    );
+    assert_eq!(recorded("guard-pattern"), 1);
+}
+
+#[test]
+fn empty_production_pattern_is_a_usage_error() {
+    let ws = production_workspace("guard-empty", &["POST"]);
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "prod",
+        "--production-pattern",
+        "",
+    ]);
+
+    assert_eq!(out.status.code(), Some(64));
+    assert_eq!(recorded("guard-empty"), 0);
+}
+
+const PRIVATE_IN_QUERY: &str = "### Ping\nGET {{host}}/ping?token={{token}}&v={{visible}}\n\n> {%\n  client.test(\"echo\", () => client.assert(false, \"sent \" + response.body.target));\n%}\n";
+
+fn masking_run(ws: &Workspace, extra: &[&str]) -> (String, String, String) {
+    let mut args = vec![
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "-P",
+        "token=SUPERSECRET",
+        "-V",
+        "visible=PUBLICVALUE",
+        "--report-dir",
+        "out",
+    ];
+    args.extend_from_slice(extra);
+    let human = ws.relay(&args);
+    assert_eq!(
+        human.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&human.stderr)
+    );
+    let json = ws.relay(&[args.as_slice(), &["--json", "--report", "junit"]].concat());
+    let junit = std::fs::read_to_string(ws.report("report.xml")).expect("junit");
+    (
+        String::from_utf8_lossy(&human.stdout).into_owned(),
+        String::from_utf8_lossy(&json.stdout).into_owned(),
+        junit,
+    )
+}
+
+#[test]
+fn private_values_are_masked_in_every_output() {
+    let ws = Workspace::new(PRIVATE_IN_QUERY);
+
+    let (human, json, junit) = masking_run(&ws, &[]);
+    let report = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "-P",
+        "token=SUPERSECRET",
+        "-V",
+        "visible=PUBLICVALUE",
+        "--report",
+        "json",
+        "--report-dir",
+        "out",
+    ]);
+    assert_eq!(report.status.code(), Some(1));
+    let json_report = std::fs::read_to_string(ws.report("report.json")).expect("json report");
+
+    for (name, text) in [
+        ("stdout", &human),
+        ("--json", &json),
+        ("junit", &junit),
+        ("report.json", &json_report),
+    ] {
+        assert!(!text.contains("SUPERSECRET"), "{name}: {text}");
+        assert!(text.contains("token=***"), "{name}: {text}");
+    }
+    assert!(human.contains("PUBLICVALUE"), "{human}");
+    let parsed: serde_json::Value = serde_json::from_str(&json).expect("json");
+    let url = parsed["results"][0]["request"]["url"]
+        .as_str()
+        .expect("url");
+    assert!(url.ends_with("/ping?token=***&v=PUBLICVALUE"), "{url}");
+}
+
+#[test]
+fn show_secrets_turns_masking_off() {
+    let ws = Workspace::new(PRIVATE_IN_QUERY);
+
+    let (human, json, junit) = masking_run(&ws, &["--show-secrets"]);
+
+    for (name, text) in [("stdout", &human), ("--json", &json), ("junit", &junit)] {
+        assert!(text.contains("token=SUPERSECRET"), "{name}: {text}");
+    }
+}

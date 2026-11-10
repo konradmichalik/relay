@@ -1,28 +1,29 @@
 //! Runs `.http` files in order and collects a [`RunSummary`].
 //!
 //! Requests run sequentially in file order and files in the order given, so
-//! `client.global` chains work across files, as in `ijhttp`. Usage errors that
+//! `client.global` values, `client.global.headers` and the cookie jar carry
+//! over across files of one run, as in `ijhttp`. Usage errors that
 //! stop the whole run (unknown environment, unreadable file) are returned as
 //! [`RunError`]; everything that concerns one request ends up in its result.
 
 mod execute;
 mod files;
 mod handlers;
+mod production;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
-
-use serde_json::Value;
 
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::engine::Engine;
 use crate::env::{EnvError, EnvFiles, EnvSet, load_env};
 use crate::report::{RequestResult, RunSummary};
 use crate::resolve::{AllowEnv, ResolveContext, Trust};
-use crate::syntax::{ParsedFile, Request};
+use crate::syntax::{ParsedFile, Request, RequestStatus};
 
 pub use files::{collect_http_files, trust_root};
+pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, WRITING_METHODS, is_writing};
 
 /// Everything a run needs besides the files.
 #[derive(Debug, Clone)]
@@ -36,6 +37,8 @@ pub struct RunOptions {
     pub cli_private_variables: BTreeMap<String, String>,
     pub allow_env: AllowEnv,
     pub allow_outside_workspace: bool,
+    /// Keep private values in results instead of masking them ([`crate::resolve::Masker`]).
+    pub show_secrets: bool,
 }
 
 impl RunOptions {
@@ -50,6 +53,7 @@ impl RunOptions {
             cli_private_variables: BTreeMap::new(),
             allow_env: AllowEnv::None,
             allow_outside_workspace: false,
+            show_secrets: false,
         }
     }
 }
@@ -68,6 +72,14 @@ pub enum RunError {
     NoRequests {
         paths: Vec<PathBuf>,
     },
+    /// Writing requests against a production environment were not confirmed.
+    ProductionConfirmationRequired {
+        environment: String,
+        /// Writing methods in run order, repeated per request.
+        methods: Vec<String>,
+        /// The user was asked and declined, as opposed to no way to ask.
+        declined: bool,
+    },
 }
 
 impl RunError {
@@ -79,6 +91,7 @@ impl RunError {
             Self::Read { .. } => "usage.unreadable_file",
             Self::Setup(_) => "transport.setup",
             Self::NoRequests { .. } => "usage.no_requests",
+            Self::ProductionConfirmationRequired { .. } => "usage.production_confirmation_required",
         }
     }
 }
@@ -93,11 +106,66 @@ impl std::fmt::Display for RunError {
                 let paths: Vec<_> = paths.iter().map(|p| p.display().to_string()).collect();
                 write!(f, "no requests found in {}", paths.join(", "))
             }
+            Self::ProductionConfirmationRequired {
+                environment,
+                methods,
+                declined,
+            } => {
+                let what = writing_summary(methods);
+                if *declined {
+                    write!(
+                        f,
+                        "not confirmed; {what} to production environment \"{environment}\" were not sent"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "{what} to production environment \"{environment}\" need confirmation; pass --yes to send them"
+                    )
+                }
+            }
         }
     }
 }
 
 impl std::error::Error for RunError {}
+
+/// `2 writing requests (POST, DELETE)`: the count and each method once, in run order.
+#[must_use]
+pub fn writing_summary(methods: &[String]) -> String {
+    let mut distinct: Vec<&str> = Vec::new();
+    for method in methods {
+        if !distinct.contains(&method.as_str()) {
+            distinct.push(method);
+        }
+    }
+    let noun = if methods.len() == 1 {
+        "writing request"
+    } else {
+        "writing requests"
+    };
+    format!("{} {noun} ({})", methods.len(), distinct.join(", "))
+}
+
+/// Files read, parsed and given their context; nothing has been sent yet.
+pub struct Plan {
+    files: Vec<PreparedFile>,
+}
+
+impl Plan {
+    /// Methods of the requests that write ([`is_writing`]), uppercased, in run order.
+    /// Requests that cannot be sent because of syntax errors are left out.
+    #[must_use]
+    pub fn writing_methods(&self) -> Vec<String> {
+        self.files
+            .iter()
+            .flat_map(|file| &file.parsed.requests)
+            .filter(|request| request.status == RequestStatus::Ready)
+            .map(|request| request.method.value.to_ascii_uppercase())
+            .filter(|method| is_writing(method))
+            .collect()
+    }
+}
 
 struct PreparedFile {
     parsed: ParsedFile,
@@ -152,28 +220,43 @@ impl<E: Engine> Runner<E> {
         Self { engine, options }
     }
 
-    /// Reads, parses and builds every file's context first, so a usage error
-    /// ends the run before any request is sent.
+    /// [`Self::plan`] followed by [`Self::execute`].
     pub async fn run(&self, files: &[PathBuf]) -> Result<RunSummary, RunError> {
-        let started_at = SystemTime::now();
-        let clock = Instant::now();
-        let prepared = files
+        let plan = self.plan(files)?;
+        Ok(self.execute(plan).await)
+    }
+
+    /// Reads, parses and builds every file's context, so a usage error ends
+    /// the run before any request is sent.
+    ///
+    /// # Errors
+    ///
+    /// The first unreadable file or env problem.
+    pub fn plan(&self, files: &[PathBuf]) -> Result<Plan, RunError> {
+        let files = files
             .iter()
             .map(|path| self.prepare(path))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut globals = BTreeMap::new();
+        Ok(Plan { files })
+    }
+
+    /// Sends the planned requests in order.
+    pub async fn execute(&self, plan: Plan) -> RunSummary {
+        let started_at = SystemTime::now();
+        let clock = Instant::now();
+        let mut session = execute::Session::default();
         let mut results = Vec::new();
-        for file in &prepared {
-            results.extend(self.run_file(file, &mut globals).await);
+        for file in &plan.files {
+            results.extend(self.run_file(file, &mut session).await);
         }
-        Ok(RunSummary {
+        RunSummary {
             tool_version: env!("CARGO_PKG_VERSION").to_owned(),
             started_at,
             duration: clock.elapsed(),
             environment: self.options.environment.clone(),
             workspace: self.options.workspace_root.clone(),
             results,
-        })
+        }
     }
 
     fn prepare(&self, path: &Path) -> Result<PreparedFile, RunError> {
@@ -187,11 +270,14 @@ impl<E: Engine> Runner<E> {
     async fn run_file(
         &self,
         prepared: &PreparedFile,
-        globals: &mut BTreeMap<String, Value>,
+        session: &mut execute::Session,
     ) -> Vec<RequestResult> {
+        let environment = execute::environment_values(&prepared.ctx.env);
         let file = execute::FileContext {
             parsed: &prepared.parsed,
             display: &prepared.display,
+            show_secrets: self.options.show_secrets,
+            environment: &environment,
         };
         let mut ctx = prepared.ctx.clone();
         let mut results = Vec::new();
@@ -203,11 +289,8 @@ impl<E: Engine> Runner<E> {
                 }
                 Step::Request(request) => request,
             };
-            ctx.globals.clone_from(globals);
-            let (result, next_globals) =
-                execute::run_request(&self.engine, &file, request, &ctx).await;
-            *globals = next_globals;
-            results.push(result);
+            ctx.globals.clone_from(&session.globals);
+            results.push(execute::run_request(&self.engine, &file, request, &ctx, session).await);
         }
         results
     }

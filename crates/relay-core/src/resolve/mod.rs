@@ -92,6 +92,7 @@
 mod body;
 mod dynamic;
 mod expr;
+mod mask;
 mod render;
 mod request;
 mod scope;
@@ -108,6 +109,7 @@ use crate::env::{EnvSet, ValueSource};
 use crate::exchange::ResolvedRequest;
 use crate::span::Span;
 
+pub use mask::{MASK, Masker};
 pub use request::resolve;
 use request::{Missing, Resolver};
 
@@ -176,6 +178,9 @@ pub struct Resolved {
     /// One entry per `{{…}}` reference, in source order.
     pub variables: Vec<ResolvedVariable>,
     pub warnings: Vec<Diagnostic>,
+    /// Values from secret sources ([`VariableSource::is_secret`]), including those
+    /// substituted inside in-place variables; input for [`Masker`].
+    pub secrets: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
