@@ -1,6 +1,6 @@
 // Handler API for one response handler. Evaluated once per fresh context;
 // returns the host hooks that runtime.rs drives.
-(function (input, now) {
+(function (input, now, makeXml) {
   "use strict";
 
   // Captured before the handler runs: report() must not call anything the handler can replace.
@@ -26,11 +26,30 @@
     return record;
   }
 
+  // Keyed by lowercase name; insertion order is the order headers are added to requests.
+  function headersOf(pairs) {
+    const record = create(null);
+    for (let i = 0; i < pairs.length; i++) {
+      record[pairs[i][0].toLowerCase()] = { name: pairs[i][0], value: pairs[i][1] };
+    }
+    return record;
+  }
+
+  function recordOf(values) {
+    const record = create(null);
+    const names = keys(values);
+    for (let i = 0; i < names.length; i++) {
+      record[names[i]] = values[names[i]];
+    }
+    return record;
+  }
+
   const state = {
     registered: [],
     tests: [],
     logs: [],
     globals: globalsOf(input.globals),
+    headers: headersOf(input.globalHeaders),
     bodyFailure: null,
     timerFailure: null,
     unsupported: null,
@@ -43,6 +62,14 @@
     constructor(message) {
       super(message);
       this.name = "AssertionError";
+    }
+  }
+
+  // Thrown by client.exit(); stops the handler body without failing it.
+  class ExitError extends Error {
+    constructor() {
+      super("Exit from script");
+      this.name = "ExitError";
     }
   }
 
@@ -64,6 +91,9 @@
     }
     if (error instanceof AssertionError) {
       return { kind: "assert", message: error.message, line: lineOf(error) };
+    }
+    if (error instanceof ExitError) {
+      return { kind: "exit", message: error.message, line: lineOf(error) };
     }
     if (error instanceof UnsupportedApiError) {
       return { kind: "unsupported", message: error.message, line: lineOf(error) };
@@ -138,8 +168,18 @@
     clearAll() {
       state.globals = create(null);
     },
+    // Not transactional in ijhttp: kept when the handler fails or exits, untouched by clearAll.
+    headers: {
+      set(name, value) {
+        const key = String(name);
+        delete state.headers[key.toLowerCase()];
+        state.headers[key.toLowerCase()] = { name: key, value: String(value) };
+      },
+      clear(name) {
+        delete state.headers[String(name).toLowerCase()];
+      },
+    },
   };
-  stub(global, "client.global.", ["headers"]);
 
   const client = {
     test(name, fn) {
@@ -153,9 +193,12 @@
     log(...values) {
       state.logs.push(format(values));
     },
+    exit() {
+      throw new ExitError();
+    },
     global,
   };
-  stub(client, "client.", ["exit", "variables"]);
+  stub(client, "client.", ["variables"]);
 
   function headerValues(name) {
     const wanted = String(name).toLowerCase();
@@ -188,13 +231,21 @@
     return essence === "application/json" || (essence.startsWith("application/") && essence.endsWith("+json"));
   }
 
+  function isXml(mimeType) {
+    const essence = mimeType.toLowerCase();
+    return essence === "application/xml" || essence === "text/xml" || essence.endsWith("+xml");
+  }
+
+  const parseXml = makeXml(unsupported);
+
   function parseBody(text, mimeType) {
-    if (!isJson(mimeType)) return text;
     try {
-      return JSON.parse(text);
+      if (isJson(mimeType)) return JSON.parse(text);
+      if (isXml(mimeType)) return parseXml(text);
     } catch (error) {
-      return text;
+      // Invalid JSON or XML stays text.
     }
+    return text;
   }
 
   const type = contentType();
@@ -206,9 +257,18 @@
   };
   stub(response, "response.", ["cookies", "cookiesByName"]);
 
-  const request = { method: input.method };
+  const environment = recordOf(input.environment);
+  const request = {
+    method: input.method,
+    environment: {
+      get(name) {
+        const key = String(name);
+        return key in environment ? environment[key] : null;
+      },
+    },
+  };
   stub(request, "request.", [
-    "url", "body", "headers", "variables", "environment", "iteration", "templateValue",
+    "url", "body", "headers", "variables", "iteration", "templateValue",
   ]);
 
   const step = /^(?:\.([A-Za-z_$][\w$-]*)|\[(\d+)\]|\['([^']*)'\]|\["([^"]*)"\])/;
@@ -321,12 +381,19 @@
       for (let i = 0; i < names.length; i++) {
         globals += (i > 0 ? "," : "") + stringify(names[i]) + ":" + state.globals[names[i]];
       }
+      const headerNames = keys(state.headers);
+      let headers = "";
+      for (let i = 0; i < headerNames.length; i++) {
+        const header = state.headers[headerNames[i]];
+        headers += (i > 0 ? "," : "") + "[" + stringify(header.name) + "," + stringify(header.value) + "]";
+      }
       return "{" +
         '"done":' + encode(state.done) +
         ',"tests":' + encode(state.tests) +
         ',"logs":' + encode(state.logs) +
         ',"bodyFailure":' + encode(state.bodyFailure ?? state.timerFailure) +
         ',"unsupported":' + encode(state.unsupported) +
+        ',"headers":[' + headers + "]" +
         ',"globals":{' + globals + "}}";
     },
   };

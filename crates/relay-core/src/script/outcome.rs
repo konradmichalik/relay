@@ -15,6 +15,7 @@ pub(super) struct Report {
     body_failure: Option<Failure>,
     unsupported: Option<Failure>,
     globals: Globals,
+    headers: Vec<(String, String)>,
 }
 
 struct Failure {
@@ -39,6 +40,11 @@ impl Report {
             .and_then(Value::as_object)
             .map(|map| map.clone().into_iter().collect())
             .unwrap_or_default();
+        let headers = array(&value, "headers")
+            .iter()
+            .filter_map(|pair| Some((pair.get(0)?.as_str()?, pair.get(1)?.as_str()?)))
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect();
         Ok(Self {
             done: value.get("done").and_then(Value::as_bool).unwrap_or(false),
             tests,
@@ -46,6 +52,7 @@ impl Report {
             body_failure: failure(value.get("bodyFailure")),
             unsupported: failure(value.get("unsupported")),
             globals,
+            headers,
         })
     }
 }
@@ -94,8 +101,13 @@ pub(super) fn into_outcome(report: Report, input: &HandlerInput<'_>) -> HandlerO
             failure: failure.as_ref().map(check),
         })
         .collect();
+    let exited = report
+        .body_failure
+        .as_ref()
+        .is_some_and(|failure| failure.kind == "exit");
     let (assertion_failures, mut error) = match &report.body_failure {
         Some(failure) if failure.kind == "assert" => (vec![check(failure)], None),
+        Some(failure) if failure.kind == "exit" => (Vec::new(), None),
         Some(failure) => (
             Vec::new(),
             Some(script_error(failure, to_origin(failure.line))),
@@ -112,7 +124,7 @@ pub(super) fn into_outcome(report: Report, input: &HandlerInput<'_>) -> HandlerO
             line: None,
         });
     }
-    let failed = error.is_some() || !assertion_failures.is_empty();
+    let failed = exited || error.is_some() || !assertion_failures.is_empty();
     HandlerOutcome {
         tests,
         assertion_failures,
@@ -123,6 +135,7 @@ pub(super) fn into_outcome(report: Report, input: &HandlerInput<'_>) -> HandlerO
             report.globals
         },
         error,
+        global_headers: report.headers,
     }
 }
 
@@ -142,6 +155,7 @@ fn script_error(failure: &Failure, line: Option<usize>) -> ScriptError {
 pub(super) fn timeout_outcome(input: &HandlerInput<'_>) -> HandlerOutcome {
     HandlerOutcome {
         globals: input.globals.clone(),
+        global_headers: input.global_headers.to_vec(),
         error: Some(ScriptError {
             kind: ScriptErrorKind::Timeout,
             message: format!(

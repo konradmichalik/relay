@@ -49,17 +49,54 @@ pub fn run_limited(
     limits: Limits,
 ) -> HandlerOutcome {
     let input = HandlerInput {
+        limits,
+        ..input(response, globals, &[], &NO_ENVIRONMENT)
+    };
+    run_response_handler(script, &input)
+}
+
+static NO_ENVIRONMENT: Globals = Globals::new();
+
+pub fn input<'a>(
+    response: &'a Response,
+    globals: &'a Globals,
+    global_headers: &'a [(String, String)],
+    environment: &'a Globals,
+) -> HandlerInput<'a> {
+    HandlerInput {
         response,
         method: "GET",
         url: "http://localhost:8787/books?limit=2",
         globals,
+        global_headers,
+        environment,
         origin: HandlerOrigin {
             path: Path::new("test.http"),
             first_line: FIRST_LINE,
         },
-        limits,
-    };
-    run_response_handler(script, &input)
+        limits: Limits::default(),
+    }
+}
+
+/// Runs `script` with global headers and environment values from earlier requests.
+pub fn run_session(
+    script: &str,
+    global_headers: &[(String, String)],
+    environment: &Globals,
+) -> HandlerOutcome {
+    let response = echo_response();
+    let globals = Globals::new();
+    run_response_handler(
+        script,
+        &input(&response, &globals, global_headers, environment),
+    )
+}
+
+pub fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
+    items
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
 }
 
 pub fn short_limits() -> Limits {

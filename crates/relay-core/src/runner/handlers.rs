@@ -18,11 +18,13 @@ const HANDLER_CHECK: &str = "Response Handler";
 pub(super) struct HandlerRun<'a> {
     pub sent: &'a ResolvedRequest,
     pub response: &'a Response,
+    pub environment: &'a BTreeMap<String, Value>,
 }
 
 pub(super) struct HandlersOutcome {
     pub checks: Vec<Check>,
     pub globals: BTreeMap<String, Value>,
+    pub global_headers: Vec<(String, String)>,
     pub globals_set: Vec<String>,
     pub error: Option<ResultError>,
 }
@@ -93,17 +95,20 @@ pub(super) fn run_handlers(
     run: &HandlerRun<'_>,
     sources: &[Source],
     globals: BTreeMap<String, Value>,
+    global_headers: Vec<(String, String)>,
 ) -> HandlersOutcome {
     let before = globals.clone();
     let mut state = HandlersOutcome {
         checks: Vec::new(),
         globals,
+        global_headers,
         globals_set: Vec::new(),
         error: None,
     };
     for source in sources {
-        let outcome = execute(run, source, &state.globals);
+        let outcome = execute(run, source, &state.globals, &state.global_headers);
         state.globals.clone_from(&outcome.globals);
+        state.global_headers.clone_from(&outcome.global_headers);
         state.checks.extend(checks(&outcome));
         if let Some(error) = outcome.error {
             state.error = Some(ResultError {
@@ -121,12 +126,15 @@ fn execute(
     run: &HandlerRun<'_>,
     source: &Source,
     globals: &BTreeMap<String, Value>,
+    global_headers: &[(String, String)],
 ) -> HandlerOutcome {
     let input = HandlerInput {
         response: run.response,
         method: &run.sent.method,
         url: &run.sent.url,
         globals,
+        global_headers,
+        environment: run.environment,
         origin: HandlerOrigin {
             path: &source.path,
             first_line: source.first_line,

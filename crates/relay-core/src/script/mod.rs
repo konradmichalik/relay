@@ -24,24 +24,41 @@
 //!   for unknown names. Globals persist across files of one run.
 //! - `response.body` is the parsed JSON when the `Content-Type` is JSON and
 //!   the body parses, otherwise the body text (also for invalid JSON).
+//!   `application/xml`, `text/xml` and `*/*+xml` bodies are a DOM `Document`
+//!   with the members `ijhttp` offers (`xml.js`). `ijhttp` parses malformed
+//!   XML leniently and matches `getElementsByTagName("a:x")` on nothing;
+//!   relay keeps malformed XML as text and matches the qualified name.
 //! - `response.contentType.charset` is `""` when the header has none;
 //!   `response.headers.valueOf` returns `null`, `valuesOf` `[]` for a
 //!   missing header.
 //! - `jsonPath` throws `No results for path` when nothing matches.
 //! - Error positions point to the `.http` line (or the line in the handler
 //!   file).
+//! - `client.exit()` throws `Exit from script`. Uncaught in the handler body
+//!   it stops the handler without failing it, but no registered test runs and
+//!   the handler's `client.global.set` calls are discarded. Inside a test it
+//!   fails that test with this message; a `try`/`catch` can catch it.
+//! - `client.global.headers.set(name, value)` adds a header to every later
+//!   request of the run, also across files; setting a name again replaces it
+//!   (last value wins). A header the request sets itself, in any case, wins
+//!   over the global one. Global headers are kept when the handler fails or
+//!   exits and are not touched by `client.global.clearAll()`.
+//! - `request.environment.get(name)` returns the value of the selected
+//!   environment (private over public), `null` for unknown names.
 //! - `ijhttp` 2025.2 defines neither `sleep`, `setTimeout` nor top-level
-//!   `await`, and has no `response.cookies`, `client.variables` or `crypto`.
-//!   relay offers the timing helpers as documented by `JetBrains`.
+//!   `await`, and has no `client.global.headers.clear`, `response.cookies`,
+//!   `response.cookiesByName`, `client.variables` or `crypto` (all
+//!   `undefined`). relay offers the timing helpers and `headers.clear(name)`
+//!   as documented by `JetBrains`.
 //!
 //! # relay additions
 //!
 //! - The handler may use top-level `await`. Timers run on a small loop in
 //!   [`run_response_handler`] (no async executor), so the call blocks the
 //!   thread while a handler sleeps.
-//! - Unimplemented `JetBrains` members (`client.exit`, `client.variables`,
-//!   `client.global.headers`, `response.cookies*`, `request.*` except
-//!   `method`, `crypto`, `jsonPath` beyond `$.a['b'][0]`) raise
+//! - Unimplemented `JetBrains` members (`client.variables`,
+//!   `response.cookies*`, `request.*` except `method` and `environment`,
+//!   `crypto`, `jsonPath` beyond `$.a['b'][0]`) raise
 //!   `script.unsupported_api`, even when the handler catches the error.
 //! - A handler fails (globals discarded) on an exception, an assert outside a
 //!   test, an unsupported member, a timeout or memory exhaustion.
@@ -74,6 +91,10 @@ pub struct HandlerInput<'a> {
     pub method: &'a str,
     pub url: &'a str,
     pub globals: &'a Globals,
+    /// Headers from `client.global.headers` so far, in the order they are added to requests.
+    pub global_headers: &'a [(String, String)],
+    /// Values of the selected environment for `request.environment.get`.
+    pub environment: &'a Globals,
     pub origin: HandlerOrigin<'a>,
     pub limits: Limits,
 }
@@ -110,8 +131,10 @@ pub struct HandlerOutcome {
     pub assertion_failures: Vec<CheckFailure>,
     /// Lines from `client.log` and `console.log`, in call order.
     pub logs: Vec<String>,
-    /// Globals after the handler; equal to the input when the handler failed.
+    /// Globals after the handler; equal to the input when the handler failed or exited.
     pub globals: Globals,
+    /// Global headers after the handler; kept even when the handler failed.
+    pub global_headers: Vec<(String, String)>,
     pub error: Option<ScriptError>,
 }
 

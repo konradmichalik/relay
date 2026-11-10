@@ -13,19 +13,23 @@
 //! - Redirects (301, 302, 303, 307, 308) are followed up to [`MAX_REDIRECTS`] times;
 //!   `Authorization`, `Proxy-Authorization` and `Cookie` are dropped when a redirect leaves the
 //!   origin.
+//! - Cookies: [`Engine::send_with_jar`] reads from and stores into a [`CookieJar`] on every hop;
+//!   [`Engine::send`] uses a fresh jar per call, so only redirect hops share cookies.
 //! - TLS is verified against the platform trust store; there is deliberately no way to turn
 //!   verification off.
 //!
-//! Not in M0: cookie jar, gzip/br decoding, proxies, Digest authentication, response redirect to
+//! Not in M0: gzip/br decoding, proxies, Digest authentication, response redirect to
 //! a file (`>>`), streaming of large bodies (bodies are collected in memory, up to 100 MiB), HTTP/2, connection
 //! reuse, cancellation.
 
 mod connect;
+mod cookies;
 mod error;
 mod http;
 mod redirect;
 mod target;
 
+pub use cookies::CookieJar;
 pub use error::{Phase, TransportError, TransportErrorKind};
 pub use http::HttpEngine;
 pub use redirect::MAX_REDIRECTS;
@@ -38,5 +42,13 @@ pub trait Engine {
     fn send(
         &self,
         request: &ResolvedRequest,
+    ) -> impl Future<Output = Result<Response, TransportError>> + Send;
+
+    /// Like [`Self::send`], with cookies from `jar`; `Set-Cookie` of every hop goes into `jar`
+    /// unless the request turns the jar off.
+    fn send_with_jar(
+        &self,
+        request: &ResolvedRequest,
+        jar: &mut CookieJar,
     ) -> impl Future<Output = Result<Response, TransportError>> + Send;
 }

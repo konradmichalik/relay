@@ -22,15 +22,19 @@ pub struct RequestOptions {
     pub follow_redirects: bool,
     pub connection_timeout: Duration,
     pub read_timeout: Duration,
+    /// Store `Set-Cookie` of this response in the run's jar; `# @no-cookie-jar` turns it off.
+    /// Matching cookies are sent either way, as in `ijhttp` 2025.2.
+    pub use_cookie_jar: bool,
 }
 
 impl Default for RequestOptions {
-    /// Defaults as in the `IntelliJ` HTTP Client: redirects on, 60 s timeouts.
+    /// Defaults as in the `IntelliJ` HTTP Client: redirects on, 60 s timeouts, cookie jar on.
     fn default() -> Self {
         Self {
             follow_redirects: true,
             connection_timeout: Duration::from_secs(60),
             read_timeout: Duration::from_secs(60),
+            use_cookie_jar: true,
         }
     }
 }

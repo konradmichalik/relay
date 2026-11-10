@@ -71,6 +71,8 @@ fn handler_file_lines_start_at_one() {
         method: "GET",
         url: "http://localhost/",
         globals: &Globals::new(),
+        global_headers: &[],
+        environment: &Globals::new(),
         origin: HandlerOrigin {
             path: Path::new("handlers/check.js"),
             first_line: 1,
@@ -167,19 +169,13 @@ fn memory_limit_stops_runaway_allocation() {
 }
 
 const UNSUPPORTED: &[(&str, &str)] = &[
-    ("client.exit()", "client.exit"),
     ("client.variables.global.get(\"a\")", "client.variables"),
-    (
-        "client.global.headers.set(\"a\", \"b\")",
-        "client.global.headers",
-    ),
     ("response.cookies()", "response.cookies"),
     ("response.cookiesByName(\"a\")", "response.cookiesByName"),
     ("request.url()", "request.url"),
     ("request.body()", "request.body"),
     ("request.headers.all()", "request.headers"),
     ("request.variables.get(\"a\")", "request.variables"),
-    ("request.environment.get(\"a\")", "request.environment"),
     ("request.iteration()", "request.iteration"),
     ("request.templateValue(0)", "request.templateValue"),
     ("crypto.sha256()", "crypto"),
@@ -201,7 +197,7 @@ fn unsupported_members_raise_unsupported_api() {
 
 #[test]
 fn unsupported_member_cannot_be_swallowed_by_catch() {
-    let outcome = run("try { client.exit(); } catch (e) { client.log(\"caught\"); }");
+    let outcome = run("try { client.variables.global; } catch (e) { client.log(\"caught\"); }");
     assert_eq!(
         outcome.error.map(|e| e.kind),
         Some(ScriptErrorKind::UnsupportedApi)

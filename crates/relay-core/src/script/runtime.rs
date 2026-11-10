@@ -12,6 +12,8 @@ use super::{HandlerInput, HandlerOutcome, ScriptError, ScriptErrorKind};
 
 const PRELUDE: &str = include_str!("prelude.js");
 const PRELUDE_FILE: &str = "relay-prelude.js";
+const XML_DOM: &str = include_str!("xml.js");
+const XML_DOM_FILE: &str = "relay-xml.js";
 /// The prelude finds user frames in stack traces by this name.
 const HANDLER_FILE: &str = "relay-handler.js";
 const REPORT_HEADROOM: usize = 4 * 1024 * 1024;
@@ -84,6 +86,11 @@ fn install_prelude<'js>(
     let factory: Function = ctx
         .eval_with_options(PRELUDE, options)
         .map_err(|e| describe_caught(ctx, &e))?;
+    let mut options = EvalOptions::default();
+    options.filename = Some(XML_DOM_FILE.to_owned());
+    let make_xml: Function = ctx
+        .eval_with_options(XML_DOM, options)
+        .map_err(|e| describe_caught(ctx, &e))?;
     let data = ctx
         .json_parse(input_json(input))
         .map_err(|e| describe_caught(ctx, &e))?;
@@ -92,7 +99,7 @@ fn install_prelude<'js>(
     })
     .map_err(|e| e.to_string())?;
     factory
-        .call((data, now))
+        .call((data, now, make_xml))
         .map_err(|e| describe_caught(ctx, &e))
 }
 
@@ -103,6 +110,8 @@ fn input_json(input: &HandlerInput<'_>) -> String {
         "body": String::from_utf8_lossy(&input.response.body),
         "method": input.method,
         "globals": input.globals,
+        "globalHeaders": input.global_headers,
+        "environment": input.environment,
     })
     .to_string()
 }
@@ -182,6 +191,7 @@ fn describe_caught(ctx: &Ctx<'_>, error: &rquickjs::Error) -> String {
 fn internal_failure(input: &HandlerInput<'_>, message: String) -> HandlerOutcome {
     HandlerOutcome {
         globals: input.globals.clone(),
+        global_headers: input.global_headers.to_vec(),
         error: Some(ScriptError {
             kind: ScriptErrorKind::Exception,
             message,

@@ -1,11 +1,11 @@
 use std::error::Error as StdError;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::Body;
-use hyper::header::{ACCEPT, CONTENT_LENGTH, HOST, HeaderName, HeaderValue};
+use hyper::header::{ACCEPT, CONTENT_LENGTH, COOKIE, HOST, HeaderName, HeaderValue};
 use hyper::{Method, Request};
 use hyper_util::rt::TokioIo;
 use rustls::ClientConfig;
@@ -16,6 +16,7 @@ use tokio::time::Instant;
 use tokio_rustls::TlsConnector;
 
 use super::connect;
+use super::cookies::CookieJar;
 use super::error::{Phase, TransportError, TransportErrorKind};
 use super::redirect::{self, Hop, MAX_REDIRECTS};
 use super::target::{self, Scheme, Target};
@@ -60,7 +61,11 @@ impl HttpEngine {
         })
     }
 
-    async fn send_following(&self, request: &ResolvedRequest) -> Result<Response, TransportError> {
+    async fn send_following(
+        &self,
+        request: &ResolvedRequest,
+        jar: &mut CookieJar,
+    ) -> Result<Response, TransportError> {
         let started = Instant::now();
         let mut hop = Hop {
             method: request.method.clone(),
@@ -71,7 +76,13 @@ impl HttpEngine {
         let mut redirects = 0;
         loop {
             let target = target::parse(&hop.url)?;
-            let mut response = self.exchange(&target, &hop, &request.options).await?;
+            let cookie = jar.header(&target, SystemTime::now());
+            let mut response = self
+                .exchange(&target, &hop, cookie.as_deref(), &request.options)
+                .await?;
+            if request.options.use_cookie_jar {
+                jar.store(&target, &response, SystemTime::now());
+            }
             let next = request
                 .options
                 .follow_redirects
@@ -98,9 +109,10 @@ impl HttpEngine {
         &self,
         target: &Target,
         hop: &Hop,
+        cookie: Option<&str>,
         options: &RequestOptions,
     ) -> Result<Response, TransportError> {
-        let request = build_request(target, hop)?;
+        let request = build_request(target, hop, cookie)?;
         let opened = connect::open(target, &self.tls, options.connection_timeout).await?;
         let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
             .title_case_headers(true)
@@ -145,11 +157,16 @@ impl HttpEngine {
 }
 
 impl Engine for HttpEngine {
-    fn send(
+    async fn send(&self, request: &ResolvedRequest) -> Result<Response, TransportError> {
+        self.send_following(request, &mut CookieJar::new()).await
+    }
+
+    fn send_with_jar(
         &self,
         request: &ResolvedRequest,
+        jar: &mut CookieJar,
     ) -> impl Future<Output = Result<Response, TransportError>> + Send {
-        self.send_following(request)
+        self.send_following(request, jar)
     }
 }
 
@@ -200,7 +217,12 @@ where
     }
 }
 
-fn build_request(target: &Target, hop: &Hop) -> Result<Request<Full<Bytes>>, TransportError> {
+/// `cookie` comes from the jar; it is appended to the request's own `Cookie` header, if any.
+fn build_request(
+    target: &Target,
+    hop: &Hop,
+    cookie: Option<&str>,
+) -> Result<Request<Full<Bytes>>, TransportError> {
     let invalid =
         |message: String| TransportError::new(TransportErrorKind::InvalidRequest, message);
     let body = hop.body.clone().unwrap_or_default();
@@ -217,12 +239,25 @@ fn build_request(target: &Target, hop: &Hop) -> Result<Request<Full<Bytes>>, Tra
             .map_err(|_| invalid("invalid host in the URL".to_owned()))?;
         headers.append(HOST, host);
     }
+    let mut jar_cookie = cookie;
     for (name, value) in &hop.headers {
         let header_name = HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| invalid(format!("invalid header name: {name}")))?;
-        let header_value = HeaderValue::from_bytes(value.as_bytes())
+        let merged = match jar_cookie {
+            Some(cookie) if header_name == COOKIE => {
+                jar_cookie = None;
+                format!("{value}; {cookie}")
+            }
+            _ => value.clone(),
+        };
+        let header_value = HeaderValue::from_bytes(merged.as_bytes())
             .map_err(|_| invalid(invalid_value_message(name, value)))?;
         headers.append(header_name, header_value);
+    }
+    if let Some(cookie) = jar_cookie {
+        let value = HeaderValue::from_str(cookie)
+            .map_err(|_| invalid("invalid cookie from the cookie jar".to_owned()))?;
+        headers.append(COOKIE, value);
     }
     // ijhttp sends this default; servers that negotiate content depend on it.
     if !has(&ACCEPT) {

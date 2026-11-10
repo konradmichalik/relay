@@ -181,6 +181,7 @@ fn finish(
         },
         variables,
         warnings: scope.warnings,
+        secrets: scope.secrets,
     })
 }
 
@@ -209,7 +210,8 @@ fn options(request: &Request) -> RequestOptions {
             DirectiveKind::NoRedirect => options.follow_redirects = false,
             DirectiveKind::Timeout(duration) => options.read_timeout = duration,
             DirectiveKind::ConnectionTimeout(duration) => options.connection_timeout = duration,
-            DirectiveKind::NoLog | DirectiveKind::NoAutoEncoding | DirectiveKind::NoCookieJar => {}
+            DirectiveKind::NoCookieJar => options.use_cookie_jar = false,
+            DirectiveKind::NoLog | DirectiveKind::NoAutoEncoding => {}
         }
     }
     options
