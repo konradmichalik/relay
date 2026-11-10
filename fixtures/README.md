@@ -68,7 +68,7 @@ The project fixtures reproduce the counts of a real project's `.http` files. Onl
 |---|---|
 | `.http` files | 4 |
 | Requests | 31 (26 GET, 1 POST, 2 PUT, 2 DELETE) |
-| Requests named by a `###` title line | 27 |
+| Requests named by a `###` title line | 27 in the fixtures; the real project has none (bare `###` separators, titles as `#` comments), the count came from a counting error |
 | `#` comment lines (excluding `###` lines) | 39 |
 | `# @name`, `//` comments | 0 |
 | Inline response handlers `> {% ... %}` | 22 |
