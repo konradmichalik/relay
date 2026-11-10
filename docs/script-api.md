@@ -1,0 +1,43 @@
+# Script API inventory
+
+Every member of the JetBrains HTTP Client script API that relay knows about, with its priority and the milestone that implements it (M0-10 in `docs/implementation.md`). Source: JetBrains documentation, checked November 2026 (`docs/concept.md` §11.3), and the fixtures in `fixtures/`. Behaviour details are confirmed against `ijhttp` in the conformance suite.
+
+Rule: a member relay does not implement raises `script.unsupported_api` with the member name and the line, never a silent pass.
+
+## Members
+
+"Used by fixtures" counts the uses in `fixtures/` as project / docs (`fixtures/project/` / `fixtures/docs/`, including `docs/handlers/`).
+
+| Member | Purpose | Priority | Milestone | Used by fixtures |
+|---|---|---|---|---|
+| `client.test(name, fn)` | Named test, executed after the handler | P0 | M0 | 22 / 17 |
+| `client.assert(cond, message)` | Assertion | P0 | M0 | 22 / 19 |
+| `client.log(text)` | Script output | P0 | M0 | 0 / 1 |
+| `console.log(...)` | Script output | P0 | M0 | 0 / 0 |
+| `client.global.set(name, value)` | Store a variable for later requests | P0 | M0 | 4 / 1 |
+| `client.global.get(name)` | Read a stored variable | P0 | M0 | 0 / 1 |
+| `client.global.isEmpty/clear/clearAll` | Global housekeeping | P1 | M1 | 0 / 0 |
+| `client.global.headers.set/clear` | Headers applied to subsequent requests | P1 | M1 | 0 / 0 |
+| `client.exit()` | Stop handler execution | P1 | M1 | 0 / 0 |
+| `client.variables.environment/global/file/request` | Unified variable access | P1 | M1 | 0 / 0 |
+| `response.body` | JSON object, string, DOM `Document` (XML) or text stream | P0 (JSON, text), P1 (XML), P3 (streams) | M0 / M1 / later | 26 / 20 |
+| `response.status` | Status code | P0 | M0 | 1 / 2 |
+| `response.headers.valueOf/valuesOf` | Header access | P0 | M0 | 0 / 2 (`valueOf`) |
+| `response.contentType.mimeType/charset` | Content type | P1 | M1 | 0 / 0 |
+| `response.cookies()`, `response.cookiesByName(name)` | Cookies from `Set-Cookie` | P1 | M1 | 0 / 0 |
+| `request.variables.get/set` | Per-request variables (pre-request) | P1 | v0.2 | 0 / 0 |
+| `request.environment.get(name)` | Environment value | P1 | M1 | 0 / 0 |
+| `request.url`, `request.body`, `request.headers`, `request.method` | Request inspection (raw or substituted in pre-request) | P2 | v0.2 | 0 / 0 |
+| `request.iteration()`, `request.templateValue(i)` | Collection iteration | P2 | later | 0 / 0 |
+| `jsonPath(value, expr)` | JSONPath helper | P0 | M0 | 0 / 0 |
+| `await sleep(ms)`, `setTimeout`, `clearTimeout` | Timing | P1 | M0 | 0 / 0 |
+| Crypto API (`crypto.sha256()`, `crypto.hmac.sha256()`, ...) | Signatures in pre-request scripts | P2 | v0.2 | 0 / 0 |
+| `response.body.onEachLine/onEachMessage` | Streams, WebSocket, GraphQL | P3 | later | 0 / 0 |
+
+## M0 subset
+
+The project fixtures need only `client.test`, `client.assert`, `client.global.set`, `response.body` (parsed JSON) and `response.status`. The source project itself uses no `response.status`. The fixtures add one use for the `__status=404` check.
+
+The doc fixtures additionally use `client.global.get`, `client.log` and `response.headers.valueOf`, and load one handler from a file (`> handlers/check-echo.js`).
+
+The rest of the P0 members (`console.log`, `response.headers.valuesOf`, `jsonPath`) and the timing helpers are planned for M0 (M0-07) without fixture coverage yet. Doc-derived cases for them are added when M0-07 starts.

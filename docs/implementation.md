@@ -1,0 +1,451 @@
+# relay: implementation plan
+
+> Version 1.3 · November 2026 · companion to `docs/concept.md` (v1.3) · fact-checked against the JetBrains documentation (concept §11.3)
+> This document turns the concept into work: decisions, repository layout, milestones with issues and acceptance criteria, the conformance suite, contracts (JSON output, exit codes, errors) and the quality gates.
+> Changes in 1.3 (pre-M0 review): engine on `hyper` with platform TLS from M0 (D6, D11), workspace trust (D12, M1-13, M2-15), M0 scoped to the fixture inventory and re-estimated, synthetic fixtures, echo-server based conformance observation, CLI conformance, exit code precedence and error kinds aligned, launch handoff via URL scheme, Homebrew packaging, UI test strategy without WebDriver on macOS.
+
+---
+
+## 1. Ground rules
+
+1. **CLI before GUI.** M0 and M1 build and validate the Rust core through the CLI. The GUI (M2+) consumes a core that already passes the conformance suite.
+2. **Measure, then decide.** Performance targets (concept §10) and open UI choices (font, runner placement) are settled with prototypes and numbers, not discussion.
+3. **The concept is frozen** until M0 and M2 are done. Changes go into a short "deviations" list at the end of this document and are folded back into the concept afterwards.
+4. **Small crates, rule of three.** Start with `relay-core` and `relay-cli`. Split `relay-core` only when a second consumer needs a part of it.
+5. **Every machine-readable output carries `schemaVersion`.**
+6. **English everywhere** in code, docs, UI source strings and commit messages. German is a translation.
+7. **The fixtures decide the scope of M0.** A feature enters M0 only if a fixture uses it.
+
+---
+
+## 2. Decision log
+
+| # | Decision | Status | Consequence |
+|---|---|---|---|
+| D1 | Name: `relay`, fallback package name `relay-http` | Final | Check availability on crates.io, Homebrew, npm, GitHub org before first release, and which other tools ship a binary named `relay` (PATH collisions); binary is always `relay` |
+| D2 | License: MIT | Final | `LICENSE` file, SPDX headers optional, `cargo-deny` allows only MIT-compatible dependencies |
+| D3 | UI language: English, German first translation | Final | Message catalog from the first GUI commit; CI fails on missing keys |
+| D4 | Stack: Rust core + CLI, Tauri 2 + Svelte 5 + CodeMirror 6 GUI | Final | See §4 |
+| D5 | Script engine: QuickJS via `rquickjs` | Final for M0, re-evaluated if the API inventory reveals gaps | Same engine in CLI and GUI; needs an async event loop (timers, `sleep`), a bundled DOM for XML bodies and a Rust-backed Crypto API |
+| D6 | HTTP: `hyper` (via `hyper-util`) with a custom connector from M0 | Final | `@no-auto-encoding` needs the request target sent as written, which `reqwest`/`url::Url` cannot do; phase timings need connector hooks. Redirects, cookies (`cookie_store`), decompression and proxy are implemented in the core. Header-name case on HTTP/1 is preserved where hyper allows it, otherwise normalised in conformance |
+| D7 | Pre-request handlers in v0.2 | Final unless the M0 fixture inventory shows otherwise | Parser recognises them from day one, execution later |
+| D8 | Font (Plex vs. SF) | Open, decided in M2 | Prototype ships Plex bundled; SF variant behind a setting |
+| D9 | Runner placement (replace response panel vs. tab) | Open, decided in M2 | Default: replace response panel |
+| D10 | Release tooling for the CLI: `cargo-dist` (binaries, checksums, Homebrew formula) | Provisional | Revisit if signing integration with the app bundle needs a custom pipeline |
+| D11 | TLS: rustls with `rustls-platform-verifier` | Final | macOS trust store incl. mkcert roots (DDEV); system store on Linux CI; no bundled `webpki-roots` |
+| D12 | Workspace trust (concept §12.1) | Final | File references confined to the workspace root; `$env.*` and outside paths need trust (GUI) or flags (CLI) |
+| D13 | Launch handoff via `relay://` URL scheme | Provisional, measured in M2 | Unix socket only if the URL path misses the 100 ms target |
+| D14 | Homebrew: CLI as formula, app as cask depending on it | Final | No duplicate `bin/relay` link; cask does not link the bundled CLI |
+
+---
+
+## 3. Repository layout
+
+```
+relay/
+├── Cargo.toml                 # workspace
+├── rust-toolchain.toml        # pinned stable
+├── deny.toml                  # cargo-deny: licenses, advisories, bans
+├── crates/
+│   ├── relay-core/            # library: parse, env, resolve, engine, script, runner, report
+│   │   ├── src/
+│   │   │   ├── syntax/        # lexer, parser, AST with spans, dialect detection
+│   │   │   ├── env/           # env file loading, merging, selection
+│   │   │   ├── resolve/       # variable resolution with provenance, dynamic variables, trust checks
+│   │   │   ├── engine/        # HTTP execution behind a trait, timings, cookies, redirects, TLS
+│   │   │   ├── script/        # rquickjs runtime, client/request/response API
+│   │   │   ├── runner/        # orchestration, ordering, cancellation
+│   │   │   └── report/        # pretty, JSON (schemaVersion), JUnit
+│   │   ├── tests/
+│   │   └── benches/
+│   └── relay-cli/             # binary `relay` (clap)
+├── app/                       # Tauri 2 + Svelte 5 (from M2)
+│   ├── src-tauri/
+│   └── src/
+├── conformance/               # suite comparing relay with ijhttp (see §8)
+│   ├── cases/
+│   ├── cli-cases/             # flags, exit codes, report locations
+│   ├── echo-server/           # small Rust HTTP server that records requests per run
+│   └── run.sh
+├── fixtures/                  # synthetic .http files modelled on real projects + doc examples
+├── docs/
+│   ├── concept.md
+│   ├── implementation.md
+│   ├── cli.md
+│   ├── output-schema.md
+│   └── script-api.md          # inventory and support status (§6)
+└── .github/workflows/
+```
+
+### Tooling
+
+| Purpose | Tool |
+|---|---|
+| Formatting / linting | `rustfmt`, `clippy` (`-D warnings`, selected pedantic lints) |
+| Tests | `cargo-nextest`; snapshot tests with `insta` for parser and reports |
+| Benchmarks | `criterion` |
+| Supply chain | `cargo-deny` (licenses, advisories, duplicate versions) |
+| Release (CLI) | `cargo-dist` |
+| Frontend | `pnpm`, Svelte 5, Vite, CodeMirror 6, Playwright (against the dev server, see §10) |
+| Commits | Conventional commits; changelog generated at release |
+
+### Core dependencies (initial)
+
+`tokio`, `hyper` + `hyper-util`, `rustls` + `tokio-rustls` + `rustls-platform-verifier`, `cookie_store`, `async-compression`, `rquickjs`, `serde` + `serde_json` + `serde_yaml`, `clap`, `notify` (from M2), `quick-xml` (JUnit), `uuid`, `rand`, `time`, `thiserror`, `miette` (CLI diagnostics with source spans), `jsonschema` (from M6).
+
+Crate names and APIs are checked against the current versions when M0-01 starts.
+
+---
+
+## 4. Architecture recap (implementation view)
+
+```
+            ┌──────────── relay-cli ────────────┐      ┌──────────── app (Tauri) ───────────┐
+            │ clap → commands → report renderer │      │ Svelte UI ⇄ Tauri commands/events  │
+            └───────────────┬───────────────────┘      └───────────────┬────────────────────┘
+                            │                                          │
+                            └──────────────► relay-core ◄──────────────┘
+   syntax ──► resolve(env, trust) ──► script(pre) ──► engine ──► script(post) ──► runner ──► report
+```
+
+Key interfaces in `relay-core` (sketch, names provisional):
+
+```rust
+pub struct Workspace { pub root: PathBuf, pub trust: Trust, /* files, env sources */ }
+
+pub fn parse_file(path: &Path, text: &str) -> ParsedFile;          // never fails; errors are diagnostics
+pub fn load_env(ws: &Workspace, env: Option<&str>) -> EnvSet;       // public + private, with provenance
+pub fn resolve(req: &Request, ctx: &ResolveCtx) -> Result<ResolvedRequest, Vec<Diagnostic>>; // applies trust rules
+
+#[async_trait]
+pub trait Engine { async fn send(&self, req: &ResolvedRequest, cancel: CancelToken) -> Result<Response, TransportError>; }
+
+pub struct Runner { /* engine, script runtime, globals, options */ }
+impl Runner {
+    pub async fn run(&mut self, plan: RunPlan, sink: &mut dyn EventSink) -> RunSummary; // streams events
+}
+```
+
+- **Events, not return values:** the runner emits `RequestStarted`, `Phase`, `ResponseReceived`, `CheckResult`, `GlobalSet`, `RequestFinished`, `RunFinished`. The CLI renders them as text/JSON; the GUI forwards them over a Tauri channel. One code path for both.
+- **Diagnostics carry spans** (file, byte range, line/column) so CLI (`miette`) and GUI (editor markers) show the same errors.
+- **`Trust`** is a value passed into resolution: the CLI builds it from flags, the GUI from app data. The core never stores it.
+
+---
+
+## 5. Milestones
+
+Each milestone ends with a short written result: what was measured, what deviated from the concept.
+
+Durations assume focused full-time work. As a side project, plan with a factor of two to three.
+
+### M0 · Compatibility spike (3–4 weeks)
+
+**Goal:** prove that relay produces the same results as `ijhttp` on files that look like the author's real projects.
+
+**Exit criterion:** on 10–20 synthetic fixtures modelled on real `.http` files plus the doc-derived cases, `relay run` and `ijhttp` agree on requests sent, check results and globals set (normalised comparison, §8). Any intentional difference is documented.
+
+Issues:
+
+- [ ] **M0-01 Workspace scaffold.** Cargo workspace, toolchain pin, `deny.toml`, CI (fmt, clippy, nextest on macOS + Linux). *Done when* CI is green on an empty `relay --version`.
+- [x] **M0-02 Fixture inventory and synthetic fixtures.** List which syntax, directives, script APIs, auth types and handler kinds the author's real `.http` files use (counts only, no content leaves the projects). Write 10–20 synthetic fixtures that reproduce those patterns with invented hosts, paths, field names and values; no file from a client project is copied, even sanitised, because the repository is public. Add cases derived from the JetBrains documentation. *Done when* fixtures are committed with a README describing what each one models, and the inventory decides what M0 covers (pre-request handlers and interactive OAuth included if fixtures need them, see D7).
+- [x] **M0-03 Parser v0.** Requests incl. short-form GET (URL only) and indented multi-line URLs, `###` separators with titles, `# @name` / `# @name =`, comments (`#`, `//`), in-place variables `@x = …`, headers, bodies, body-from-file `< path`, multipart parts, response handlers `> {% %}` and `> file.js`, response redirect `>>` / `>>!`, pre-request handler blocks recognised but not executed, directives recorded (all of them, execution as far as the inventory needs), WebSocket/GraphQL/gRPC requests detected and marked unsupported. `.http` and `.rest` files. Positional request ids (`#1`) and duplicate-name handling as in IntelliJ. Spans for every node. *Done when* all fixtures parse, and a round-trip test (tokens → original text) passes for every fixture.
+- [x] **M0-04 Env loading.** `http-client.env.json` and `http-client.private.env.json` with nested JSON values, the `$shared` environment (confirm against the documentation first), lookup in the `.http` file's directory, then parent directories, then the project; environment selection, unknown environment error (`usage.unknown_environment`); `Security.Auth` blocks parsed (used in M1). Public/private override verified against `ijhttp` (documentation is contradictory). *Done when* conformance env cases pass.
+- [x] **M0-05 Resolver with provenance and trust.** JSONPath semantics for `{{…}}` (dotted names address nested values, bracket syntax for keys with dots); precedence between environment, global, in-place and per-request variables as observed in `ijhttp` (documented order: environment > global > in-place > per-request; to be confirmed). Dynamic variables (`$uuid`, `$random.uuid`, `$timestamp`, `$isoTimestamp`, `$randomInt`, `$random.integer/float/alphabetic/alphanumeric/hexadecimal/email`; faker classes approximated), `$env.NAME` behind the trust check. File references resolved relative to the `.http` file and checked against the workspace root after following symlinks. Collections detected and reported as "iteration not supported yet". Every resolved value records its source. *Done when* unit tests cover precedence, JSONPath names, missing-variable diagnostics and the trust rules (`resolve.env_not_allowed`, `resolve.path_outside_workspace`).
+- [x] **M0-06 Engine v0.** `hyper` behind the `Engine` trait (D6) with rustls and the platform verifier (D11): methods, headers, bodies (incl. file bodies and multipart), `Authorization: Basic user password` encoding, request target sent as written with `@no-auto-encoding`, redirects on/off, connect and read timeouts (60 s defaults), phase timings, total duration, response bytes, gzip/br decoding, cookie jar per run with `@no-cookie-jar`, response redirect to file (`>>`, `>>!`) inside the workspace. Digest challenge handling only if the inventory needs it, otherwise M1. *Done when* echo-server tests pass, including one against a certificate from a locally generated root CA in the trust store.
+- [x] **M0-07 Script runtime v0.** `rquickjs` context per request with an async event loop; `client.test`, `client.assert`, `client.log`, `console.log`, `client.global.set/get`, `response.body` (parsed JSON or text), `response.status`, `response.headers.valueOf/valuesOf`, `jsonPath()`, `await sleep()`, `setTimeout`/`clearTimeout`. Unsupported members raise `script.unsupported_api`. Time and memory limits. *Done when* doc-derived handler cases pass.
+- [x] **M0-08 Runner + reports.** Sequential execution in file order, globals shared across the run, pretty output, JSON (`schemaVersion: 1`), JUnit XML at `reports/report.xml`, exit code precedence (§9). *Done when* reports validate against `docs/output-schema.md` and JUnit is accepted by a CI test reporter.
+- [x] **M0-09 Conformance harness.** Echo server that records every request (method, raw target, headers in received order and case, body hash) per run, keyed by a run id header. An instrumentation handler appended to each case reports `client.global` values to the echo server after the case's own handlers, because `ijhttp` only writes JUnit. Runner script that executes each case with `ijhttp` (Docker image `jetbrains/intellij-http-client`) and with `relay`, a normaliser (dynamic values such as `$uuid`, `$timestamp`, faker output replaced by placeholders, volatile headers dropped) and a diff. *Done when* the harness runs locally and in CI and one deliberately broken case fails.
+- [x] **M0-10 Script API inventory.** Fill §6 from the JetBrains documentation and the fixture inventory; mark what M0 covers. *Done when* every API member has a priority.
+
+Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth unless needed (M1-15), proxy support (M1-16).
+
+### M1 · CLI (3–4 weeks)
+
+**Exit criterion:** relay replaces `ijhttp` in one real CI pipeline.
+
+- [ ] **M1-01 Command surface.** `open`, `run`, `send`, `check`, `import curl`, `completions`, `--version`, `--help` (concept §8.1, §8.2). Bare paths map to `open`; subcommand names win over paths.
+- [ ] **M1-02 Flags.** `ijhttp`-compatible: `--env`, `--env-file`, `--private-env-file`, `-V name=value`, `-P name=value`, `-L HEADERS|VERBOSE`, `--report` (JUnit at `reports/report.xml`). relay additions: `--report json`, `--json`, `--bail`, `--yes`, `--production-pattern`.
+- [ ] **M1-03 Exit codes and error taxonomy** (§9), including precedence when several kinds of failure occur. Tests for each code.
+- [ ] **M1-04 Output modes.** TTY detection, `NO_COLOR`, `CI=true`, plain output when piped, `--raw` for `send`.
+- [ ] **M1-05 Cancellation.** `Ctrl+C` stops after the current request, prints a partial summary, exit 130.
+- [ ] **M1-06 Diagnostics.** `miette` rendering with source snippets for parse/resolve errors.
+- [ ] **M1-07 cURL import.** Parse common cURL flags (`-X`, `-H`, `-d`, `--data-raw`, `-F`, `-u`, `--url`), output `.http` text.
+- [ ] **M1-08 Copy as cURL.** `relay send … --as-curl`.
+- [ ] **M1-09 Release pipeline.** `cargo-dist`: macOS (universal), Linux binaries, checksums, Homebrew formula (fallback name if needed, D14).
+- [ ] **M1-10 OAuth 2.0 (non-interactive).** `{{$auth.token("id")}}` and `{{$auth.idToken("id")}}` from `Security.Auth`: types `Mock` and `OAuth2` with Client Credentials and Password grants, token cache per run, custom request parameters/headers. A CLI capability `ijhttp` does not offer. Interactive grants (Authorization Code + PKCE, Device, Implicit) follow in the GUI via the system browser and a loopback redirect.
+- [ ] **M1-11 Remaining P1 script API.** `client.global.isEmpty/clear/clearAll`, `client.global.headers.set/clear`, `client.exit`, `client.variables.*`, `response.contentType`, `response.cookies()`/`cookiesByName()`, `request.environment.get`, XML bodies as DOM `Document` (bundled DOM).
+- [ ] **M1-12 Docs.** `docs/cli.md`, README with trust commitments (concept §3.4), migration note for `ijhttp` users (binary swap, `--allow-env`, exit codes).
+- [ ] **M1-13 Trust and production flags.** `--allow-env`, `--allow-env NAME,…`, `--allow-outside-workspace`; production guard in the CLI (concept §8.2.1): prompt on a TTY, `--yes` otherwise, `usage.production_confirmation_required`. Masking of `$env.*` values in all outputs.
+- [ ] **M1-14 Baseline benchmarks.** Parse (1,000-line file), resolve, script execution, `relay --version` startup, per-request overhead vs. `curl`. *Done when* numbers are recorded in `docs/benchmarks.md`.
+- [ ] **M1-15 Digest auth** (if not done in M0).
+- [ ] **M1-16 Proxy.** `HTTP(S)_PROXY`/`NO_PROXY` in the CLI; macOS system proxy settings for the app (M2).
+- [ ] **M1-17 CLI conformance.** `conformance/cli-cases/`: the same invocation against `ijhttp` and `relay` compares flags accepted, report location and exit status for pass, failed check, transport error and parse error. Intentional differences listed with reasons.
+
+### M2 · GUI MVP (5–7 weeks)
+
+**Exit criterion:** two weeks of daily use without falling back to the IDE for requests.
+
+- [ ] **M2-01 App scaffold.** Tauri 2 + Svelte 5 + Vite; window with overlay title bar; native menu skeleton; message catalog (en, de); `NSLocalNetworkUsageDescription` in `Info.plist`.
+- [ ] **M2-02 IPC contract.** Tauri commands (open workspace, send, run, cancel, set env, set trust), event channel for runner events, custom protocol `relay-body://` for response bodies. Documented in `docs/ipc.md`. A typed IPC mock for UI tests lives next to the contract.
+- [ ] **M2-03 Workspace & file watching.** `notify` with debounce, ignore rules (concept §6.7), outline per file, external-change conflict detection.
+- [ ] **M2-04 Editor.** CodeMirror 6 with a Lezer grammar for `.http`, embedded JSON/JS highlighting, variable highlighting, gutter/inline send action. Outline, request boundaries and diagnostics come only from the core; the Lezer grammar highlights and is tested against the same fixtures.
+- [ ] **M2-05 Main view v2.** Layout per design (three columns, collapsible sidebar ⌘B and response panel), response header with resolved URL and history `‹ n / m ›`, body/header/raw tabs, body view switcher (JSON/text/hex, source/preview for HTML/XML, image preview), collapsed checks line, timing on demand, "Test file" entry in the tab bar, sidebar badges (request count + last-run glyph ✓/✕/–). No Text/Form toggle and no "Diff to previous" tab in this build.
+- [ ] **M2-05b Tabs.** Shrinking tabs with ellipsis, folder suffix for duplicate names, "+n" overflow menu with search, preview tab, dirty dot, `⌘W`/`⌘⇧T`/`⌘1–9`, context menu.
+- [ ] **M2-07 Environments.** Switcher (⌘E), 2 px title line, production detection pattern, confirmation with `⇧⌘↵` for writing methods (plain `↵` and `⌘↵` ignored while it is shown), missing-variable blocking with actions.
+- [ ] **M2-08 History store.** Per request, capped, bodies truncated above threshold; `[` / `]` navigation.
+- [ ] **M2-09 Launch from CLI.** `relay://open` URL scheme as the only handoff path (D13); measure against < 100 ms with app running and < 500 ms cold; add the `0600` Unix socket only if the measurement misses.
+- [ ] **M2-10 States for MVP features.** All applicable rows of concept §6.7 (empty folder, no selection, sending/cancel, refused, timeout, TLS, large body, binary/image, HTML, redirects, syntax error, script error, external conflict, untrusted workspace).
+- [ ] **M2-11 Window variants.** Light/dark tokens with signal colours at ≥ 3:1 against all surfaces, narrow layout (< 1100 px), increased contrast, reduced motion, text size.
+- [ ] **M2-12 cURL paste.** Paste cURL into editor → converted request.
+- [ ] **M2-13 Decide D8 and D9** with the running prototype; record results.
+- [ ] **M2-14 Performance check** against concept §10; record numbers. Memory is the sum of the app process and its WebKit processes, measured with `footprint`.
+- [ ] **M2-15 Workspace trust UI.** Prompt listing blocked `$env.*` names and outside paths, "Trust this folder", revoke in settings, trust stored per workspace in app data.
+
+(M2-06 from 1.2, the switch to `hyper` for phase timings, is obsolete: the engine uses `hyper` from M0.)
+
+### M3 · Runner (2 weeks)
+
+- [ ] **M3-01** Runner view per design (live progress, grouped results, "failures only", copyable CLI command incl. trust flags, "‹ Response" / `⎋` back to the response panel).
+- [ ] **M3-02** Run file/folder (⌘⇧R), cancel, re-run failed.
+- [ ] **M3-03** JUnit export from the GUI.
+
+### M4 · Polish & release 0.1 (2–3 weeks)
+
+- [ ] **M4-01** Native menus complete, shortcuts audit (concept §6.3), settings window (⌘,) with the sections of concept §6.9 as far as MVP features exist (no API specs before M5, no `ijhttp` cross-check), including About with conformance baseline and local `ijhttp` detection.
+- [ ] **M4-02** Command palette (⌘K) with requests, commands, variables.
+- [ ] **M4-03** First-launch window, "install command line tool" (skipped when a Homebrew install exists).
+- [ ] **M4-04** Accessibility pass: keyboard-only, VoiceOver, contrast in all themes, no information by colour alone.
+- [ ] **M4-05** Signing and notarisation, opt-in update check, Homebrew cask that depends on the formula (D14).
+- [ ] **M4-06** README, docs site (optional), screenshots, release notes.
+
+### After 0.1
+
+| Milestone | Content |
+|---|---|
+| v0.2 | Pre-request handlers; VS Code REST Client and httpYac dialect detection with portability hints |
+| M5 · Spec read | Spec detection, matching, docs tab, hover descriptions, completion (concept §7) |
+| M6 · Spec checks | Schema validation (`jsonschema`), coverage, `--spec` / `--spec-strict` |
+| Later | Form view (lossless write-back) with Text/Form toggle, variables screen, "Diff to previous", "Cross-check with ijhttp", Postman/HAR/Insomnia/OpenAPI import, protocols |
+
+---
+
+## 6. Script API inventory
+
+Source: JetBrains documentation, checked November 2026 (concept §11.3). Behaviour details still have to be confirmed against `ijhttp`; priority reflects expected use in real files and is adjusted by the M0 fixture inventory.
+
+| Member | Purpose | Priority | Milestone |
+|---|---|---|---|
+| `client.test(name, fn)` | Named test, executed after the handler | P0 | M0 |
+| `client.assert(cond, message)` | Assertion | P0 | M0 |
+| `client.log(text)`, `console.log(...)` | Script output | P0 | M0 |
+| `client.global.set/get` | Variables across requests | P0 | M0 |
+| `client.global.isEmpty/clear/clearAll` | Global housekeeping | P1 | M1 |
+| `client.global.headers.set/clear` | Headers applied to subsequent requests | P1 | M1 |
+| `client.exit()` | Stop handler execution | P1 | M1 |
+| `client.variables.environment/global/file/request` | Unified variable access | P1 | M1 |
+| `response.body` | JSON object, string, DOM `Document` (XML) or text stream | P0 (JSON, text) · P1 (XML) · P3 (streams) | M0 / M1 / later |
+| `response.status` | Status code | P0 | M0 |
+| `response.headers.valueOf/valuesOf` | Header access | P0 | M0 |
+| `response.contentType.mimeType/charset` | Content type | P1 | M1 |
+| `response.cookies()`, `response.cookiesByName(name)` | Cookies from `Set-Cookie` | P1 | M1 |
+| `request.variables.get/set` | Per-request variables (pre-request) | P1 | v0.2 |
+| `request.environment.get(name)` | Environment value | P1 | M1 |
+| `request.url`, `request.body`, `request.headers`, `request.method` | Request inspection (raw/substituted in pre-request) | P2 | v0.2 |
+| `request.iteration()`, `request.templateValue(i)` | Collection iteration | P2 | later |
+| `jsonPath(value, expr)` | JSONPath helper | P0 | M0 |
+| `await sleep(ms)`, `setTimeout`, `clearTimeout` | Timing | P1 | M0 |
+| Crypto API (`crypto.sha256()`, `crypto.hmac.sha256()` …) | Signatures in pre-request scripts | P2 | v0.2 |
+| `response.body.onEachLine/onEachMessage` | Streams, WebSocket, GraphQL | P3 | later |
+
+Rule: anything not implemented produces `script.unsupported_api` with the member name and the line, never a silent pass.
+
+---
+
+## 7. Output contract (JSON, `schemaVersion: 1`)
+
+Draft, to be finalised in M0-08 and published as `docs/output-schema.md` with a JSON Schema file.
+
+```json
+{
+  "schemaVersion": 1,
+  "tool": { "name": "relay", "version": "0.1.0" },
+  "run": {
+    "startedAt": "2026-11-20T09:14:03Z",
+    "durationMs": 2410,
+    "environment": "staging",
+    "workspace": "/Users/me/Sites/typo3-pulse",
+    "status": "failed",
+    "exitCode": 1,
+    "counts": { "requests": 11, "passed": 9, "failed": 1, "skipped": 1, "errors": 0 }
+  },
+  "results": [
+    {
+      "id": "api/pages.http#create-page",
+      "file": "api/pages.http",
+      "line": 40,
+      "name": "Seite anlegen",
+      "request": { "method": "POST", "url": "https://staging.pulse.test/api/v1/pages" },
+      "response": { "status": 403, "durationMs": 88, "sizeBytes": 61 },
+      "checks": [
+        { "name": "Seite wurde angelegt", "status": "failed",
+          "message": "expected response.status === 201", "line": 52 }
+      ],
+      "globalsSet": [],
+      "error": null
+    }
+  ]
+}
+```
+
+Rules: additive changes keep `schemaVersion`; removals or semantic changes bump it. Secrets from the private env file and values from `$env.*` are masked in all outputs unless `--show-secrets` is given.
+
+---
+
+## 8. Conformance suite
+
+**Purpose:** guarantee that relay behaves like the JetBrains HTTP Client on the same files.
+
+```
+conformance/cases/<case-name>/
+├── requests.http
+├── http-client.env.json          # optional
+├── http-client.private.env.json  # optional
+├── case.toml                     # env name, expected differences, tags, normalisation rules
+└── expected/                     # optional golden output (normalised)
+```
+
+**Flow per case**
+
+1. Start the echo server. It returns method, path, headers and body as JSON, supports configurable status/latency via query parameters, and records every request it receives per run id (`X-Conformance-Run` header added by the harness through a `-V`/env variable).
+2. Append the instrumentation handler to the last request of the case: it posts the values of all `client.global` keys named in `case.toml` to the echo server, so globals become observable for both tools.
+3. Run `ijhttp` (Docker image `jetbrains/intellij-http-client`, `-D` to reach the host's `localhost`; on Linux add `--add-host host.docker.internal:host-gateway`) with `--report`. Cases for features `ijhttp` does not support (OAuth 2.0, SSL configuration, trust rules) are compared against documented behaviour and golden files instead.
+4. Run `relay run --json` (with `--allow-env` where the case uses `$env.*`).
+5. Normalise both: request order, method, raw request target, sent headers (minus volatile ones; header-name case compared case-insensitively unless the case tests it), body hash, check names/results from JUnit and JSON, globals from the echo-server record; dynamic values replaced by typed placeholders (`<uuid>`, `<timestamp>`, `<faker:name>`).
+6. Diff. A difference fails the case unless listed in `case.toml` under `expected_differences` with a reason.
+
+**Case groups:** syntax (separators, comments, names, directives, `.rest`), variables (precedence, missing, dynamic, `$shared`), env files (lookup, private override, unknown env), bodies (JSON, form, multipart, from file), handlers (tests, asserts, globals chain, exceptions), redirects, timeouts, cookies, TLS (local root CA), synthetic project fixtures. CLI cases (M1-17) live in `conformance/cli-cases/`.
+
+**CI:** on every PR (relay side against stored golden outputs) and weekly with a fresh `ijhttp` run to detect upstream changes.
+
+---
+
+## 9. Exit codes and error taxonomy
+
+| Exit code | Meaning |
+|---|---|
+| 0 | All requests sent, all checks passed |
+| 1 | At least one check failed (or schema deviation with `--spec-strict`) |
+| 2 | Transport error (DNS, connect, TLS, timeout) in at least one request |
+| 3 | Parse or resolve error (syntax, missing variable, missing file, trust rule) in at least one request |
+| 64 | Usage error (unknown flag, unknown environment, ambiguous request name, production confirmation missing); detected before any request is sent |
+| 130 | Interrupted (Ctrl+C) |
+
+Precedence when a run ends with several kinds of failure: `3` > `2` > `1`. `64` and `130` end the run on their own.
+
+Error kinds (stable identifiers, used in JSON output and GUI states). The prefix determines the exit code:
+
+| Kind | Exit | Examples |
+|---|---|---|
+| `parse.*` | 3 | `parse.header_missing_colon`, `parse.unclosed_handler` |
+| `resolve.*` | 3 | `resolve.missing_variable`, `resolve.missing_file`, `resolve.env_not_allowed`, `resolve.path_outside_workspace`, `resolve.nesting_too_deep` |
+| `transport.*` | 2 | `transport.dns`, `transport.refused`, `transport.tls_untrusted`, `transport.tls`, `transport.timeout`, `transport.invalid_url`, `transport.invalid_request`, `transport.too_many_redirects`, `transport.body_too_large`, `transport.insecure_redirect`, `transport.setup`, `transport.io` |
+| `script.*` | 1 | `script.exception`, `script.timeout`, `script.unsupported_api` (reported as a failed check of that request) |
+| `usage.*` | 64 | `usage.unknown_environment`, `usage.ambiguous_request`, `usage.unknown_flag`, `usage.production_confirmation_required`, `usage.env_file_outside_workspace`, `usage.no_requests` |
+
+---
+
+## 10. Quality gates
+
+**Definition of done (every issue)**
+
+- Tests added (unit, snapshot or conformance case as appropriate).
+- `fmt`, `clippy`, `nextest`, `cargo-deny` green.
+- User-facing strings in the catalog (GUI) or `docs/cli.md` (CLI).
+- No new network access without an explicit user action.
+- No new way to read files outside the workspace or the environment without going through the trust check.
+- Deviations from the concept recorded in §13.
+
+**Performance gates** (from M2, checked before each release; targets from concept §10)
+
+| Check | How |
+|---|---|
+| CLI startup | `hyperfine 'relay --version'` |
+| Request overhead | echo server, `hyperfine` relay vs. curl, 100 requests |
+| Parse / script | `criterion` benches, regression threshold 10 % |
+| App cold start / handoff | scripted launch with timestamps from the app log |
+| Memory | `footprint` summed over the app and its WebKit processes on a reference workspace |
+
+**UI test gates** (from M2). WKWebView has no WebDriver, so the macOS app cannot be driven by Playwright (confirm against the current Tauri documentation in M2-01):
+
+| Layer | How |
+|---|---|
+| Main flows (open, send, run, switch environment, production guard, trust prompt) | Playwright against the Vite dev server with the typed IPC mock |
+| App smoke test | `tauri-driver` on Linux CI |
+| macOS specifics (menus, title bar, URL handoff, keychain TLS) | Manual checklist before each release |
+
+**Accessibility gates** (from M2): keyboard-only walkthrough of main flows, VoiceOver labels for all icon buttons, contrast check in light, dark and increased contrast (text ≥ 4.5:1, signal fills and focus rings ≥ 3:1), no state carried by colour alone.
+
+---
+
+## 11. CI/CD
+
+| Workflow | Trigger | Jobs |
+|---|---|---|
+| `ci.yml` | PR, main | fmt, clippy, nextest (macOS, Linux), cargo-deny, conformance against golden outputs |
+| `conformance-upstream.yml` | weekly | fresh `ijhttp` run (request and CLI cases), opens an issue on differences |
+| `bench.yml` | main, manual | criterion + hyperfine, results as artifact |
+| `release-cli.yml` | tag `cli-v*` | cargo-dist build, checksums, Homebrew formula PR |
+| `app.yml` | PR touching `app/` (from M2) | lint, typecheck, Playwright against the dev server, `tauri-driver` smoke test on Linux, i18n key check |
+| `release-app.yml` | tag `app-v*` (from M4) | universal build, sign, notarise, cask update |
+
+Shared steps can reuse existing reusable GitHub Actions workflows where they fit.
+
+---
+
+## 12. First weeks (M0 schedule)
+
+| Week | Work |
+|---|---|
+| 1 | M0-01 scaffold and CI; reserve names (crates.io/GitHub), check binary collisions; M0-02 fixture inventory and synthetic fixtures; M0-10 script API inventory draft |
+| 1–2 | M0-03 parser with spans and round-trip tests |
+| 2 | M0-04 env loading, M0-05 resolver with trust rules |
+| 2–3 | M0-06 engine on `hyper` with platform TLS, echo server with request recording |
+| 3 | M0-07 script runtime |
+| 3–4 | M0-08 runner and reports; M0-09 conformance harness with instrumentation handler, first full comparison |
+| 4 | Write M0 result: matches, gaps, deviations, what the inventory moved into or out of scope |
+
+---
+
+## 13. Deviations from the concept
+
+Entries as `date · area · deviation · reason`; folded back into the concept after M0 and M2.
+
+- 2026-11-10 · M0 scope · The fixture inventory (one real project, 4 files, 31 requests) uses only `###` titles, `#` comments, `GET`/`POST`, headers incl. `Authorization: Bearer {{token}}`, one JSON body, inline response handlers with `client.test`, `client.assert`, `client.global.set`, `response.body`, and flat env files with a private file. No directives, dynamic variables, pre-request handlers, OAuth, file bodies or `$env`. M0-06 and M0-07 therefore cover only this subset plus `response.status`; directive execution, Digest, `>>`/`>>!` and multipart move to M1. The parser (M0-03) still recognises the full syntax. · A broader inventory (more projects) can pull features back into M0.
+- 2026-11-10 · Request ids · `ijhttp` 2025.2 numbers duplicate titles among the duplicates (`Duplicate title#1`, `Duplicate title#2`), not by file position as concept §6.7 and §11.3 say; unnamed requests use their 1-based file position (`#3`). relay follows `ijhttp`. · Observed while validating the fixtures.
+- 2026-11-10 · Engine · hyper 1.12 cannot preserve header-name case through a public API, so relay sends title case (`X-Api-Key`), and repeated header names are written together at their first position. HTTP/1.1 only, one connection per request. The conformance normaliser compares header names case-insensitively and repeated headers as groups. · `preserve_header_case` needs a crate-private extension.
+- 2026-11-10 · Env lookup · `ijhttp` 2025.2 does not look up env files (`-e` without `--env-file` is an error); relay keeps the lookup next to the `.http` file and its parents as specified. · relay is a superset here.
+- 2026-11-10 · Variable precedence · Observed in `ijhttp` 2025.2, highest first: in-place, global, `-P`, private file, `-V`, public file. Private values replace public ones without deep merge; `$shared` has no effect. relay follows this; the documented order is wrong. Details and probes in `crates/relay-core/src/resolve/mod.rs`. · Confirms the open point in §14.
+- 2026-11-10 · Missing variables · `ijhttp` sends `{{name}}` literally; relay fails the request with `resolve.missing_variable` (concept §6.7 "send blocked"), except inside file bodies, where it keeps the literal like `ijhttp`. · Intended difference.
+- 2026-11-10 · URL encoding · relay reproduces `ijhttp`'s default encoding (space as `%20` in the path, query re-encoded like `java.net.URLEncoder`) and `@no-auto-encoding`, but always percent-encodes non-ASCII, keeps odd queries in the URL and sends binary file bodies unchanged. · hyper rejects raw UTF-8 targets; `ijhttp` corrupts binary bodies.
+- 2026-11-10 · Script API · `ijhttp` 2025.2 (GraalJS) has no `sleep`, `setTimeout`/`clearTimeout`, top-level `await`, `response.cookies`, `client.variables` or `crypto`; relay implements the timing helpers as JetBrains documents them and reports the rest as `script.unsupported_api`. `client.test` only registers tests, they run after the handler body; a failing `client.assert` outside a test stops the handler and discards its globals; globals persist across files in one run. · Observed with probes, see `crates/relay-core/src/script/mod.rs`.
+- 2026-11-10 · Default headers · relay sends `Accept: */*` unless the request sets `Accept`, as `ijhttp` does; `Accept-Encoding` is not sent because M0 does not decode compressed bodies. · Found by the conformance suite, the only difference across all 21 cases.
+- 2026-11-10 · M0 result · `conformance/run.sh`: 21 of 21 cases match `ijhttp` 2025.2 (synthetic project and doc fixtures plus rule cases). Open for M0: CI run (M0-01), Docker mode of the harness. · Exit criterion met on synthetic fixtures; a run on the real project files is up to the author.
+- 2026-11-10 · Trust boundary · The workspace root for trust checks is computed per `.http` file (nearest `.git`, else the file's folder) and narrowed to the package folder below `vendor/` or `node_modules/`; discovered env files must resolve inside it. A run without any request is a usage error. · `/k-check` security review: a dependency's `.http` file could read the project's `.env`; an empty folder run was a false green in CI.
+- 2026-11-10 · Redirects · relay refuses redirects from https to http (`transport.insecure_redirect`) and drops `Proxy-Authorization` cross-origin; `ijhttp` behaviour for downgrades is unverified. · Headers and bodies sent over TLS must not continue in plain text.
+- 2026-11-10 · Ownership · relay is a private project of Konrad Michalik; resolves the open point in §14.
+
+---
+
+## 14. Open points carried forward
+
+| Point | When |
+|---|---|
+| Font (D8), runner placement (D9) | M2 |
+| Variable precedence (documentation is contradictory) and public/private override | Confirmed by conformance in M0 |
+| `$shared` environment: behaviour and documentation | M0-04 |
+| Pre-request handlers and interactive OAuth in M0/M1 or later | M0-02 inventory |
+| DOM implementation for XML bodies (size, compatibility) | M1-11 spike |
+| URL scheme handoff fast enough, or socket needed (D13) | M2-09 |
+| Package name availability (`relay` vs. `relay-http`), binary collisions | M0-01 |
+| Facts marked ⚠ in concept §3.1, §11.3, §17 | Before the README is written (M1-12) |
+| Apple Developer Program membership | Before M4 |
