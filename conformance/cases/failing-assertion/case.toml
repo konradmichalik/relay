@@ -1,0 +1,3 @@
+description = "Failed checks: one failing test among passing ones, and an assert outside a test that discards the handler's globals"
+tags = ["handlers", "checks"]
+globals = ["kept", "discarded"]

@@ -1,0 +1,7 @@
+description = "A global set in one file is used by a request in the next file of the same run"
+tags = ["globals", "handlers"]
+files = [
+    "conformance/cases/global-chain-files/first.http",
+    "conformance/cases/global-chain-files/second.http",
+]
+globals = ["chainId"]

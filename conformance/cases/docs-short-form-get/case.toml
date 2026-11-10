@@ -1,0 +1,5 @@
+description = "Doc fixture short-form-get.http"
+tags = ["fixtures", "docs"]
+files = ["fixtures/docs/short-form-get.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"

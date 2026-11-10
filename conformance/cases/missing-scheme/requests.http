@@ -1,0 +1,18 @@
+### No scheme
+GET {{authority}}/scheme/none
+
+> {%
+    client.test("Request without scheme arrives", function () {
+        client.assert(response.body.path === "/scheme/none", "path should be /scheme/none");
+    });
+%}
+
+### Path only with Host header
+GET /scheme/path-only
+Host: {{authority}}
+
+> {%
+    client.test("Path-only request uses the Host header", function () {
+        client.assert(response.body.path === "/scheme/path-only", "path should be /scheme/path-only");
+    });
+%}

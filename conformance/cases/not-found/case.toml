@@ -1,0 +1,2 @@
+description = "A 404 response is not a transport error; status checks see it"
+tags = ["status", "handlers"]

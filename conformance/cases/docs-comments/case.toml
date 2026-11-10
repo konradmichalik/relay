@@ -1,0 +1,5 @@
+description = "Doc fixture comments.http"
+tags = ["fixtures", "docs"]
+files = ["fixtures/docs/comments.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"

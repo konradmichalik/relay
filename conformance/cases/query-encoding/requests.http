@@ -1,0 +1,5 @@
+### Encoded query
+GET {{host}}/encoding?space=a b&plus=x+y&tilde=~z&pct=a%20b&empty=&star=*.-_
+
+### Trailing question mark
+GET {{host}}/encoding/trailing?

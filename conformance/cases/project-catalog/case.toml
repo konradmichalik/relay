@@ -1,0 +1,7 @@
+description = "Project fixture catalog.http"
+tags = ["fixtures", "project"]
+files = ["fixtures/project/catalog.http"]
+env = "local"
+env_file = "fixtures/project/http-client.env.json"
+private_env_file = "fixtures/project/http-client.private.env.json"
+globals = ["bookId"]

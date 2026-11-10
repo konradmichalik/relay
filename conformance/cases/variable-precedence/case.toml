@@ -1,0 +1,6 @@
+description = "Variable precedence: in-place > global > -P > private > -V > public"
+tags = ["variables", "env-files"]
+env = "local"
+variables = { f = "V", h = "V", j = "V" }
+private_variables = { c = "P" }
+globals = ["d", "e", "h", "m"]

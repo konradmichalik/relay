@@ -1,0 +1,2 @@
+description = "Default query encoding: space, +, ~, %20, empty value, trailing ?"
+tags = ["urls", "encoding"]

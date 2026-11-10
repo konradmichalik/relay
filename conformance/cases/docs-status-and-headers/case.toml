@@ -1,0 +1,5 @@
+description = "Doc fixture status-and-headers.http"
+tags = ["fixtures", "docs"]
+files = ["fixtures/docs/status-and-headers.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"

@@ -1,0 +1,5 @@
+description = "Doc fixture separators-and-titles.http"
+tags = ["fixtures", "docs"]
+files = ["fixtures/docs/separators-and-titles.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"

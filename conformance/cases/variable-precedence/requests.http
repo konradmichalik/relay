@@ -1,0 +1,24 @@
+# Each name is defined by two sources; the query shows which one wins.
+@b = I
+@d = I
+
+### Set globals
+GET {{host}}/precedence/setup
+
+> {%
+    client.global.set("d", "G");
+    client.global.set("e", "G");
+    client.global.set("h", "G");
+    client.global.set("m", "G");
+%}
+
+### Resolve
+GET {{host}}/precedence?a={{a}}&b={{b}}&c={{c}}&d={{d}}&e={{e}}&f={{f}}&h={{h}}&j={{j}}&m={{m}}
+
+> {%
+    client.test("Precedence matches ijhttp 2025.2", function () {
+        var q = response.body.query;
+        var got = [q.a, q.b, q.c, q.d, q.e, q.f, q.h, q.j, q.m].join(",");
+        client.assert(got === "Q,I,P,I,G,V,G,Q,G", "got " + got);
+    });
+%}

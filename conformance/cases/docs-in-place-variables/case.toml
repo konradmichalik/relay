@@ -1,0 +1,5 @@
+description = "Doc fixture in-place-variables.http"
+tags = ["fixtures", "docs"]
+files = ["fixtures/docs/in-place-variables.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"

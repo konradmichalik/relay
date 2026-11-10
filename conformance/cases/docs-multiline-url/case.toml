@@ -1,0 +1,5 @@
+description = "Doc fixture multiline-url.http"
+tags = ["fixtures", "docs"]
+files = ["fixtures/docs/multiline-url.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"

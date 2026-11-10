@@ -1,0 +1,26 @@
+### Mixed tests
+GET {{host}}/assert/mixed
+
+> {%
+    client.test("First test passes", function () {
+        client.assert(response.status === 200, "status should be 200");
+    });
+    client.test("Second test fails", function () {
+        client.global.set("kept", "yes");
+        client.assert(response.body.path === "/somewhere/else", "path should be /somewhere/else");
+    });
+    client.test("Third test still runs", function () {
+        client.assert(response.body.method === "GET", "method should be GET");
+    });
+%}
+
+### Assert outside a test
+GET {{host}}/assert/outside
+
+> {%
+    client.global.set("discarded", "no");
+    client.assert(false, "handler level assertion");
+    client.test("Never registered", function () {
+        client.assert(true, "unreachable");
+    });
+%}

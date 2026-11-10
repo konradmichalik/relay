@@ -1,0 +1,2 @@
+description = "A URL without http:// gets http:// prepended; a path-only URL uses the Host header"
+tags = ["urls"]

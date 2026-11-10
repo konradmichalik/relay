@@ -1,0 +1,6 @@
+description = "Doc fixture global-chain.http"
+tags = ["fixtures", "docs"]
+files = ["fixtures/docs/global-chain.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"
+globals = ["sessionId"]

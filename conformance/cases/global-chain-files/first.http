@@ -1,0 +1,6 @@
+### Create the chain id
+POST {{host}}/chain?__body=%7B%22id%22%3A%22c-31%22%7D
+
+> {%
+    client.global.set("chainId", response.body.id);
+%}

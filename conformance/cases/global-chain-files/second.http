@@ -1,0 +1,8 @@
+### Use the chain id
+GET {{host}}/chain/{{chainId}}
+
+> {%
+    client.test("Global from the first file is substituted", function () {
+        client.assert(response.body.path === "/chain/c-31", "path should be /chain/c-31");
+    });
+%}
