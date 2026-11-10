@@ -371,3 +371,22 @@ fn human_output_tells_duplicate_names_apart() {
     assert!(stdout.contains("  ✓ GET  Dup#2  200"), "{stdout}");
     assert!(stdout.contains("  ✓ GET  Unique  200"), "{stdout}");
 }
+
+#[test]
+fn closed_stdout_does_not_panic() {
+    let ws = Workspace::new(PASSING);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_relay"))
+        .current_dir(ws.path())
+        .args(["run", "api.http", "--env", "local", "--json"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("relay starts");
+    drop(child.stdout.take());
+
+    let out = child.wait_with_output().expect("relay ends");
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!stderr.contains("panicked"), "{stderr}");
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+}

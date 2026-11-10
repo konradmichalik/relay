@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, ValueEnum};
@@ -154,17 +155,18 @@ fn finish(args: &RunArgs, summary: &RunSummary) -> u8 {
         eprintln!("relay: cannot write report: {error}");
         return EXIT_USAGE;
     }
-    if args.json {
-        println!("{:#}", to_json(summary));
+    let text = if args.json {
+        format!("{:#}\n", to_json(summary))
     } else {
-        print!("{}", output::human(summary));
+        let mut text = output::human(summary);
         if let Some(format) = args.report {
-            println!(
-                "Report: {}",
-                args.report_dir.join(report_name(format)).display()
-            );
+            let path = args.report_dir.join(report_name(format));
+            let _ = writeln!(text, "Report: {}", path.display());
         }
-    }
+        text
+    };
+    // A closed pipe (`relay run … | head`) is the reader's choice, not an error of the run.
+    let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), text.as_bytes());
     exit_code(summary)
 }
 
