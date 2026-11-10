@@ -36,11 +36,7 @@ fn write_result(out: &mut String, result: &RequestResult) {
         Outcome::Failed => '✕',
         Outcome::TransportError | Outcome::ParseError => '!',
     };
-    let position = result
-        .id
-        .rfind('#')
-        .map_or(result.id.as_str(), |i| &result.id[i..]);
-    let name = result.name.as_deref().unwrap_or(position);
+    let name = label(result);
     let mut line = match &result.request {
         Some(request) => format!("  {glyph} {}  {name}", request.method),
         None => format!("  {glyph} {name}"),
@@ -101,5 +97,16 @@ fn plural(count: usize, noun: &str) -> String {
         format!("1 {noun}")
     } else {
         format!("{count} {noun}s")
+    }
+}
+
+/// The request key from the id: the name, `name#n` for duplicates, `#n` for unnamed requests.
+fn label(result: &RequestResult) -> String {
+    let prefix = format!("{}#", result.file.display());
+    let key = result.id.strip_prefix(&prefix).unwrap_or(&result.id);
+    match &result.name {
+        Some(name) if name == key => name.clone(),
+        Some(_) => key.to_owned(),
+        None => format!("#{key}"),
     }
 }

@@ -357,3 +357,17 @@ fn human_output_shows_resolver_warnings_without_changing_the_exit_code() {
     );
     assert_eq!(lines[3], "        at api.http:2");
 }
+
+#[test]
+fn human_output_tells_duplicate_names_apart() {
+    let ws = Workspace::new(
+        "### Dup\nGET {{host}}/a\n\n### Dup\nGET {{host}}/b\n\n### Unique\nGET {{host}}/c\n",
+    );
+
+    let out = ws.relay(&["run", "api.http", "--env", "local"]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("  ✓ GET  Dup#1  200"), "{stdout}");
+    assert!(stdout.contains("  ✓ GET  Dup#2  200"), "{stdout}");
+    assert!(stdout.contains("  ✓ GET  Unique  200"), "{stdout}");
+}
