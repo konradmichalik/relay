@@ -13,7 +13,7 @@ const QUERY_ILLEGAL: &[u8] = b"\"<>\\^`{|}";
 /// # Errors
 ///
 /// A message naming the character or escape `ijhttp` would reject.
-pub(super) fn finalize(text: &str, host: Option<&str>, raw: bool) -> Result<String, String> {
+pub(crate) fn finalize(text: &str, host: Option<&str>, raw: bool) -> Result<String, String> {
     let absolute = absolute(text, host);
     let after_scheme = absolute.find("://").map_or(0, |i| i + 3);
     let rest = &absolute[after_scheme..];
@@ -168,7 +168,7 @@ pub(super) fn decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub(super) fn form_encode(text: &str) -> String {
+pub(crate) fn form_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for &byte in text.as_bytes() {
         match byte {

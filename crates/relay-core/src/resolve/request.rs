@@ -82,6 +82,36 @@ fn keeps_literal(missing: Missing, diagnostic: &Diagnostic) -> bool {
     matches!(missing, Missing::Keep) && diagnostic.kind == DiagnosticKind::UnsupportedVariable
 }
 
+/// Substitutes the `{{…}}` references of `text` outside a request's URL,
+/// headers and body (e.g. a `>> path` or an auth configuration value), with
+/// the same lookup rules as [`resolve`]. `refs` are the parser's references
+/// inside `text`; `fallback` is the span used when they do not line up.
+///
+/// # Errors
+///
+/// All error diagnostics found.
+pub fn resolve_text(
+    file: &ParsedFile,
+    ctx: &ResolveContext,
+    text: &str,
+    refs: &[VariableRef],
+    fallback: Span,
+) -> Result<(String, Vec<String>), Vec<Diagnostic>> {
+    let mut resolver = Resolver::new(file, ctx);
+    let refs: Vec<&VariableRef> = refs.iter().collect();
+    let value = resolver.substitute(text, &refs, fallback, Missing::Error);
+    let Resolver {
+        scope, mut errors, ..
+    } = resolver;
+    errors.extend(scope.errors);
+    if errors.is_empty() {
+        Ok((value, scope.secrets))
+    } else {
+        errors.sort_by_key(|d| d.span.start.offset);
+        Err(errors)
+    }
+}
+
 /// Resolves one request of `file`.
 ///
 /// # Errors
@@ -215,4 +245,45 @@ fn options(request: &Request) -> RequestOptions {
         }
     }
     options
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+    use crate::syntax::parse_file;
+
+    fn ctx() -> ResolveContext {
+        let mut ctx = ResolveContext::new(PathBuf::from("/workspace"));
+        ctx.cli_private_variables
+            .insert("secret".to_owned(), "hidden-value".to_owned());
+        ctx
+    }
+
+    #[test]
+    fn resolve_text_substitutes_and_reports_secrets() {
+        let file = parse_file(
+            Path::new("/workspace/a.http"),
+            "@dir = out\nGET http://h/x\n",
+        );
+        let text = "{{dir}}/{{secret}}.json";
+
+        let (value, secrets) =
+            resolve_text(&file, &ctx(), text, &[], file.requests[0].span).expect("resolves");
+
+        assert_eq!(value, "out/hidden-value.json");
+        assert_eq!(secrets, vec!["hidden-value".to_owned()]);
+    }
+
+    #[test]
+    fn resolve_text_reports_missing_variables() {
+        let file = parse_file(Path::new("/workspace/a.http"), "GET http://h/x\n");
+
+        let errors =
+            resolve_text(&file, &ctx(), "{{nope}}", &[], file.requests[0].span).expect_err("fails");
+
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].kind, DiagnosticKind::MissingVariable);
+    }
 }

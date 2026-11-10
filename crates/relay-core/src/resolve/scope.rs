@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::auth;
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
 use crate::span::Span;
 use crate::syntax::{InPlaceVariable, ParsedFile};
@@ -87,6 +88,9 @@ impl<'a> Scope<'a> {
     }
 
     fn find(&mut self, name: &str, span: Span, globals: bool) -> Result<Found, Problem> {
+        if name.starts_with("$auth.") {
+            return self.auth(name, span);
+        }
         if name.starts_with('$') && !name.starts_with("$.") {
             return self.dynamic(name, span);
         }
@@ -166,6 +170,42 @@ impl<'a> Scope<'a> {
         Ok(Found {
             value,
             source: VariableSource::Dynamic,
+        })
+    }
+
+    fn auth(&self, name: &str, span: Span) -> Result<Found, Problem> {
+        let Some(reference) = auth::parse_reference(name) else {
+            return Err(fatal(
+                DiagnosticKind::UnsupportedVariable,
+                span,
+                format!("dynamic variable `{name}` is not supported"),
+            ));
+        };
+        let id = reference.id;
+        let Some(token) = self.ctx.auth_tokens.get(id) else {
+            if !self.ctx.env.auth.iter().any(|config| config.id == id) {
+                return Err(fatal(
+                    DiagnosticKind::UnknownAuth,
+                    span,
+                    auth::unknown_message(id),
+                ));
+            }
+            return Err(fatal(
+                DiagnosticKind::AuthFailed,
+                span,
+                format!("no token was acquired for auth configuration `{id}`"),
+            ));
+        };
+        let value = token.value(reference.kind).ok_or_else(|| {
+            fatal(
+                DiagnosticKind::AuthFailed,
+                span,
+                format!("the token response for `{id}` has no `id_token`"),
+            )
+        })?;
+        Ok(Found {
+            value: value.to_owned(),
+            source: VariableSource::Auth { id: id.to_owned() },
         })
     }
 

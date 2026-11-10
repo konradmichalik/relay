@@ -52,7 +52,8 @@ pub struct EnvVariable {
     pub source: ValueSource,
 }
 
-/// An entry of a `Security.Auth` block. Parsed for M1 (OAuth 2.0), unused so far.
+/// An entry of a `Security.Auth` block, used by [`crate::auth`]. Both files
+/// are read; an id in the private file wins over the same id in the public one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuthConfig {
     pub id: String,

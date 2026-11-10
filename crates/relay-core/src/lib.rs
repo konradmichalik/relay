@@ -1,6 +1,7 @@
 //! Core of relay: parsing, environment resolution, HTTP execution and the
 //! runner for `.http` files in the dialect of the `IntelliJ` HTTP Client.
 
+pub mod auth;
 pub mod curl;
 pub mod diagnostic;
 pub mod engine;

@@ -86,8 +86,16 @@
 //!   like undefined names (not probed with `ijhttp`).
 //! - In-place variables nested more than 64 levels deep fail with
 //!   `resolve.nesting_too_deep` instead of exhausting the stack.
-//! - Variables in header names, multipart parts and `$auth.*` are not
-//!   handled yet (M1).
+//! - Variables in header names and multipart parts are not handled yet (M1).
+//!
+//! # OAuth 2.0
+//!
+//! `{{$auth.token("id")}}` and `{{$auth.idToken("id")}}` read tokens that
+//! [`crate::auth::TokenCache::prepare`] put into
+//! [`ResolveContext::auth_tokens`] before the request is resolved; resolving
+//! stays synchronous. Tokens are secret values. A token that was not acquired
+//! fails with `resolve.auth_failed`, an id without configuration with
+//! `resolve.unknown_auth`.
 
 mod body;
 mod dynamic;
@@ -104,14 +112,16 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
+use crate::auth::AuthToken;
 use crate::diagnostic::Diagnostic;
 use crate::env::{EnvSet, ValueSource};
 use crate::exchange::ResolvedRequest;
 use crate::span::Span;
 
 pub use mask::{MASK, Masker};
-pub use request::resolve;
 use request::{Missing, Resolver};
+pub use request::{resolve, resolve_text};
+pub(crate) use url::{finalize as finalize_url, form_encode};
 
 /// Everything outside the file that variables can come from.
 #[derive(Debug, Clone)]
@@ -124,6 +134,9 @@ pub struct ResolveContext {
     /// `-P name=value`.
     pub cli_private_variables: BTreeMap<String, String>,
     pub trust: Trust,
+    /// Tokens for `$auth.token`/`$auth.idToken` by auth id, filled by
+    /// [`crate::auth::TokenCache::prepare`].
+    pub auth_tokens: BTreeMap<String, AuthToken>,
 }
 
 impl ResolveContext {
@@ -140,6 +153,7 @@ impl ResolveContext {
                 allow_env: AllowEnv::None,
                 allow_outside_workspace: false,
             },
+            auth_tokens: BTreeMap::new(),
         }
     }
 }
@@ -205,14 +219,18 @@ pub enum VariableSource {
     Env(ValueSource),
     Dynamic,
     OsEnv,
+    /// A token from the auth configuration `id` (`$auth.token`, `$auth.idToken`).
+    Auth {
+        id: String,
+    },
 }
 
 impl VariableSource {
-    /// Values that outputs must mask: private env values, `-P` and `$env.*`.
+    /// Values that outputs must mask: private env values, `-P`, `$env.*` and tokens.
     #[must_use]
     pub fn is_secret(&self) -> bool {
         match self {
-            Self::CliPrivate | Self::OsEnv => true,
+            Self::CliPrivate | Self::OsEnv | Self::Auth { .. } => true,
             Self::Env(source) => source.visibility == crate::env::Visibility::Private,
             Self::InPlace { .. } | Self::Global | Self::Cli | Self::Dynamic => false,
         }
