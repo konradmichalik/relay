@@ -1,0 +1,172 @@
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+
+use crate::diagnostic::DiagnosticKind;
+use crate::exchange::{ResolvedRequest, Response};
+use crate::paths::{PathError, trusted_path};
+use crate::report::{Check, CheckStatus, ResultError};
+use crate::resolve::Trust;
+use crate::script::{HandlerInput, HandlerOrigin, HandlerOutcome, Limits, run_response_handler};
+use crate::syntax::{HandlerKind, ParsedFile, Request};
+
+/// `ijhttp` reports a failed assertion outside `client.test` under this name.
+const HANDLER_CHECK: &str = "Response Handler";
+
+pub(super) struct HandlerRun<'a> {
+    pub sent: &'a ResolvedRequest,
+    pub response: &'a Response,
+}
+
+pub(super) struct HandlersOutcome {
+    pub checks: Vec<Check>,
+    pub globals: BTreeMap<String, Value>,
+    pub globals_set: Vec<String>,
+    pub error: Option<ResultError>,
+}
+
+pub(super) struct Source {
+    code: String,
+    path: PathBuf,
+    first_line: usize,
+}
+
+/// Loads every response handler of the request; called before sending, so a
+/// blocked or missing handler file stops the request (concept §12.1).
+pub(super) fn load_sources(
+    parsed: &ParsedFile,
+    request: &Request,
+    trust: &Trust,
+) -> Result<Vec<Source>, ResultError> {
+    request
+        .response_handlers
+        .iter()
+        .map(|handler| match &handler.kind {
+            HandlerKind::Script { code } => Ok(Source {
+                code: code.value.clone(),
+                path: parsed.path.clone(),
+                first_line: code.span.start.line,
+            }),
+            HandlerKind::File { path } => load_file(parsed, trust, &path.value),
+        })
+        .collect()
+}
+
+fn load_file(parsed: &ParsedFile, trust: &Trust, relative: &str) -> Result<Source, ResultError> {
+    let dir = parsed.path.parent().unwrap_or(&trust.workspace_root);
+    let path = dir.join(relative);
+    let canonical = trusted_path(&path, &trust.workspace_root, trust.allow_outside_workspace)
+        .map_err(|error| match error {
+            PathError::Missing(error) => io_error(&path, &error),
+            PathError::OutsideWorkspace => ResultError {
+                kind: DiagnosticKind::PathOutsideWorkspace.code().to_owned(),
+                message: format!(
+                    "handler {} is outside the workspace; allow it with `--allow-outside-workspace`",
+                    path.display()
+                ),
+            },
+        })?;
+    let code = std::fs::read_to_string(&canonical).map_err(|error| io_error(&path, &error))?;
+    Ok(Source {
+        code,
+        path: canonical,
+        first_line: 1,
+    })
+}
+
+fn io_error(path: &Path, error: &std::io::Error) -> ResultError {
+    let kind = if error.kind() == ErrorKind::NotFound {
+        DiagnosticKind::MissingFile
+    } else {
+        DiagnosticKind::UnreadableFile
+    };
+    ResultError {
+        kind: kind.code().to_owned(),
+        message: format!("handler {}: {error}", path.display()),
+    }
+}
+
+/// Runs every response handler of the request in order; the first error stops the rest.
+pub(super) fn run_handlers(
+    run: &HandlerRun<'_>,
+    sources: &[Source],
+    globals: BTreeMap<String, Value>,
+) -> HandlersOutcome {
+    let before = globals.clone();
+    let mut state = HandlersOutcome {
+        checks: Vec::new(),
+        globals,
+        globals_set: Vec::new(),
+        error: None,
+    };
+    for source in sources {
+        let outcome = execute(run, source, &state.globals);
+        state.globals.clone_from(&outcome.globals);
+        state.checks.extend(checks(&outcome));
+        if let Some(error) = outcome.error {
+            state.error = Some(ResultError {
+                kind: error.kind.code().to_owned(),
+                message: located(&error.message, error.line),
+            });
+            break;
+        }
+    }
+    state.globals_set = changed(&before, &state.globals);
+    state
+}
+
+fn execute(
+    run: &HandlerRun<'_>,
+    source: &Source,
+    globals: &BTreeMap<String, Value>,
+) -> HandlerOutcome {
+    let input = HandlerInput {
+        response: run.response,
+        method: &run.sent.method,
+        url: &run.sent.url,
+        globals,
+        origin: HandlerOrigin {
+            path: &source.path,
+            first_line: source.first_line,
+        },
+        limits: Limits::default(),
+    };
+    run_response_handler(&source.code, &input)
+}
+
+fn checks(outcome: &HandlerOutcome) -> Vec<Check> {
+    let tests = outcome.tests.iter().map(|test| Check {
+        name: test.name.clone(),
+        status: if test.passed() {
+            CheckStatus::Passed
+        } else {
+            CheckStatus::Failed
+        },
+        message: test.failure.as_ref().map(|f| f.message.clone()),
+        line: test.failure.as_ref().and_then(|f| f.line),
+    });
+    let asserts = outcome.assertion_failures.iter().map(|failure| Check {
+        name: HANDLER_CHECK.to_owned(),
+        status: CheckStatus::Failed,
+        message: Some(failure.message.clone()),
+        line: failure.line,
+    });
+    tests.chain(asserts).collect()
+}
+
+fn changed(before: &BTreeMap<String, Value>, after: &BTreeMap<String, Value>) -> Vec<String> {
+    after
+        .iter()
+        .filter(|(name, value)| before.get(*name) != Some(value))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+fn located(message: &str, line: Option<usize>) -> String {
+    match line {
+        Some(line) => format!("line {line}: {message}"),
+        None => message.to_owned(),
+    }
+}

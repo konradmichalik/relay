@@ -1,0 +1,116 @@
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+
+/// Outcome of one run, the input for every report format.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunSummary {
+    pub tool_version: String,
+    pub started_at: SystemTime,
+    pub duration: Duration,
+    pub environment: Option<String>,
+    pub workspace: PathBuf,
+    pub results: Vec<RequestResult>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestResult {
+    /// `file#key` as used on the command line, e.g. `api/books.http#login`.
+    pub id: String,
+    /// Path relative to the workspace.
+    pub file: PathBuf,
+    pub line: usize,
+    pub name: Option<String>,
+    pub request: Option<RequestInfo>,
+    pub response: Option<ResponseInfo>,
+    pub checks: Vec<Check>,
+    pub globals_set: Vec<String>,
+    /// Problems that did not stop the request, e.g. an undefined variable that became empty.
+    pub warnings: Vec<ResultWarning>,
+    pub error: Option<ResultError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestInfo {
+    pub method: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResponseInfo {
+    pub status: u16,
+    pub duration: Duration,
+    pub size_bytes: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Check {
+    pub name: String,
+    pub status: CheckStatus,
+    pub message: Option<String>,
+    /// Line in the `.http` file, when the check can be located.
+    pub line: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckStatus {
+    Passed,
+    Failed,
+}
+
+/// A request that could not run to the end; `kind` is a stable code such as `transport.refused`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultError {
+    pub kind: String,
+    pub message: String,
+}
+
+/// A non-fatal diagnostic; it never changes the outcome or the exit code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultWarning {
+    /// Stable code such as `resolve.missing_variable`.
+    pub kind: String,
+    pub message: String,
+    /// Line in the `.http` file.
+    pub line: usize,
+}
+
+/// How a single request ended, ordered by severity for the exit code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Outcome {
+    Passed,
+    Failed,
+    TransportError,
+    ParseError,
+}
+
+impl RequestResult {
+    #[must_use]
+    pub fn outcome(&self) -> Outcome {
+        match self.error.as_ref().map(|error| error.kind.as_str()) {
+            Some(kind) if kind.starts_with("parse.") || kind.starts_with("resolve.") => {
+                Outcome::ParseError
+            }
+            Some(kind) if kind.starts_with("transport.") => Outcome::TransportError,
+            Some(_) => Outcome::Failed,
+            None if self.checks.iter().any(|c| c.status == CheckStatus::Failed) => Outcome::Failed,
+            None => Outcome::Passed,
+        }
+    }
+}
+
+/// Exit code per `docs/implementation.md` §9: the most severe outcome wins.
+#[must_use]
+pub fn exit_code(summary: &RunSummary) -> u8 {
+    let worst = summary
+        .results
+        .iter()
+        .map(RequestResult::outcome)
+        .max()
+        .unwrap_or(Outcome::Passed);
+    match worst {
+        Outcome::Passed => 0,
+        Outcome::Failed => 1,
+        Outcome::TransportError => 2,
+        Outcome::ParseError => 3,
+    }
+}
