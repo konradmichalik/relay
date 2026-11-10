@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use relay_core::engine::{Engine, HttpEngine, TransportError};
+use relay_core::engine::{Engine, HttpEngine, ProxyConfig, TransportError};
 use relay_core::{RequestOptions, ResolvedRequest, Response};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -27,8 +27,22 @@ pub fn request(method: &str, url: &str) -> ResolvedRequest {
     }
 }
 
+/// Proxy variables of the developer's shell must not reroute test requests.
 pub fn engine() -> HttpEngine {
-    HttpEngine::new().expect("engine")
+    HttpEngine::new()
+        .expect("engine")
+        .with_proxy(ProxyConfig::none())
+}
+
+/// An engine with the proxy variables in `vars` instead of the process environment.
+pub fn engine_with_proxy(vars: &[(&str, &str)]) -> HttpEngine {
+    let config = ProxyConfig::from_vars(|name| {
+        vars.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned())
+    })
+    .expect("proxy config");
+    engine().with_proxy(config)
 }
 
 pub async fn send(request: &ResolvedRequest) -> Result<Response, TransportError> {

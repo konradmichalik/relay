@@ -3,13 +3,17 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use rustls::pki_types::ServerName;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
 use tokio_rustls::TlsConnector;
 
 use super::error::{Phase, TransportError, TransportErrorKind};
+use super::proxy::{self, Proxy};
 use super::target::{Scheme, Target};
+
+/// A proxy answer to `CONNECT` larger than this is refused.
+const MAX_CONNECT_RESPONSE: usize = 16 * 1024;
 
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
@@ -22,23 +26,37 @@ pub(crate) struct Connection {
     pub tls: Option<Duration>,
 }
 
-/// Resolves, connects and, for https, runs the TLS handshake, all within one connection timeout.
+/// Resolves, connects (to `proxy` if given, opening a `CONNECT` tunnel for https) and, for
+/// https, runs the TLS handshake, all within one connection timeout.
 pub(crate) async fn open(
     target: &Target,
+    proxy: Option<&Proxy>,
     tls: &TlsConnector,
     limit: Duration,
 ) -> Result<Connection, TransportError> {
     // A limit too large for the clock means no deadline at all.
     let deadline = Instant::now().checked_add(limit);
+    let (host, port) = proxy.map_or((target.host.as_str(), target.port), |proxy| {
+        (proxy.host.as_str(), proxy.port)
+    });
     let started = Instant::now();
-    let addresses = within(deadline, limit, Phase::Dns, lookup(target)).await?;
+    let addresses = within(deadline, limit, Phase::Dns, lookup(host, port)).await?;
     let dns = started.elapsed();
 
     let started = Instant::now();
-    let tcp = within(deadline, limit, Phase::Connect, connect_any(&addresses)).await?;
-    let connect = started.elapsed();
+    let mut tcp = within(deadline, limit, Phase::Connect, connect_any(&addresses)).await?;
     // Small request heads should leave immediately instead of waiting for Nagle's algorithm.
     let _ = tcp.set_nodelay(true);
+    if let Some(proxy) = proxy.filter(|_| target.scheme == Scheme::Https) {
+        within(
+            deadline,
+            limit,
+            Phase::Connect,
+            tunnel(&mut tcp, target, proxy),
+        )
+        .await?;
+    }
+    let connect = started.elapsed();
 
     if target.scheme == Scheme::Http {
         return Ok(Connection {
@@ -72,18 +90,54 @@ async fn within<T>(
         .map_err(|_| TransportError::timeout(phase, limit))?
 }
 
-async fn lookup(target: &Target) -> Result<Vec<SocketAddr>, TransportError> {
+async fn lookup(host: &str, port: u16) -> Result<Vec<SocketAddr>, TransportError> {
     let dns_error = |message: String| {
         TransportError::new(TransportErrorKind::Dns, message).in_phase(Phase::Dns)
     };
-    let addresses: Vec<SocketAddr> = tokio::net::lookup_host((target.host.as_str(), target.port))
+    let addresses: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
         .await
-        .map_err(|error| dns_error(format!("{}: {error}", target.host)))?
+        .map_err(|error| dns_error(format!("{host}: {error}")))?
         .collect();
     if addresses.is_empty() {
-        return Err(dns_error(format!("{}: no addresses", target.host)));
+        return Err(dns_error(format!("{host}: no addresses")));
     }
     Ok(addresses)
+}
+
+/// Asks the proxy for a tunnel and reads its answer head byte by byte, so no byte of the TLS
+/// handshake that follows is consumed.
+async fn tunnel(tcp: &mut TcpStream, target: &Target, proxy: &Proxy) -> Result<(), TransportError> {
+    let io_error = |error: io::Error| TransportError::from_io(&error, Phase::Connect);
+    tcp.write_all(proxy::connect_head(target, proxy).as_bytes())
+        .await
+        .map_err(io_error)?;
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        if head.len() == MAX_CONNECT_RESPONSE {
+            return Err(proxy_error("proxy answer to CONNECT is too large"));
+        }
+        let mut byte = [0u8; 1];
+        if tcp.read(&mut byte).await.map_err(io_error)? == 0 {
+            return Err(proxy_error("proxy closed the connection during CONNECT"));
+        }
+        head.push(byte[0]);
+    }
+    let status = String::from_utf8_lossy(&head)
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1).map(str::to_owned))
+        .unwrap_or_default();
+    if status.starts_with('2') && status.len() == 3 {
+        return Ok(());
+    }
+    Err(proxy_error(&format!(
+        "proxy refused CONNECT to {}:{} with status {status}",
+        target.host, target.port
+    )))
+}
+
+fn proxy_error(message: &str) -> TransportError {
+    TransportError::new(TransportErrorKind::Proxy, message).in_phase(Phase::Connect)
 }
 
 /// Tries every resolved address in order, so `localhost` works whether the server listens on

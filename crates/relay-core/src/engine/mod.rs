@@ -17,21 +17,27 @@
 //!   [`Engine::send`] uses a fresh jar per call, so only redirect hops share cookies.
 //! - TLS is verified against the platform trust store; there is deliberately no way to turn
 //!   verification off.
+//! - `Authorization: Basic user password` is encoded and `Digest user password` answers a Digest
+//!   challenge (`auth.rs`).
+//! - Proxies come from the environment (`proxy.rs`), read once when the engine is built.
 //!
-//! Not in M0: gzip/br decoding, proxies, Digest authentication, response redirect to
+//! Not in M0: gzip/br decoding, response redirect to
 //! a file (`>>`), streaming of large bodies (bodies are collected in memory, up to 100 MiB), HTTP/2, connection
 //! reuse, cancellation.
 
+mod auth;
 mod connect;
 mod cookies;
 mod error;
 mod http;
+mod proxy;
 mod redirect;
 mod target;
 
 pub use cookies::CookieJar;
 pub use error::{Phase, TransportError, TransportErrorKind};
 pub use http::HttpEngine;
+pub use proxy::ProxyConfig;
 pub use redirect::MAX_REDIRECTS;
 
 use crate::exchange::{ResolvedRequest, Response};

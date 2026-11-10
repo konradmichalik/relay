@@ -8,7 +8,7 @@ use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose,
 };
-use relay_core::engine::{Engine, HttpEngine, Phase};
+use relay_core::engine::{Engine, HttpEngine, Phase, ProxyConfig};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
@@ -119,7 +119,9 @@ async fn tls_server_answering(pki: &TestPki, answer: &'static str) -> String {
 async fn trusts_server_signed_by_extra_root() {
     let pki = pki();
     let base = tls_server(&pki).await;
-    let engine = HttpEngine::with_extra_roots(vec![pki.ca.clone()]).expect("engine");
+    let engine = HttpEngine::with_extra_roots(vec![pki.ca.clone()])
+        .expect("engine")
+        .with_proxy(ProxyConfig::none());
     let response = engine
         .send(&request("GET", &format!("{base}/tls")))
         .await
@@ -133,7 +135,9 @@ async fn trusts_server_signed_by_extra_root() {
 async fn rejects_server_from_unknown_root() {
     let pki = pki();
     let base = tls_server(&pki).await;
-    let engine = HttpEngine::new().expect("engine");
+    let engine = HttpEngine::new()
+        .expect("engine")
+        .with_proxy(ProxyConfig::none());
     let error = engine
         .send(&request("GET", &format!("{base}/tls")))
         .await
@@ -150,11 +154,60 @@ async fn refuses_a_redirect_from_https_to_plain_http() {
         "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:1/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
     )
     .await;
-    let engine = HttpEngine::with_extra_roots(vec![pki.ca.clone()]).expect("engine");
+    let engine = HttpEngine::with_extra_roots(vec![pki.ca.clone()])
+        .expect("engine")
+        .with_proxy(ProxyConfig::none());
     let mut req = request("POST", &format!("{base}/login"));
     req.headers = vec![("X-Api-Key".into(), "secret".into())];
     req.body = Some(b"{}".to_vec());
     let error = engine.send(&req).await.expect_err("downgrade");
     assert_eq!(error.kind.code(), "transport.insecure_redirect");
     assert!(error.message.contains("@no-redirect"), "{}", error.message);
+}
+
+/// A proxy that accepts one `CONNECT`, hands back its head and then relays bytes to `upstream`.
+async fn connect_proxy(upstream: String) -> (String, tokio::task::JoinHandle<Vec<u8>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let handle = tokio::spawn(async move {
+        let (mut client, _) = listener.accept().await.expect("accept");
+        let head = read_until_blank_line(&mut client).await;
+        let mut server = tokio::net::TcpStream::connect(upstream)
+            .await
+            .expect("upstream");
+        client
+            .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .await
+            .expect("write");
+        let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+        head
+    });
+    (format!("http://{addr}"), handle)
+}
+
+#[tokio::test]
+async fn https_goes_through_a_connect_tunnel() {
+    let pki = pki();
+    let base = tls_server(&pki).await;
+    let upstream = base.trim_start_matches("https://").to_owned();
+    let port = upstream.rsplit_once(':').expect("port").1.to_owned();
+    let (proxy, received) = connect_proxy(upstream).await;
+    let config = ProxyConfig::from_vars(|name| (name == "HTTPS_PROXY").then(|| proxy.clone()))
+        .expect("proxy config");
+    let engine = HttpEngine::with_extra_roots(vec![pki.ca.clone()])
+        .expect("engine")
+        .with_proxy(config);
+
+    let response = engine
+        .send(&request("GET", &format!("https://localhost:{port}/tls")))
+        .await
+        .expect("response");
+    let head = String::from_utf8(received.await.expect("proxy")).expect("utf-8");
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body, b"secure");
+    assert_eq!(
+        head,
+        format!("CONNECT localhost:{port} HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n")
+    );
 }

@@ -5,8 +5,9 @@ use std::time::{Duration, SystemTime};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::Body;
+use hyper::header::PROXY_AUTHORIZATION;
 use hyper::header::{ACCEPT, CONTENT_LENGTH, COOKIE, HOST, HeaderName, HeaderValue};
-use hyper::{Method, Request};
+use hyper::{Method, Request, Uri};
 use hyper_util::rt::TokioIo;
 use rustls::ClientConfig;
 use rustls::pki_types::CertificateDer;
@@ -15,9 +16,11 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_rustls::TlsConnector;
 
+use super::auth::{self, DigestCredentials};
 use super::connect;
 use super::cookies::CookieJar;
 use super::error::{Phase, TransportError, TransportErrorKind};
+use super::proxy::ProxyConfig;
 use super::redirect::{self, Hop, MAX_REDIRECTS};
 use super::target::{self, Scheme, Target};
 use super::{Engine, ResolvedRequest, Response};
@@ -30,15 +33,24 @@ const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;
 #[derive(Clone)]
 pub struct HttpEngine {
     tls: TlsConnector,
+    proxy: ProxyConfig,
 }
 
 impl HttpEngine {
-    /// An engine that trusts the platform trust store (macOS keychain incl. mkcert roots).
+    /// An engine that trusts the platform trust store (macOS keychain incl. mkcert roots) and
+    /// uses the proxies named in the environment.
     pub fn new() -> Result<Self, TransportError> {
         Self::with_extra_roots(Vec::new())
     }
 
-    /// An engine that trusts `roots` in addition to the platform trust store.
+    /// Replaces the proxy configuration read from the environment.
+    #[must_use]
+    pub fn with_proxy(self, proxy: ProxyConfig) -> Self {
+        Self { proxy, ..self }
+    }
+
+    /// An engine that trusts `roots` in addition to the platform trust store and uses the
+    /// proxies named in the environment.
     pub fn with_extra_roots(roots: Vec<CertificateDer<'static>>) -> Result<Self, TransportError> {
         let tls_error = |error: rustls::Error| {
             TransportError::new(
@@ -58,6 +70,7 @@ impl HttpEngine {
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok(Self {
             tls: TlsConnector::from(Arc::new(config)),
+            proxy: ProxyConfig::from_env()?,
         })
     }
 
@@ -67,21 +80,25 @@ impl HttpEngine {
         jar: &mut CookieJar,
     ) -> Result<Response, TransportError> {
         let started = Instant::now();
+        let (headers, digest) = auth::prepare(&request.headers);
         let mut hop = Hop {
             method: request.method.clone(),
             url: request.url.clone(),
-            headers: request.headers.clone(),
+            headers,
             body: request.body.clone(),
         };
+        let origin = target::parse(&hop.url)?;
         let mut redirects = 0;
         loop {
             let target = target::parse(&hop.url)?;
-            let cookie = jar.header(&target, SystemTime::now());
-            let mut response = self
-                .exchange(&target, &hop, cookie.as_deref(), &request.options)
-                .await?;
-            if request.options.use_cookie_jar {
-                jar.store(&target, &response, SystemTime::now());
+            let digest = digest.as_ref().filter(|_| origin.same_origin(&target));
+            let mut response = self.exchange_with_jar(&target, &hop, jar, request).await?;
+            if let Some(retry) =
+                digest.and_then(|credentials| digest_retry(&hop, &target, credentials, &response))
+            {
+                response = self
+                    .exchange_with_jar(&target, &retry, jar, request)
+                    .await?;
             }
             let next = request
                 .options
@@ -104,6 +121,23 @@ impl HttpEngine {
         }
     }
 
+    async fn exchange_with_jar(
+        &self,
+        target: &Target,
+        hop: &Hop,
+        jar: &mut CookieJar,
+        request: &ResolvedRequest,
+    ) -> Result<Response, TransportError> {
+        let cookie = jar.header(target, SystemTime::now());
+        let response = self
+            .exchange(target, hop, cookie.as_deref(), &request.options)
+            .await?;
+        if request.options.use_cookie_jar {
+            jar.store(target, &response, SystemTime::now());
+        }
+        Ok(response)
+    }
+
     /// One request on a fresh connection. Timings cover this hop only; the caller sets the total.
     async fn exchange(
         &self,
@@ -112,8 +146,24 @@ impl HttpEngine {
         cookie: Option<&str>,
         options: &RequestOptions,
     ) -> Result<Response, TransportError> {
-        let request = build_request(target, hop, cookie)?;
-        let opened = connect::open(target, &self.tls, options.connection_timeout).await?;
+        let proxy = self.proxy.for_target(target);
+        let mut request = build_request(target, hop, cookie)?;
+        if let Some(proxy) = proxy.filter(|_| target.scheme == Scheme::Http) {
+            *request.uri_mut() = absolute_form(target)?;
+            if let Some(authorization) = &proxy.authorization {
+                let value = HeaderValue::from_str(authorization).map_err(|_| {
+                    TransportError::new(
+                        TransportErrorKind::Proxy,
+                        "invalid proxy credentials in the environment",
+                    )
+                })?;
+                request
+                    .headers_mut()
+                    .entry(PROXY_AUTHORIZATION)
+                    .or_insert(value);
+            }
+        }
+        let opened = connect::open(target, proxy, &self.tls, options.connection_timeout).await?;
         let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
             .title_case_headers(true)
             .handshake::<_, Full<Bytes>>(TokioIo::new(opened.stream))
@@ -168,6 +218,35 @@ impl Engine for HttpEngine {
     ) -> impl Future<Output = Result<Response, TransportError>> + Send {
         self.send_following(request, jar)
     }
+}
+
+/// The same hop with an answer to the Digest challenge in `response`, if it has one.
+fn digest_retry(
+    hop: &Hop,
+    target: &Target,
+    credentials: &DigestCredentials,
+    response: &Response,
+) -> Option<Hop> {
+    let challenge = auth::challenge(response)?;
+    let uri = target
+        .uri
+        .path_and_query()
+        .map_or("/", |path| path.as_str());
+    let value = auth::authorization(credentials, &challenge, &hop.method, uri, &auth::cnonce());
+    let mut retry = hop.clone();
+    retry.headers.push(("Authorization".to_owned(), value));
+    Some(retry)
+}
+
+/// A proxy needs the whole URL as request target; scheme and authority are written as given.
+fn absolute_form(target: &Target) -> Result<Uri, TransportError> {
+    let path = target
+        .uri
+        .path_and_query()
+        .map_or("/", |path| path.as_str());
+    Uri::try_from(format!("http://{}{path}", target.authority)).map_err(|_| {
+        TransportError::new(TransportErrorKind::InvalidUrl, "invalid URL: invalid host")
+    })
 }
 
 /// The connection task only lives as long as the exchange; a timeout must not leave it running.

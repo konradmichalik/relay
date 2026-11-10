@@ -17,6 +17,7 @@ pub enum TransportErrorKind {
     TooManyRedirects,
     BodyTooLarge,
     InsecureRedirect,
+    Proxy,
     Io,
 }
 
@@ -34,6 +35,7 @@ impl TransportErrorKind {
             Self::TooManyRedirects => "transport.too_many_redirects",
             Self::BodyTooLarge => "transport.body_too_large",
             Self::InsecureRedirect => "transport.insecure_redirect",
+            Self::Proxy => "transport.proxy",
             Self::Io => "transport.io",
         }
     }
