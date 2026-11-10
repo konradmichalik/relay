@@ -1,0 +1,173 @@
+//! Response handler runtime (M0-07): runs a `> {% ... %}` or `> file.js`
+//! handler in a fresh `QuickJS` context and reports tests, assertions, logs
+//! and the globals it leaves behind.
+//!
+//! # Semantics observed in `ijhttp` 2025.2
+//!
+//! Probed against the echo server with the CLI's default `GraalVM` engine and
+//! read from the `JUnit` report. relay follows these rules:
+//!
+//! - `client.assert(cond, msg)` throws an `AssertionError` (message
+//!   `Assert failed` when none is given). Only falsy `cond` fails.
+//! - `client.test(name, fn)` only registers the test. Tests run in
+//!   registration order after the handler body has finished.
+//! - A failing assert inside a test ends that test only; the remaining tests
+//!   still run and the handler counts as passed.
+//! - A failing assert outside a test, or any exception in the handler body,
+//!   stops the handler. No registered test runs, and every
+//!   `client.global.set` of that handler is discarded.
+//! - `client.global.set` inside a test survives a failing assert in that
+//!   test. When a test throws a non-assertion error and no later test
+//!   completes, `ijhttp` drops those globals; relay keeps them (intentional
+//!   difference, not worth replicating).
+//! - `client.global.get` returns the stored value with its type, `undefined`
+//!   for unknown names. Globals persist across files of one run.
+//! - `response.body` is the parsed JSON when the `Content-Type` is JSON and
+//!   the body parses, otherwise the body text (also for invalid JSON).
+//! - `response.contentType.charset` is `""` when the header has none;
+//!   `response.headers.valueOf` returns `null`, `valuesOf` `[]` for a
+//!   missing header.
+//! - `jsonPath` throws `No results for path` when nothing matches.
+//! - Error positions point to the `.http` line (or the line in the handler
+//!   file).
+//! - `ijhttp` 2025.2 defines neither `sleep`, `setTimeout` nor top-level
+//!   `await`, and has no `response.cookies`, `client.variables` or `crypto`.
+//!   relay offers the timing helpers as documented by `JetBrains`.
+//!
+//! # relay additions
+//!
+//! - The handler may use top-level `await`. Timers run on a small loop in
+//!   [`run_response_handler`] (no async executor), so the call blocks the
+//!   thread while a handler sleeps.
+//! - Unimplemented `JetBrains` members (`client.exit`, `client.variables`,
+//!   `client.global.headers`, `response.cookies*`, `request.*` except
+//!   `method`, `crypto`, `jsonPath` beyond `$.a['b'][0]`) raise
+//!   `script.unsupported_api`, even when the handler catches the error.
+//! - A handler fails (globals discarded) on an exception, an assert outside a
+//!   test, an unsupported member, a timeout or memory exhaustion.
+//!
+//! # Limits
+//!
+//! Each handler gets its own runtime with [`Limits::default`]: 2 s wall time
+//! (body, timers and tests together) and 64 MiB heap. Collecting the result
+//! afterwards gets its own budget of the same length and calls no builtin the
+//! handler could have replaced.
+
+mod outcome;
+mod runtime;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use crate::exchange::Response;
+
+pub use runtime::run_response_handler;
+
+/// Global variables by name, as `client.global` sees them.
+pub type Globals = BTreeMap<String, serde_json::Value>;
+
+/// Everything a response handler can read.
+#[derive(Debug, Clone, Copy)]
+pub struct HandlerInput<'a> {
+    pub response: &'a Response,
+    pub method: &'a str,
+    pub url: &'a str,
+    pub globals: &'a Globals,
+    pub origin: HandlerOrigin<'a>,
+    pub limits: Limits,
+}
+
+/// Where the script text comes from, so positions point into that file.
+#[derive(Debug, Clone, Copy)]
+pub struct HandlerOrigin<'a> {
+    /// The `.http` file for inline handlers, the `.js` file otherwise.
+    pub path: &'a Path,
+    /// 1-based line of the script's first character in `path`.
+    pub first_line: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub time: Duration,
+    pub memory_bytes: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            time: Duration::from_secs(2),
+            memory_bytes: 64 * 1024 * 1024,
+        }
+    }
+}
+
+/// Result of one handler run.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HandlerOutcome {
+    pub tests: Vec<TestResult>,
+    /// Failed `client.assert` calls outside `client.test`; the first one stops the handler.
+    pub assertion_failures: Vec<CheckFailure>,
+    /// Lines from `client.log` and `console.log`, in call order.
+    pub logs: Vec<String>,
+    /// Globals after the handler; equal to the input when the handler failed.
+    pub globals: Globals,
+    pub error: Option<ScriptError>,
+}
+
+impl HandlerOutcome {
+    /// True when every test passed, no assertion failed and no error occurred.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.error.is_none()
+            && self.assertion_failures.is_empty()
+            && self.tests.iter().all(TestResult::passed)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestResult {
+    pub name: String,
+    pub failure: Option<CheckFailure>,
+}
+
+impl TestResult {
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.failure.is_none()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckFailure {
+    pub message: String,
+    /// Line in [`HandlerOrigin::path`].
+    pub line: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptError {
+    pub kind: ScriptErrorKind,
+    pub message: String,
+    /// Line in [`HandlerOrigin::path`].
+    pub line: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScriptErrorKind {
+    Exception,
+    Timeout,
+    UnsupportedApi,
+}
+
+impl ScriptErrorKind {
+    /// Stable identifier (`docs/implementation.md` §9); counts as a failed check.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Exception => "script.exception",
+            Self::Timeout => "script.timeout",
+            Self::UnsupportedApi => "script.unsupported_api",
+        }
+    }
+}

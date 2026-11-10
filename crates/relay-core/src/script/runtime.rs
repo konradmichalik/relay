@@ -1,0 +1,192 @@
+//! Drives one handler: fresh runtime, prelude, script, then a small event
+//! loop that runs promise jobs and the prelude's timers until all settle.
+
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rquickjs::context::EvalOptions;
+use rquickjs::{Context, Ctx, Function, Object, Persistent, Promise, Runtime, Value};
+
+use super::outcome::{Report, into_outcome, memory_outcome, timeout_outcome};
+use super::{HandlerInput, HandlerOutcome, ScriptError, ScriptErrorKind};
+
+const PRELUDE: &str = include_str!("prelude.js");
+const PRELUDE_FILE: &str = "relay-prelude.js";
+/// The prelude finds user frames in stack traces by this name.
+const HANDLER_FILE: &str = "relay-handler.js";
+const REPORT_HEADROOM: usize = 4 * 1024 * 1024;
+const OUT_OF_MEMORY_MARGIN: usize = 256 * 1024;
+
+/// Runs a response handler script and reports what it did. Never panics on
+/// script problems; they end up in [`HandlerOutcome::error`].
+#[must_use]
+pub fn run_response_handler(script: &str, input: &HandlerInput<'_>) -> HandlerOutcome {
+    execute(script, input).unwrap_or_else(|message| internal_failure(input, message))
+}
+
+fn execute(script: &str, input: &HandlerInput<'_>) -> Result<HandlerOutcome, String> {
+    let runtime = Runtime::new().map_err(|e| e.to_string())?;
+    let started = Instant::now();
+    let deadline = started + input.limits.time;
+    runtime.set_memory_limit(input.limits.memory_bytes);
+    interrupt_at(&runtime, deadline);
+    let context = Context::full(&runtime).map_err(|e| e.to_string())?;
+    let handler = context.with(|ctx| {
+        let host = install_prelude(&ctx, input, started)?;
+        start_script(&ctx, &host, script)?;
+        let finished = drive(&ctx, &host, started, deadline)?;
+        Ok((Persistent::save(&ctx, host), finished))
+    });
+    let host = match handler {
+        Ok((host, true)) => host,
+        // Once the deadline passes every JS call is interrupted, whatever it was doing.
+        Ok((_, false)) => return Ok(timeout_outcome(input)),
+        Err(_) if Instant::now() >= deadline => return Ok(timeout_outcome(input)),
+        Err(message) => return Err(message),
+    };
+    // QuickJS may throw `null` when even the error object does not fit, so
+    // exhaustion is read from the heap rather than from the exception.
+    let used = usize::try_from(runtime.memory_usage().malloc_size).unwrap_or(0);
+    let out_of_memory = used + OUT_OF_MEMORY_MARGIN >= input.limits.memory_bytes;
+    // A handler that ran out of memory still needs room to be reported.
+    runtime.set_memory_limit(input.limits.memory_bytes + REPORT_HEADROOM);
+    // The handler may have used up its own budget; reporting gets a fresh one.
+    let report_deadline = Instant::now() + input.limits.time;
+    interrupt_at(&runtime, report_deadline);
+    let reported = context.with(|ctx| {
+        let host = host.restore(&ctx).map_err(|e| e.to_string())?;
+        call::<String>(&ctx, &host, "report", ())
+    });
+    let json = match reported {
+        Ok(json) => json,
+        Err(_) if Instant::now() >= report_deadline => return Ok(timeout_outcome(input)),
+        Err(message) => return Err(message),
+    };
+    let outcome = into_outcome(Report::parse(&json)?, input);
+    Ok(if out_of_memory {
+        memory_outcome(outcome, input)
+    } else {
+        outcome
+    })
+}
+
+fn interrupt_at(runtime: &Runtime, deadline: Instant) {
+    runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
+}
+
+fn install_prelude<'js>(
+    ctx: &Ctx<'js>,
+    input: &HandlerInput<'_>,
+    started: Instant,
+) -> Result<Object<'js>, String> {
+    let mut options = EvalOptions::default();
+    options.filename = Some(PRELUDE_FILE.to_owned());
+    let factory: Function = ctx
+        .eval_with_options(PRELUDE, options)
+        .map_err(|e| describe_caught(ctx, &e))?;
+    let data = ctx
+        .json_parse(input_json(input))
+        .map_err(|e| describe_caught(ctx, &e))?;
+    let now = Function::new(ctx.clone(), move || {
+        started.elapsed().as_secs_f64() * 1000.0
+    })
+    .map_err(|e| e.to_string())?;
+    factory
+        .call((data, now))
+        .map_err(|e| describe_caught(ctx, &e))
+}
+
+fn input_json(input: &HandlerInput<'_>) -> String {
+    serde_json::json!({
+        "status": input.response.status,
+        "headers": input.response.headers,
+        "body": String::from_utf8_lossy(&input.response.body),
+        "method": input.method,
+        "globals": input.globals,
+    })
+    .to_string()
+}
+
+/// Top-level `await` is allowed, so the script always yields a promise; a
+/// syntax error is the only failure reported synchronously.
+fn start_script<'js>(ctx: &Ctx<'js>, host: &Object<'js>, script: &str) -> Result<(), String> {
+    let mut options = EvalOptions::default();
+    options.global = true;
+    options.strict = false;
+    options.promise = true;
+    options.filename = Some(HANDLER_FILE.to_owned());
+    match ctx.eval_with_options::<Promise, _>(script, options) {
+        Ok(body) => call(ctx, host, "start", (body,)),
+        Err(rquickjs::Error::Exception) => {
+            let thrown = ctx.catch();
+            call(ctx, host, "fail", (thrown,))
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Runs jobs and timers until nothing is left. Returns `false` on timeout.
+fn drive<'js>(
+    ctx: &Ctx<'js>,
+    host: &Object<'js>,
+    started: Instant,
+    deadline: Instant,
+) -> Result<bool, String> {
+    loop {
+        while ctx.execute_pending_job() {}
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        let next_due: f64 = call(ctx, host, "nextDue", ())?;
+        if next_due < 0.0 {
+            return Ok(true);
+        }
+        // Same clock origin as the prelude's `now`.
+        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        // Infinite or huge delays do not fit a `Duration`; they outlast any budget.
+        let wait = Duration::try_from_secs_f64(((next_due - elapsed_ms) / 1000.0).max(0.0))
+            .unwrap_or(Duration::MAX);
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if wait > remaining {
+            thread::sleep(remaining);
+            return Ok(false);
+        }
+        thread::sleep(wait);
+        call::<()>(ctx, host, "fireDue", ())?;
+    }
+}
+
+fn call<'js, R: rquickjs::FromJs<'js>>(
+    ctx: &Ctx<'js>,
+    host: &Object<'js>,
+    name: &str,
+    args: impl rquickjs::function::IntoArgs<'js>,
+) -> Result<R, String> {
+    host.get::<_, Function>(name)
+        .and_then(|function| function.call(args))
+        .map_err(|e| describe_caught(ctx, &e))
+}
+
+fn describe_caught(ctx: &Ctx<'_>, error: &rquickjs::Error) -> String {
+    if !matches!(error, rquickjs::Error::Exception) {
+        return error.to_string();
+    }
+    let thrown: Value = ctx.catch();
+    thrown
+        .as_exception()
+        .map(ToString::to_string)
+        .or_else(|| thrown.as_string().and_then(|s| s.to_string().ok()))
+        .unwrap_or_else(|| "unknown exception".to_owned())
+}
+
+fn internal_failure(input: &HandlerInput<'_>, message: String) -> HandlerOutcome {
+    HandlerOutcome {
+        globals: input.globals.clone(),
+        error: Some(ScriptError {
+            kind: ScriptErrorKind::Exception,
+            message,
+            line: None,
+        }),
+        ..HandlerOutcome::default()
+    }
+}

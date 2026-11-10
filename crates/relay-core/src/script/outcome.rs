@@ -1,0 +1,170 @@
+//! Turns the prelude's JSON report into a [`HandlerOutcome`] and maps
+//! script lines to lines of the origin file.
+
+use serde_json::Value;
+
+use super::{
+    CheckFailure, Globals, HandlerInput, HandlerOutcome, ScriptError, ScriptErrorKind, TestResult,
+};
+
+/// What the prelude reports after the event loop has settled.
+pub(super) struct Report {
+    done: bool,
+    tests: Vec<(String, Option<Failure>)>,
+    logs: Vec<String>,
+    body_failure: Option<Failure>,
+    unsupported: Option<Failure>,
+    globals: Globals,
+}
+
+struct Failure {
+    kind: String,
+    message: String,
+    line: Option<usize>,
+}
+
+impl Report {
+    pub(super) fn parse(json: &str) -> Result<Self, String> {
+        let value: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let tests = array(&value, "tests")
+            .iter()
+            .map(|test| (text(test, "name"), failure(test.get("failure"))))
+            .collect();
+        let logs = array(&value, "logs")
+            .iter()
+            .map(|log| text(log, ""))
+            .collect();
+        let globals = value
+            .get("globals")
+            .and_then(Value::as_object)
+            .map(|map| map.clone().into_iter().collect())
+            .unwrap_or_default();
+        Ok(Self {
+            done: value.get("done").and_then(Value::as_bool).unwrap_or(false),
+            tests,
+            logs,
+            body_failure: failure(value.get("bodyFailure")),
+            unsupported: failure(value.get("unsupported")),
+            globals,
+        })
+    }
+}
+
+fn array<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// `key` empty reads `value` itself.
+fn text(value: &Value, key: &str) -> String {
+    let field = if key.is_empty() {
+        Some(value)
+    } else {
+        value.get(key)
+    };
+    field.and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+
+fn failure(value: Option<&Value>) -> Option<Failure> {
+    let value = value.filter(|v| v.is_object())?;
+    Some(Failure {
+        kind: text(value, "kind"),
+        message: text(value, "message"),
+        line: value
+            .get("line")
+            .and_then(Value::as_u64)
+            .and_then(|line| usize::try_from(line).ok()),
+    })
+}
+
+pub(super) fn into_outcome(report: Report, input: &HandlerInput<'_>) -> HandlerOutcome {
+    let to_origin =
+        |line: Option<usize>| line.map(|l| input.origin.first_line + l.saturating_sub(1));
+    let check = |failure: &Failure| CheckFailure {
+        message: failure.message.clone(),
+        line: to_origin(failure.line),
+    };
+    let tests = report
+        .tests
+        .iter()
+        .map(|(name, failure)| TestResult {
+            name: name.clone(),
+            failure: failure.as_ref().map(check),
+        })
+        .collect();
+    let (assertion_failures, mut error) = match &report.body_failure {
+        Some(failure) if failure.kind == "assert" => (vec![check(failure)], None),
+        Some(failure) => (
+            Vec::new(),
+            Some(script_error(failure, to_origin(failure.line))),
+        ),
+        None => (Vec::new(), None),
+    };
+    if let Some(unsupported) = &report.unsupported {
+        error = Some(script_error(unsupported, to_origin(unsupported.line)));
+    }
+    if !report.done && error.is_none() {
+        error = Some(ScriptError {
+            kind: ScriptErrorKind::Exception,
+            message: "the handler awaits a promise that never settles".to_owned(),
+            line: None,
+        });
+    }
+    let failed = error.is_some() || !assertion_failures.is_empty();
+    HandlerOutcome {
+        tests,
+        assertion_failures,
+        logs: report.logs,
+        globals: if failed {
+            input.globals.clone()
+        } else {
+            report.globals
+        },
+        error,
+    }
+}
+
+fn script_error(failure: &Failure, line: Option<usize>) -> ScriptError {
+    let kind = if failure.kind == "unsupported" {
+        ScriptErrorKind::UnsupportedApi
+    } else {
+        ScriptErrorKind::Exception
+    };
+    ScriptError {
+        kind,
+        message: failure.message.clone(),
+        line,
+    }
+}
+
+pub(super) fn timeout_outcome(input: &HandlerInput<'_>) -> HandlerOutcome {
+    HandlerOutcome {
+        globals: input.globals.clone(),
+        error: Some(ScriptError {
+            kind: ScriptErrorKind::Timeout,
+            message: format!(
+                "the handler exceeded the time limit of {} ms",
+                input.limits.time.as_millis()
+            ),
+            line: None,
+        }),
+        ..HandlerOutcome::default()
+    }
+}
+
+pub(super) fn memory_outcome(outcome: HandlerOutcome, input: &HandlerInput<'_>) -> HandlerOutcome {
+    HandlerOutcome {
+        globals: input.globals.clone(),
+        error: Some(ScriptError {
+            kind: ScriptErrorKind::Exception,
+            message: format!(
+                "out of memory: the handler exceeded the memory limit of {} KiB",
+                input.limits.memory_bytes / 1024
+            ),
+            line: outcome.error.as_ref().and_then(|error| error.line),
+        }),
+        ..outcome
+    }
+}
