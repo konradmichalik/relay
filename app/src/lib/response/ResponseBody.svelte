@@ -1,0 +1,249 @@
+<script lang="ts">
+  import { t } from '../i18n';
+  import type { MessageKey } from '../i18n';
+  import BodyContent from './BodyContent.svelte';
+  import { bodyKind, headerValue, viewsFor, type BodyView } from './contentType';
+  import { DISPLAY_LIMIT, decodeText, formatSize } from './format';
+  import { statusLine } from './status';
+
+  let {
+    status,
+    headers,
+    bodyUrl,
+    bodyTruncated,
+  }: {
+    status: number;
+    headers: [string, string][];
+    bodyUrl: string | null;
+    /** History stored only the start of the body. */
+    bodyTruncated: boolean;
+  } = $props();
+
+  type Tab = 'body' | 'header' | 'raw';
+  const TABS: { id: Tab; label: MessageKey }[] = [
+    { id: 'body', label: 'response.tab.body' },
+    { id: 'header', label: 'response.tab.header' },
+    { id: 'raw', label: 'response.tab.raw' },
+  ];
+  const VIEW_LABELS: Record<BodyView, MessageKey> = {
+    json: 'response.view.json',
+    text: 'response.view.text',
+    source: 'response.view.source',
+    preview: 'response.view.preview',
+    info: 'response.view.info',
+    hex: 'response.view.hex',
+  };
+
+  const id = $props.id();
+  let tab = $state<Tab>('body');
+  let chosenView = $state<BodyView | null>(null);
+  let bytes = $state.raw<Uint8Array | null>(null);
+  let loadFailed = $state(false);
+
+  $effect(() => {
+    const url = bodyUrl;
+    bytes = null;
+    loadFailed = false;
+    chosenView = null;
+    if (url === null) {
+      bytes = new Uint8Array();
+      return;
+    }
+    let current = true;
+    fetch(url)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.arrayBuffer();
+      })
+      .then((buffer) => {
+        if (current) {
+          bytes = new Uint8Array(buffer);
+        }
+      })
+      .catch(() => {
+        if (current) {
+          loadFailed = true;
+        }
+      });
+    return () => {
+      current = false;
+    };
+  });
+
+  const contentType = $derived(headerValue(headers, 'content-type'));
+  const kind = $derived(bytes ? bodyKind(contentType, bytes) : null);
+  const views = $derived(kind ? viewsFor(kind) : []);
+  const view = $derived(chosenView && views.includes(chosenView) ? chosenView : views[0]);
+  const raw = $derived.by(() => {
+    const head = [`HTTP/1.1 ${statusLine(status)}`, ...headers.map(([name, value]) => `${name}: ${value}`)].join('\n');
+    if (!bytes || bytes.length === 0) {
+      return { value: head, truncated: false };
+    }
+    if (kind === 'image' || kind === 'binary') {
+      return { value: `${head}\n\n${t('response.raw.binary', { size: formatSize(bytes.length) })}`, truncated: false };
+    }
+    const body = decodeText(bytes);
+    return { value: `${head}\n\n${body.value}`, truncated: body.truncated };
+  });
+
+  function onTabKey(event: KeyboardEvent, index: number): void {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = TABS[(index + step + TABS.length) % TABS.length];
+    tab = next.id;
+    document.getElementById(`${id}-tab-${next.id}`)?.focus();
+  }
+</script>
+
+<div class="tabs" role="tablist" aria-label={t('response.tab.label')}>
+  {#each TABS as item, index (item.id)}
+    <button
+      type="button"
+      role="tab"
+      id="{id}-tab-{item.id}"
+      aria-selected={tab === item.id}
+      aria-controls="{id}-panel"
+      tabindex={tab === item.id ? 0 : -1}
+      onclick={() => (tab = item.id)}
+      onkeydown={(event) => onTabKey(event, index)}>{t(item.label)}</button
+    >
+  {/each}
+  {#if tab === 'body' && views.length > 1 && view}
+    <select
+      class="switcher"
+      aria-label={t('response.view.label', { type: contentType ?? '–' })}
+      title={t('response.view.hint')}
+      value={view}
+      onchange={(event) => (chosenView = event.currentTarget.value as BodyView)}
+    >
+      {#each views as option (option)}
+        <option value={option}>{t(VIEW_LABELS[option])}</option>
+      {/each}
+    </select>
+  {/if}
+</div>
+
+<div class="panel" role="tabpanel" id="{id}-panel" aria-labelledby="{id}-tab-{tab}" tabindex="0">
+  {#if bodyTruncated && tab !== 'header'}
+    <p class="notice">{t('response.body.historyTruncated')}</p>
+  {/if}
+  {#if tab === 'header'}
+    <table class="headers selectable">
+      <tbody>
+        {#each headers as [name, value], index (index)}
+          <tr><th scope="row">{name}</th><td>{value}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {:else if loadFailed}
+    <p class="message">{t('response.body.loadFailed')}</p>
+  {:else if !bytes}
+    <p class="message">{t('response.body.loading')}</p>
+  {:else if tab === 'raw'}
+    {#if raw.truncated}<p class="notice">{t('response.body.truncated', { shown: formatSize(DISPLAY_LIMIT), total: formatSize(bytes.length) })}</p>{/if}
+    <pre class="raw selectable">{raw.value}</pre>
+  {:else if kind === 'empty' || !kind || !view}
+    <p class="message">{t('response.body.empty')}</p>
+  {:else}
+    <BodyContent {bytes} {kind} {view} {contentType} onView={(next) => (chosenView = next)} />
+  {/if}
+</div>
+
+<style>
+  .tabs {
+    flex: 0 0 var(--bar-height);
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  [role='tab'] {
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+
+  [role='tab'][aria-selected='true'] {
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: inset 0 -2px 0 var(--ink);
+  }
+
+  .switcher {
+    align-self: center;
+    height: 24px;
+    margin-left: auto;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: transparent;
+    font-size: var(--text-m);
+    color: var(--text);
+  }
+
+  .panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .notice {
+    margin: 0;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--raised);
+    font-size: var(--text-s);
+    color: var(--muted);
+  }
+
+  .message {
+    margin: 0;
+    padding: 12px 16px;
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+
+  .headers {
+    border-collapse: collapse;
+    margin: 8px 16px;
+    font-family: var(--font-code);
+    font-size: var(--text-m);
+    line-height: 20px;
+  }
+
+  th {
+    padding: 0 16px 0 0;
+    text-align: left;
+    vertical-align: top;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  td {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .raw {
+    margin: 0;
+    padding: 12px 16px;
+    font-family: var(--font-code);
+    font-size: var(--text-m);
+    line-height: 20px;
+    color: var(--text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
