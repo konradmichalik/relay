@@ -33,6 +33,25 @@ impl ParsedFile {
             .any(|d| d.severity == Severity::Error)
     }
 
+    /// Every `{{…}}` reference the resolver substitutes: in-place values, URLs, headers,
+    /// bodies and `>>` paths.
+    pub fn variable_refs(&self) -> impl Iterator<Item = &VariableRef> {
+        let in_place = self.variables.iter().flat_map(|var| &var.variables);
+        let requests = self.requests.iter().flat_map(|request| {
+            let headers = request.headers.iter().flat_map(|h| &h.variables);
+            let body = request.body.iter().flat_map(|b| &b.variables);
+            let redirect = request.response_redirect.iter().flat_map(|r| &r.variables);
+            request
+                .url
+                .variables
+                .iter()
+                .chain(headers)
+                .chain(body)
+                .chain(redirect)
+        });
+        in_place.chain(requests)
+    }
+
     /// Looks a request up by its unique key (`name`, `name #3` or `#3`).
     #[must_use]
     pub fn request(&self, key: &str) -> Option<&Request> {

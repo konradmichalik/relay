@@ -136,23 +136,47 @@ impl<'a> Scope<'a> {
                 VariableSource::InPlace { span },
             )));
         }
+        Ok(self.layers(root, globals).into_iter().next())
+    }
+
+    /// Every source that defines the top-level name `root`, highest precedence first; the first
+    /// one decides. Explanations list the rest as overridden.
+    pub fn sources(&self, root: &str) -> Vec<VariableSource> {
+        let in_place = self
+            .definitions
+            .get(root)
+            .map(|defs| VariableSource::InPlace { span: defs[0].span });
+        in_place
+            .into_iter()
+            .chain(
+                self.layers(root, true)
+                    .into_iter()
+                    .map(|(_, source)| source),
+            )
+            .collect()
+    }
+
+    /// The sources outside the file, in the precedence observed in `ijhttp`.
+    fn layers(&self, root: &str, globals: bool) -> Vec<(Value, VariableSource)> {
         let ctx = self.ctx;
         let string = |s: &String| Value::String(s.clone());
-        let found = (globals.then(|| ctx.globals.get(root)).flatten())
-            .map(|v| (v.clone(), VariableSource::Global))
-            .or_else(|| {
-                ctx.cli_private_variables
-                    .get(root)
-                    .map(|v| (string(v), VariableSource::CliPrivate))
-            })
-            .or_else(|| env_layer(&ctx.env.private, root))
-            .or_else(|| {
-                ctx.cli_variables
-                    .get(root)
-                    .map(|v| (string(v), VariableSource::Cli))
-            })
-            .or_else(|| env_layer(&ctx.env.public, root));
-        Ok(found)
+        [
+            globals
+                .then(|| ctx.globals.get(root))
+                .flatten()
+                .map(|v| (v.clone(), VariableSource::Global)),
+            ctx.cli_private_variables
+                .get(root)
+                .map(|v| (string(v), VariableSource::CliPrivate)),
+            env_layer(&ctx.env.private, root),
+            ctx.cli_variables
+                .get(root)
+                .map(|v| (string(v), VariableSource::Cli)),
+            env_layer(&ctx.env.public, root),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     fn dynamic(&self, name: &str, span: Span) -> Result<Found, Problem> {

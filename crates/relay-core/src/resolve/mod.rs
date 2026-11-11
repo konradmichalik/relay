@@ -99,6 +99,7 @@
 
 mod body;
 mod dynamic;
+mod explain;
 mod expr;
 mod mask;
 mod render;
@@ -118,6 +119,7 @@ use crate::env::{EnvSet, ValueSource};
 use crate::exchange::ResolvedRequest;
 use crate::span::Span;
 
+pub use explain::{Explanation, explain};
 pub use mask::{MASK, Masker};
 use request::{Missing, Resolver};
 pub use request::{resolve, resolve_text};

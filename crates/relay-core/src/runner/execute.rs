@@ -39,6 +39,14 @@ pub struct Session {
     pub(super) bailed: bool,
 }
 
+impl Session {
+    /// `client.global` values set so far, for the app's variable explanation.
+    #[must_use]
+    pub fn globals(&self) -> &BTreeMap<String, Value> {
+        &self.globals
+    }
+}
+
 /// Effective environment values: private wins over public, as in variable lookup.
 pub(super) fn environment_values(env: &EnvSet) -> BTreeMap<String, Value> {
     env.public

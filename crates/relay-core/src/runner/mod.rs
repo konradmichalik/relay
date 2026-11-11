@@ -11,12 +11,14 @@ mod capture;
 mod error;
 mod events;
 mod execute;
+mod explain;
 mod files;
 mod handlers;
 mod preflight;
 mod production;
 mod redirect;
 mod select;
+mod trust;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -34,9 +36,11 @@ pub use capture::{Capture, LOG_BODY_LIMIT};
 pub use error::{RunError, writing_summary};
 pub use events::{EventSink, PlannedRequest, ReceivedResponse, RunEvent};
 pub use execute::Session as RunSession;
+pub use explain::explain_variable;
 pub use files::{collect_http_files, trust_root};
 pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, WRITING_METHODS, is_writing};
 pub use select::{SelectError, Selector, select};
+pub use trust::{TrustNeeds, trust_needs};
 
 /// Everything a run needs besides the files.
 #[derive(Debug, Clone)]
@@ -77,6 +81,36 @@ impl RunOptions {
             capture: Capture::None,
             bail: false,
         }
+    }
+
+    /// The resolve context for `path`. Trust checks and env lookup use the file's own trust
+    /// root, not the display workspace, so each path argument is judged on its own.
+    ///
+    /// # Errors
+    ///
+    /// An env file problem or an unknown environment.
+    pub fn context(&self, path: &Path) -> Result<ResolveContext, RunError> {
+        let root = trust_root(path);
+        let dir = path.parent().unwrap_or(&root);
+        let env_files = EnvFiles::locate(
+            dir,
+            &root,
+            self.public_env_file.clone(),
+            self.private_env_file.clone(),
+        );
+        let env: EnvSet =
+            load_env(&env_files, self.environment.as_deref()).map_err(RunError::Env)?;
+        let mut ctx = ResolveContext::new(root.clone());
+        ctx.env = env;
+        ctx.cli_variables.clone_from(&self.cli_variables);
+        ctx.cli_private_variables
+            .clone_from(&self.cli_private_variables);
+        ctx.trust = Trust {
+            workspace_root: root,
+            allow_env: self.allow_env.clone(),
+            allow_outside_workspace: self.allow_outside_workspace,
+        };
+        Ok(ctx)
     }
 }
 
@@ -286,7 +320,7 @@ impl<E: Engine> Runner<E> {
     fn prepare_parsed(&self, path: &Path, parsed: ParsedFile) -> Result<PreparedFile, RunError> {
         Ok(PreparedFile {
             parsed,
-            ctx: self.context(path)?,
+            ctx: self.options.context(path)?,
             display: files::relative(path, &self.options.workspace_root),
             only: None,
         })
@@ -332,32 +366,5 @@ impl<E: Engine> Runner<E> {
             results.push(result);
         }
         skipped
-    }
-
-    /// Trust checks and env lookup use the file's own trust root, not the
-    /// display workspace, so each path argument is judged on its own.
-    fn context(&self, path: &Path) -> Result<ResolveContext, RunError> {
-        let options = &self.options;
-        let root = trust_root(path);
-        let dir = path.parent().unwrap_or(&root);
-        let env_files = EnvFiles::locate(
-            dir,
-            &root,
-            options.public_env_file.clone(),
-            options.private_env_file.clone(),
-        );
-        let env: EnvSet =
-            load_env(&env_files, options.environment.as_deref()).map_err(RunError::Env)?;
-        let mut ctx = ResolveContext::new(root.clone());
-        ctx.env = env;
-        ctx.cli_variables.clone_from(&options.cli_variables);
-        ctx.cli_private_variables
-            .clone_from(&options.cli_private_variables);
-        ctx.trust = Trust {
-            workspace_root: root,
-            allow_env: options.allow_env.clone(),
-            allow_outside_workspace: options.allow_outside_workspace,
-        };
-        Ok(ctx)
     }
 }

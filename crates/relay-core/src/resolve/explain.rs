@@ -1,0 +1,117 @@
+//! What a `{{name}}` in the editor resolves to (concept §6.3, hover and ⌘I): the value as the
+//! resolver would substitute it, the source that wins and the lower ones it overrides. The
+//! lookup is the resolver's own ([`Scope`]), so precedence cannot drift.
+
+use crate::auth;
+use crate::diagnostic::DiagnosticKind;
+use crate::syntax::{ParsedFile, VariableRef};
+
+use super::dynamic::{Dynamic, dynamic};
+use super::expr;
+use super::render::render;
+use super::scope::{Problem, Scope};
+use super::{MASK, Masker, ResolveContext, VariableSource};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Explanation {
+    /// The reference as written between the braces, trimmed.
+    pub name: String,
+    /// `None` when missing or not known before sending (dynamic variables, tokens, blocked
+    /// `$env`). Values from secret sources are [`MASK`], private values inside others masked.
+    pub value: Option<String>,
+    pub masked: bool,
+    /// The source that decides; `None` when nothing defines the name.
+    pub source: Option<VariableSource>,
+    /// Lower-precedence sources that also define the top-level name, highest first.
+    pub overrides: Vec<VariableSource>,
+    /// `$env.NAME` that the workspace's trust does not allow.
+    pub blocked_by_trust: bool,
+}
+
+/// Explains the reference of `file` that contains `offset` (its braces included, or right
+/// after them); `None` when `offset` is not inside a reference.
+#[must_use]
+pub fn explain(file: &ParsedFile, ctx: &ResolveContext, offset: usize) -> Option<Explanation> {
+    let reference = file
+        .variable_refs()
+        .find(|r| r.span.start.offset <= offset && offset <= r.span.end.offset)?;
+    Some(explain_ref(file, ctx, reference))
+}
+
+fn explain_ref(file: &ParsedFile, ctx: &ResolveContext, reference: &VariableRef) -> Explanation {
+    let name = reference.name.trim().to_owned();
+    let mut scope = Scope::new(file, ctx);
+    let mut sources = candidates(&scope, &name).into_iter();
+    let found = scope.lookup(&name, reference.span, true);
+    let source = sources.next();
+    let mut info = Explanation {
+        name,
+        value: None,
+        masked: false,
+        source,
+        overrides: sources.collect(),
+        blocked_by_trust: false,
+    };
+    match found {
+        Ok(found)
+            if !matches!(
+                found.source,
+                VariableSource::Dynamic | VariableSource::Auth { .. }
+            ) =>
+        {
+            let shown = shown_value(&found.value, &found.source, ctx, &scope.secrets);
+            info.masked = shown != found.value;
+            info.value = Some(shown);
+        }
+        Err(Problem::Fatal(diagnostic)) if diagnostic.kind == DiagnosticKind::EnvNotAllowed => {
+            info.blocked_by_trust = true;
+        }
+        Ok(_) | Err(_) => {}
+    }
+    info
+}
+
+/// The sources that define `name`, highest first, without looking values up.
+fn candidates(scope: &Scope<'_>, name: &str) -> Vec<VariableSource> {
+    if name.starts_with("$auth.") {
+        return auth::parse_reference(name)
+            .map(|reference| VariableSource::Auth {
+                id: reference.id.to_owned(),
+            })
+            .into_iter()
+            .collect();
+    }
+    if name.starts_with('$') && !name.starts_with("$.") {
+        return match dynamic(name) {
+            Dynamic::Value(_) => vec![VariableSource::Dynamic],
+            Dynamic::Env(_) => vec![VariableSource::OsEnv],
+            Dynamic::Unsupported => Vec::new(),
+        };
+    }
+    expr::parse(name)
+        .map(|expr| scope.sources(&expr.root))
+        .unwrap_or_default()
+}
+
+/// Secret sources show only the mask. A global may hold a copy of a private value, so a value
+/// equal to one is masked whole; private values inside other values are masked like in reports.
+fn shown_value(
+    value: &str,
+    source: &VariableSource,
+    ctx: &ResolveContext,
+    secrets: &[String],
+) -> String {
+    let private: Vec<String> = ctx
+        .env
+        .private
+        .values()
+        .map(|var| render(&var.value))
+        .chain(ctx.cli_private_variables.values().cloned())
+        .chain(secrets.iter().cloned())
+        .collect();
+    let equals_private = !value.is_empty() && private.iter().any(|secret| secret == value);
+    if source.is_secret() || equals_private {
+        return MASK.to_owned();
+    }
+    Masker::new(&private).apply(value)
+}
