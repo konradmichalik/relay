@@ -222,3 +222,20 @@ async fn the_recorder_stores_what_the_report_shows() {
         "a request that was never sent has no history"
     );
 }
+
+#[test]
+fn bodies_are_found_by_entry_id_only_for_known_entries() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = HistoryStore::new(temp.path());
+    store
+        .append("a.http#x", &record("http://h/1", b"first"))
+        .expect("append");
+    let id = store.list("a.http#x").expect("list")[0].entry.id.clone();
+
+    assert_eq!(
+        store.body("a.http#x", &id).expect("body"),
+        Some(b"first".to_vec())
+    );
+    assert_eq!(store.body("a.http#x", "../index").expect("body"), None);
+    assert_eq!(store.body("b.http#y", &id).expect("body"), None);
+}

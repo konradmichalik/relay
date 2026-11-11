@@ -25,16 +25,18 @@ pub(super) struct FileContext<'a> {
     pub environment: &'a BTreeMap<String, Value>,
 }
 
-/// What a request leaves behind for the later requests of the run, across files.
+/// What a request leaves behind for the later requests of the run, across files. The app keeps
+/// one per window and passes it to [`super::Runner::execute_in`], so globals, cookies and tokens
+/// outlive a single Send as in the IDE.
 #[derive(Default)]
-pub(super) struct Session {
-    pub globals: BTreeMap<String, Value>,
-    pub global_headers: Vec<(String, String)>,
-    pub jar: CookieJar,
-    /// OAuth tokens fetched in this run, reused while valid.
-    pub tokens: TokenCache,
+pub struct Session {
+    pub(super) globals: BTreeMap<String, Value>,
+    pub(super) global_headers: Vec<(String, String)>,
+    pub(super) jar: CookieJar,
+    /// OAuth tokens fetched in this session, reused while valid.
+    pub(super) tokens: TokenCache,
     /// Set with `--bail` once a request did not pass; no further request starts.
-    pub bailed: bool,
+    pub(super) bailed: bool,
 }
 
 /// Effective environment values: private wins over public, as in variable lookup.

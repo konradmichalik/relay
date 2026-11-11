@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::diagnostic::{Diagnostic, Severity};
 use crate::syntax::{Request, RequestStatus, parse_file};
 
 /// What the sidebar and the editor gutter show for one file.
@@ -12,6 +13,28 @@ pub struct FileOutline {
     pub request_count: usize,
     pub diagnostic_count: usize,
     pub requests: Vec<RequestOutline>,
+    /// Parse diagnostics, for editor markers.
+    pub diagnostics: Vec<OutlineDiagnostic>,
+}
+
+/// A parse diagnostic in the shape the editor needs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutlineDiagnostic {
+    /// Stable code such as `parse.header_missing_colon`.
+    pub kind: &'static str,
+    pub message: String,
+    /// 1-based line where the diagnostic starts.
+    pub line: usize,
+    pub span: ByteSpan,
+    pub severity: OutlineSeverity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutlineSeverity {
+    Error,
+    Warning,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -50,6 +73,23 @@ pub fn outline(path: &Path, text: &str) -> FileOutline {
         request_count: requests.len(),
         diagnostic_count: parsed.diagnostics.len(),
         requests,
+        diagnostics: parsed.diagnostics.iter().map(outline_diagnostic).collect(),
+    }
+}
+
+fn outline_diagnostic(diagnostic: &Diagnostic) -> OutlineDiagnostic {
+    OutlineDiagnostic {
+        kind: diagnostic.kind.code(),
+        message: diagnostic.message.clone(),
+        line: diagnostic.span.start.line,
+        span: ByteSpan {
+            start: diagnostic.span.start.offset,
+            end: diagnostic.span.end.offset,
+        },
+        severity: match diagnostic.severity {
+            Severity::Error => OutlineSeverity::Error,
+            Severity::Warning => OutlineSeverity::Warning,
+        },
     }
 }
 

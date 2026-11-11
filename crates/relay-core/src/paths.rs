@@ -31,7 +31,7 @@ pub fn trusted_path(path: &Path, root: &Path, allow_outside: bool) -> Result<Pat
 
 /// Writes `bytes` to `dir/name` through a temporary file and a rename, so a symlink at the
 /// target is replaced, never written through, and readers never see a partial file.
-pub(crate) fn replace_file(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+pub fn replace_file(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     let temp = temp_path(dir, name);
     let path = dir.join(name);
     write_new(&temp, bytes)

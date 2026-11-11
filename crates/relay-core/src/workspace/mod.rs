@@ -44,7 +44,10 @@ use serde::Serialize;
 pub use conflict::{ContentHash, ExternalChange, external_change};
 pub use discover::scan;
 pub use ignore_rules::{IGNORED_DIRS, is_ignored_name};
-pub use outline::{ByteSpan, FileOutline, RequestOutline, outline, read_outline};
+pub use outline::{
+    ByteSpan, FileOutline, OutlineDiagnostic, OutlineSeverity, RequestOutline, outline,
+    read_outline,
+};
 #[cfg(feature = "watch")]
 pub use watch::{WatchError, WatchEvent, Watcher, watch};
 

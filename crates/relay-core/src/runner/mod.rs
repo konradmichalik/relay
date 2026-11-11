@@ -13,6 +13,7 @@ mod events;
 mod execute;
 mod files;
 mod handlers;
+mod preflight;
 mod production;
 mod redirect;
 mod select;
@@ -26,12 +27,13 @@ use crate::engine::Engine;
 use crate::env::{EnvFiles, EnvSet, load_env};
 use crate::report::{Outcome, RequestResult, RunSummary};
 use crate::resolve::{AllowEnv, ResolveContext, Trust};
-use crate::syntax::{ParsedFile, Request, RequestStatus};
+use crate::syntax::{ParsedFile, Request, RequestStatus, parse_file};
 
 pub use cancel::CancelToken;
 pub use capture::{Capture, LOG_BODY_LIMIT};
 pub use error::{RunError, writing_summary};
 pub use events::{EventSink, PlannedRequest, ReceivedResponse, RunEvent};
+pub use execute::Session as RunSession;
 pub use files::{collect_http_files, trust_root};
 pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, WRITING_METHODS, is_writing};
 pub use select::{SelectError, Selector, select};
@@ -184,7 +186,29 @@ impl<E: Engine> Runner<E> {
     ///
     /// An unreadable file, an env problem, or a selector that names no single request.
     pub fn plan_request(&self, path: &Path, selector: &Selector) -> Result<Plan, RunError> {
-        let mut file = self.prepare(path)?;
+        Self::select_one(self.prepare(path)?, path, selector)
+    }
+
+    /// [`Self::plan_request`] for `text` as the content of `path`, e.g. an unsaved editor buffer.
+    ///
+    /// # Errors
+    ///
+    /// An env problem, or a selector that names no single request.
+    pub fn plan_request_text(
+        &self,
+        path: &Path,
+        text: &str,
+        selector: &Selector,
+    ) -> Result<Plan, RunError> {
+        let file = self.prepare_parsed(path, parse_file(path, text))?;
+        Self::select_one(file, path, selector)
+    }
+
+    fn select_one(
+        mut file: PreparedFile,
+        path: &Path,
+        selector: &Selector,
+    ) -> Result<Plan, RunError> {
         let index = select(&file.parsed, selector)
             .map(|request| request.position - 1)
             .map_err(|error| RunError::Select {
@@ -216,18 +240,28 @@ impl<E: Engine> Runner<E> {
 
     /// [`Self::execute`], reporting each step to `events` as it happens.
     pub async fn execute_with(&self, plan: Plan, events: EventSink<'_>) -> RunSummary {
+        self.execute_in(plan, &mut RunSession::default(), events)
+            .await
+    }
+
+    /// [`Self::execute_with`] in a session that started before this run: globals, cookies and
+    /// tokens it holds are used, and what the run sets stays in it.
+    pub async fn execute_in(
+        &self,
+        plan: Plan,
+        session: &mut RunSession,
+        events: EventSink<'_>,
+    ) -> RunSummary {
         let started_at = SystemTime::now();
         let clock = Instant::now();
         events(RunEvent::RunStarted {
             requests: plan.files.iter().flat_map(PreparedFile::planned).collect(),
         });
-        let mut session = execute::Session::default();
+        session.bailed = false;
         let mut results = Vec::new();
         let mut not_run = 0;
         for file in &plan.files {
-            not_run += self
-                .run_file(file, &mut session, &mut results, events)
-                .await;
+            not_run += self.run_file(file, session, &mut results, events).await;
         }
         let summary = RunSummary {
             tool_version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -246,8 +280,12 @@ impl<E: Engine> Runner<E> {
     }
 
     fn prepare(&self, path: &Path) -> Result<PreparedFile, RunError> {
+        self.prepare_parsed(path, files::read_and_parse(path)?)
+    }
+
+    fn prepare_parsed(&self, path: &Path, parsed: ParsedFile) -> Result<PreparedFile, RunError> {
         Ok(PreparedFile {
-            parsed: files::read_and_parse(path)?,
+            parsed,
             ctx: self.context(path)?,
             display: files::relative(path, &self.options.workspace_root),
             only: None,

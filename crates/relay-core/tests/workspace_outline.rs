@@ -108,3 +108,16 @@ fn outline_serializes_in_camel_case() {
     assert_eq!(first["span"]["start"], 0);
     assert!(json["requests"][1]["name"].is_null());
 }
+
+#[test]
+fn diagnostics_carry_kind_line_span_and_severity() {
+    let outline = outline(Path::new("api.http"), FILE);
+
+    let json = serde_json::to_value(&outline).expect("serialize");
+    let first = &json["diagnostics"][0];
+    assert_eq!(first["kind"], "parse.header_missing_colon");
+    assert_eq!(first["severity"], "error");
+    assert_eq!(first["line"], 13);
+    assert!(first["span"]["end"].as_u64() > first["span"]["start"].as_u64());
+    assert_eq!(outline.diagnostics.len(), outline.diagnostic_count);
+}

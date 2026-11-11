@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -131,6 +132,7 @@ pub struct Recorder<'a> {
     store: &'a HistoryStore,
     environment: Option<String>,
     response: Option<ReceivedResponse>,
+    skipped: BTreeSet<String>,
 }
 
 impl<'a> Recorder<'a> {
@@ -140,6 +142,17 @@ impl<'a> Recorder<'a> {
             store,
             environment,
             response: None,
+            skipped: BTreeSet::new(),
+        }
+    }
+
+    /// Leaves the requests with these result ids out of history (`# @no-log`, see
+    /// [`crate::runner::Plan::no_log_ids`]).
+    #[must_use]
+    pub fn skipping(self, ids: BTreeSet<String>) -> Self {
+        Self {
+            skipped: ids,
+            ..self
         }
     }
 
@@ -151,6 +164,9 @@ impl<'a> Recorder<'a> {
             }
             RunEvent::RequestFinished { result } => {
                 let response = self.response.take();
+                if self.skipped.contains(&result.id) {
+                    return Ok(());
+                }
                 if let Some(record) = Record::new(self.environment.clone(), result, response) {
                     self.store.append(&result.id, &record)?;
                 }

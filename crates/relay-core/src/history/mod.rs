@@ -119,6 +119,17 @@ impl HistoryStore {
         Ok(Some(StoredResponse { entry, body }))
     }
 
+    /// The stored body of the entry `id` of `key`; `None` when `key` has no such entry.
+    pub fn body(&self, key: &str, id: &str) -> io::Result<Option<Vec<u8>>> {
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let dir = self.key_dir(key);
+        // Only ids from the index name a file, so a crafted id cannot leave the folder.
+        if !read_index(&dir, key)?.iter().any(|entry| entry.id == id) {
+            return Ok(None);
+        }
+        std::fs::read(dir.join(body_name(id))).map(Some)
+    }
+
     /// Removes every entry of `key`.
     pub fn clear(&self, key: &str) -> io::Result<()> {
         let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
