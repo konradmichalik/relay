@@ -1,0 +1,50 @@
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+
+// Ids of the custom native menu items, kept in sync with `src-tauri/src/menu.rs`.
+export const COMMAND_IDS = [
+  'app.settings',
+  'file.openFolder',
+  'file.closeTab',
+  'file.reopenClosedTab',
+  'file.import',
+  'view.toggleSidebar',
+  'view.toggleResponse',
+  'view.jumpTo',
+  'run.send',
+  'run.testFile',
+  'run.switchEnvironment',
+  'help.docs',
+] as const;
+
+export type CommandId = (typeof COMMAND_IDS)[number];
+type Handler = () => void;
+
+const handlers = new Map<CommandId, Handler>();
+
+export function isCommandId(value: unknown): value is CommandId {
+  return typeof value === 'string' && (COMMAND_IDS as readonly string[]).includes(value);
+}
+
+export function registerCommand(id: CommandId, handler: Handler): () => void {
+  handlers.set(id, handler);
+  return () => handlers.delete(id);
+}
+
+export function dispatch(id: CommandId): void {
+  const handler = handlers.get(id);
+  if (handler) {
+    handler();
+    return;
+  }
+  // Views register their commands in later issues; until then this shows the menu reaches the UI.
+  console.warn(`relay: no handler for command "${id}"`);
+}
+
+// Native menu items emit `menu` with their id as payload (see `src-tauri/src/main.rs`).
+export function listenToMenu(): Promise<UnlistenFn> {
+  return listen<string>('menu', (event) => {
+    if (isCommandId(event.payload)) {
+      dispatch(event.payload);
+    }
+  });
+}

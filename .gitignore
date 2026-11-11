@@ -4,3 +4,6 @@ reports/
 .idea/
 .issues/
 __pycache__/
+app/node_modules/
+app/dist/
+app/src-tauri/gen/

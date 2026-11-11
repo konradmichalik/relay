@@ -15,8 +15,15 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: swatinem/rust-cache@v2
+      - name: Install Tauri system libraries (Linux)
+        if: runner.os == 'Linux'
+        # https://v2.tauri.app/start/prerequisites/#linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy -p relay-core --all-targets --features watch -- -D warnings
 
   test:
     name: Test (${{ matrix.os }})
@@ -29,10 +36,18 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: swatinem/rust-cache@v2
+      - name: Install Tauri system libraries (Linux)
+        if: runner.os == 'Linux'
+        # https://v2.tauri.app/start/prerequisites/#linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
       - run: cargo nextest run --workspace
+      # The file watcher is an opt-in feature the CLI does not compile; test it on both platforms.
+      - run: cargo nextest run -p relay-core --features watch -E 'binary(workspace_watch)'
 
   deny:
     name: Dependencies (cargo-deny)
@@ -40,3 +55,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+
+  frontend:
+    name: Frontend (svelte-check, vitest, vite build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/lang-http/package-lock.json
+      - name: Editor language package
+        working-directory: app/lang-http
+        run: npm ci && npm run check && npm test
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build

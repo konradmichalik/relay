@@ -4,6 +4,10 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+    # proc-macro-error is unmaintained; it reaches only the Linux GTK/WebKit chain of Tauri and has no fix.
+    { id = "RUSTSEC-2024-0370", reason = "Linux-only build dependency of gtk/webkit2gtk via Tauri, no maintained upgrade" },
+]
 
 [licenses]
 version = 2
@@ -20,7 +24,17 @@ allow = [
     "Zlib",
 ]
 # Mozilla root certificates as data, pulled in by rustls-platform-verifier.
-exceptions = [{ crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] }]
+# MPL-2.0 is file-level copyleft: the crates below come unmodified from Tauri (CSS parsing in
+# tauri-utils/wry, dirs). New MPL crates must still be listed here one by one.
+exceptions = [
+    { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+    { crate = "cssparser", allow = ["MPL-2.0"] },
+    { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+    { crate = "selectors", allow = ["MPL-2.0"] },
+    { crate = "dtoa-short", allow = ["MPL-2.0"] },
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+    { crate = "notify", allow = ["CC0-1.0"] },
+]
 
 [bans]
 multiple-versions = "warn"

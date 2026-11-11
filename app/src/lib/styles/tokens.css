@@ -1,0 +1,109 @@
+/* "Graphite & Cobalt", concept §6.4. Dark values from the Layouts board. */
+:root {
+  color-scheme: light;
+
+  --surface: #f3f4f6;
+  --bar: #eef0f3;
+  --content: #ffffff;
+  --raised: #f7f8f9;
+  --line: #dde1e6;
+  --ink: #14171c;
+  --text: #3a414c;
+  --muted: #5e6673;
+  --action: #2446d8;
+  --on-action: #ffffff;
+  --variable: #1c35a8;
+  --ok: #1e9450;
+  --ok-text: #1a7f45;
+  --warn: #c77700;
+  --warn-text: #8f4b00;
+  --risk: #e5484d;
+  --risk-text: #b42318;
+
+  --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-code: 'IBM Plex Mono', ui-monospace, monospace;
+  --text-s: 11px;
+  --text-m: 12px;
+  --text-l: 13px;
+
+  --titlebar-height: 44px;
+  --bar-height: 36px;
+  --statusbar-height: 24px;
+  --control-height: 28px;
+  --row-height: 24px;
+  --sidebar-width: 224px;
+  --editor-min: 480px;
+  --response-min: 360px;
+  --env-line: 2px;
+
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 8px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 280ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --surface: #111317;
+    --bar: #16191e;
+    --content: #1b1f24;
+    --raised: #20252b;
+    --line: #2a2f36;
+    --ink: #eceef1;
+    --text: #c5cad2;
+    --muted: #8d95a1;
+    --action: #3d5fe8;
+    --variable: #9db1ff;
+    /* Fills stay at their light values: each reaches at least 3.9:1 on every dark surface. */
+    --ok-text: #3dd68c;
+    --warn-text: #f0a84b;
+    --risk-text: #ff7b7f;
+  }
+}
+
+/* Motion is opt-in (concept §6.5): without this preference nothing moves. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rl-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes rl-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes rl-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+
+  .rl-in {
+    animation: rl-in var(--duration-base) var(--ease) both;
+  }
+
+  .rl-spin {
+    animation: rl-spin 800ms linear infinite;
+  }
+
+  .rl-sweep {
+    animation: rl-sweep 1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+}
