@@ -230,4 +230,17 @@ describe('ResponsePanel', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Older response ([)' }));
     expect(onNavigate).toHaveBeenLastCalledWith(1);
   });
+
+  it('fetches the body once when the history arrives after the response', async () => {
+    const fetches = vi.spyOn(globalThis, 'fetch');
+    const state = done({ body: '{"token":"abc"}' });
+    const { rerender } = renderPanel(state);
+    expect(await screen.findByText('"token"')).toBeTruthy();
+
+    await rerender({ state, history: { key: 'auth.http#Login', entries: [entry(1)] } });
+    await screen.findByText('"token"');
+
+    expect(fetches).toHaveBeenCalledTimes(1);
+    fetches.mockRestore();
+  });
 });

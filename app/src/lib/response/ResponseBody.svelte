@@ -40,8 +40,11 @@
   let bytes = $state.raw<Uint8Array | null>(null);
   let loadFailed = $state(false);
 
+  // A derived compares by value: a new `shown` object with the same URL must not fetch again.
+  const currentUrl = $derived(bodyUrl);
+
   $effect(() => {
-    const url = bodyUrl;
+    const url = currentUrl;
     bytes = null;
     loadFailed = false;
     chosenView = null;
