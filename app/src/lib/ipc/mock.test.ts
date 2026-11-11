@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import type { RunEvent, SendRequest, StartResult } from './contract';
+import { MockIpc } from './mock';
+import { MOCK_ROOT } from './mock-data';
+
+const AUTH = `${MOCK_ROOT}/auth.http`;
+const CATALOG = `${MOCK_ROOT}/catalog.http`;
+const SHELVES = `${MOCK_ROOT}/shelves/shelves.http`;
+
+async function send(ipc: MockIpc, path: string, name: string, environment: string | null = 'local', confirmedProduction = false) {
+  const { text } = await ipc.readFile(path);
+  const outline = await ipc.outline(path, text);
+  const index = outline.requests.find((request) => request.name === name)?.index ?? -1;
+  const request: SendRequest = { path, index, text, environment, confirmedProduction };
+  const events: RunEvent[] = [];
+  let finish: () => void = () => {};
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const result: StartResult = await ipc.send(request, (event) => {
+    events.push(event);
+    if (event.type === 'runFinished') finish();
+  });
+  if (result.started) await finished;
+  return { result, events, types: events.map((event) => event.type) };
+}
+
+describe('mock ipc', () => {
+  it('reports a passing request in the core order', async () => {
+    const { types, events } = await send(new MockIpc({ stepDelayMs: 0 }), CATALOG, 'List books');
+    expect(types).toEqual(['runStarted', 'requestStarted', 'responseReceived', 'checkResult', 'requestFinished', 'runFinished']);
+    expect(events[0]).toMatchObject({ requests: [{ id: 'catalog.http#List books', file: 'catalog.http' }] });
+  });
+
+  it('reports a failing check before the result', async () => {
+    const { events } = await send(new MockIpc({ stepDelayMs: 0 }), CATALOG, 'Missing book');
+    expect(events[3]).toMatchObject({ type: 'checkResult', check: { status: 'failed' } });
+    expect(events[4]).toMatchObject({ type: 'requestFinished', result: { response: { status: 404 } } });
+  });
+
+  it('finishes a transport error without a response', async () => {
+    const { types, events } = await send(new MockIpc({ stepDelayMs: 0 }), SHELVES, 'Unreachable mirror');
+    expect(types).toEqual(['runStarted', 'requestStarted', 'requestFinished', 'runFinished']);
+    expect(events[2]).toMatchObject({ result: { error: { kind: 'transport.refused' } } });
+  });
+
+  it('refuses writing requests in production until confirmed', async () => {
+    const ipc = new MockIpc({ stepDelayMs: 0 });
+    const refused = await send(ipc, SHELVES, 'Create a shelf', 'production');
+    expect(refused.result).toEqual({
+      started: false,
+      error: expect.objectContaining({ kind: 'usage.production_confirmation_required', writingMethods: ['POST'] }),
+    });
+    expect(refused.events).toEqual([]);
+    const confirmed = await send(ipc, SHELVES, 'Create a shelf', 'production', true);
+    expect(confirmed.result.started).toBe(true);
+  });
+
+  it('names missing variables before sending', async () => {
+    const { result, events } = await send(new MockIpc({ stepDelayMs: 0 }), AUTH, 'Log in as a reader', 'production', true);
+    expect(result).toMatchObject({ started: false, error: { kind: 'resolve.missing_variable', missingVariables: ['password'] } });
+    expect(events).toEqual([]);
+  });
+
+  it('keeps globals across sends', async () => {
+    const ipc = new MockIpc({ stepDelayMs: 0 });
+    expect((await send(ipc, AUTH, 'Current account')).result).toMatchObject({ error: { missingVariables: ['token'] } });
+    await send(ipc, AUTH, 'Log in as a reader');
+    expect((await send(ipc, AUTH, 'Current account')).result.started).toBe(true);
+  });
+
+  it('records history oldest first and skips @no-log requests', async () => {
+    const ipc = new MockIpc({ stepDelayMs: 0 });
+    await send(ipc, CATALOG, 'List books');
+    await send(ipc, CATALOG, 'List books', 'staging');
+    await send(ipc, AUTH, 'Log in as a reader');
+    await send(ipc, AUTH, 'Current account');
+    const history = await ipc.history('catalog.http#List books');
+    expect(history.entries.map((entry) => entry.environment)).toEqual(['local', 'staging']);
+    expect((await ipc.history('auth.http#Current account')).entries).toEqual([]);
+    expect(ipc.bodyUrl({ historyKey: history.key, entryId: history.entries[1].id })).toMatch(/^data:application\/json/);
+  });
+
+  it('detects a save conflict against the base hash', async () => {
+    const ipc = new MockIpc({ stepDelayMs: 0 });
+    const opened = await ipc.readFile(CATALOG);
+    ipc.simulateExternalWrite(CATALOG, 'GET http://other\n');
+    expect(await ipc.externalChange(opened.hash, true, CATALOG)).toBe('conflict');
+    expect(await ipc.saveFile(CATALOG, 'GET http://mine\n', opened.hash)).toMatchObject({ saved: false, diskText: 'GET http://other\n' });
+  });
+});

@@ -1,0 +1,182 @@
+use std::path::{Path, PathBuf};
+
+use relay_core::paths::{PathError, trusted_path};
+use relay_core::runner::ProductionPattern;
+use relay_core::workspace::{ExternalChange, read_outline, scan, watch};
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::dto::{
+    CommandError, FileOutline, HttpFile, LastRun, OpenedFile, SaveResult, Workspace, WorkspaceEvent,
+};
+use crate::files;
+use crate::state::{AppState, WorkspaceState, lock};
+
+/// Emitted to the main window for every watcher event; `WORKSPACE_EVENT` in `client.ts`.
+pub const WORKSPACE_EVENT: &str = "workspace-event";
+const MAIN_WINDOW: &str = "main";
+
+/// Scans `root`, starts watching it and makes it the window's workspace. A different root
+/// starts a fresh session (globals, cookies) and history; the same root keeps them.
+#[tauri::command]
+pub async fn open_workspace(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+) -> Result<Workspace, CommandError> {
+    let root = PathBuf::from(root);
+    if !root.is_dir() {
+        return Err(CommandError::new(
+            "usage.not_a_folder",
+            format!("{} is not a folder", root.display()),
+        ));
+    }
+    let scanned = scan(&root);
+    let workspace = state.switch_workspace(&scanned.root);
+    start_watching(&app, &workspace);
+    let last_run = lock(&workspace.last_run).clone();
+    let files = scanned
+        .files
+        .iter()
+        .map(|file| HttpFile {
+            path: file.path.display().to_string(),
+            relative: file.relative.display().to_string().replace('\\', "/"),
+            read_only: file.read_only,
+            outside_root: file.outside_root,
+            request_count: read_outline(&file.path).map_or(0, |o| o.request_count),
+            last_run: last_run.get(&file.path).copied().unwrap_or(LastRun::NotRun),
+        })
+        .collect();
+    Ok(Workspace {
+        name: scanned.root.file_name().map_or_else(
+            || scanned.root.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        ),
+        root: scanned.root.display().to_string(),
+        files,
+        environments: files::environments(&scanned, &ProductionPattern::default()),
+        unprotected_private_env_files: files::display(&scanned.unprotected_private_env_files()),
+    })
+}
+
+fn start_watching(app: &AppHandle, workspace: &WorkspaceState) {
+    let mut watcher = lock(&workspace.watcher);
+    if watcher.is_some() {
+        return;
+    }
+    let app = app.clone();
+    let emit = move |event| {
+        if let Err(error) = app.emit_to(MAIN_WINDOW, WORKSPACE_EVENT, WorkspaceEvent::from(event)) {
+            eprintln!("relay: workspace event not delivered: {error}");
+        }
+    };
+    match watch(&workspace.root, emit) {
+        Ok(started) => *watcher = Some(started),
+        Err(error) => eprintln!("relay: {error}"),
+    }
+}
+
+/// The native folder picker; `None` when cancelled.
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, CommandError> {
+    // Blocking is fine: async commands run off the main thread, which shows the dialog.
+    let picked = app.dialog().file().blocking_pick_folder();
+    Ok(picked
+        .and_then(|path| path.into_path().ok())
+        .map(|path| path.display().to_string()))
+}
+
+#[tauri::command]
+pub async fn read_file(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<OpenedFile, CommandError> {
+    let path = inside_workspace(&state, &path)?;
+    files::read(&path).map_err(|error| CommandError::io(&path, &error))
+}
+
+#[tauri::command]
+pub async fn save_file(
+    state: State<'_, AppState>,
+    path: String,
+    text: String,
+    base_hash: String,
+) -> Result<SaveResult, CommandError> {
+    let path = inside_workspace(&state, &path)?;
+    files::save(&path, &text, &base_hash).map_err(|error| {
+        CommandError::new(
+            "usage.unwritable_file",
+            format!("{}: {error}", path.display()),
+        )
+    })
+}
+
+/// Outline and diagnostics of unsaved `text` as the content of `path`.
+#[tauri::command]
+pub async fn outline(path: String, text: String) -> FileOutline {
+    relay_core::workspace::outline(Path::new(&path), &text).into()
+}
+
+#[tauri::command]
+pub async fn external_change(
+    state: State<'_, AppState>,
+    base_hash: String,
+    dirty: bool,
+    path: String,
+) -> Result<ExternalChange, CommandError> {
+    let path = inside_workspace(&state, &path)?;
+    files::external_change(&base_hash, dirty, &path)
+        .map_err(|error| CommandError::io(&path, &error))
+}
+
+/// File commands only reach files of the open folder, symlinks resolved: the webview must not
+/// be able to read or overwrite arbitrary files (concept §12.1).
+fn inside_workspace(state: &AppState, path: &str) -> Result<PathBuf, CommandError> {
+    let workspace = state
+        .workspace()
+        .ok_or_else(|| CommandError::new("usage.no_workspace", "no folder is open"))?;
+    trusted_path(Path::new(path), &workspace.root, false).map_err(|error| match error {
+        PathError::Missing(error) => CommandError::io(Path::new(path), &error),
+        PathError::OutsideWorkspace => CommandError::new(
+            "resolve.path_outside_workspace",
+            format!("{path} is outside the open folder"),
+        ),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_commands_reach_only_files_inside_the_open_folder() {
+        let data = tempfile::tempdir().expect("data");
+        let root = tempfile::tempdir().expect("root");
+        let outside = tempfile::tempdir().expect("outside");
+        let root_path = root.path().canonicalize().expect("canonical");
+        std::fs::write(root_path.join("api.http"), "GET http://x\n").expect("inside");
+        std::fs::write(outside.path().join("secret.txt"), "x").expect("outside");
+        std::os::unix::fs::symlink(
+            outside.path().join("secret.txt"),
+            root_path.join("link.http"),
+        )
+        .expect("symlink");
+        let state = AppState::new(data.path().to_path_buf());
+        let path = |p: &Path| p.display().to_string();
+
+        let before = inside_workspace(&state, &path(&root_path.join("api.http")));
+        state.switch_workspace(&root_path);
+        let inside = inside_workspace(&state, &path(&root_path.join("api.http")));
+        let escaped = inside_workspace(&state, &path(&outside.path().join("secret.txt")));
+        let linked = inside_workspace(&state, &path(&root_path.join("link.http")));
+
+        assert_eq!(before.expect_err("no workspace").kind, "usage.no_workspace");
+        assert_eq!(inside.expect("inside"), root_path.join("api.http"));
+        for result in [escaped, linked] {
+            assert_eq!(
+                result.expect_err("outside").kind,
+                "resolve.path_outside_workspace"
+            );
+        }
+    }
+}

@@ -1,0 +1,232 @@
+//! Reading, saving and comparing editor files against the disk (concept §6.3, "External
+//! changes"), and what the sidebar shows of a workspace.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use relay_core::env::{EnvFiles, load_env};
+use relay_core::paths::{canonical_or_same, replace_file};
+use relay_core::runner::ProductionPattern;
+use relay_core::workspace::{ContentHash, EnvFileKind, ExternalChange, WorkspaceScan};
+
+use crate::dto::{Environment, OpenedFile, SaveResult};
+
+pub fn hash(bytes: &[u8]) -> String {
+    ContentHash::of(bytes).to_hex()
+}
+
+pub fn read(path: &Path) -> io::Result<OpenedFile> {
+    let text = std::fs::read_to_string(path)?;
+    Ok(OpenedFile {
+        path: path.display().to_string(),
+        hash: hash(text.as_bytes()),
+        text,
+    })
+}
+
+/// Writes `text` unless the disk changed since the editor loaded `base_hash`. A missing file is
+/// written, so saving recreates a file removed outside the app. The target of a symlink is
+/// written, not the link replaced, as in every editor.
+pub fn save(path: &Path, text: &str, base_hash: &str) -> io::Result<SaveResult> {
+    let target = canonical_or_same(path);
+    match std::fs::read(&target) {
+        Ok(disk) if hash(&disk) != base_hash => {
+            return Ok(SaveResult::Conflict {
+                saved: false,
+                conflict: true,
+                disk_hash: hash(&disk),
+                disk_text: String::from_utf8_lossy(&disk).into_owned(),
+            });
+        }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let (dir, name) = split(&target)?;
+    replace_file(dir, name, text.as_bytes())?;
+    Ok(SaveResult::Saved {
+        saved: true,
+        hash: hash(text.as_bytes()),
+    })
+}
+
+fn split(path: &Path) -> io::Result<(&Path, &str)> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "not a file path");
+    let dir = path.parent().ok_or_else(invalid)?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(invalid)?;
+    Ok((dir, name))
+}
+
+/// Same rule as `relay_core::workspace::external_change`, with the hash the view holds as hex.
+pub fn external_change(base_hash: &str, dirty: bool, path: &Path) -> io::Result<ExternalChange> {
+    let disk = std::fs::read(path)?;
+    Ok(if hash(&disk) == base_hash {
+        ExternalChange::Unchanged
+    } else if dirty {
+        ExternalChange::Conflict
+    } else {
+        ExternalChange::ReloadSilently
+    })
+}
+
+/// Environment names from every env file of the scan, sorted; `$shared` and other `$` keys are
+/// not environments. An unreadable env file contributes nothing: sending reports it.
+pub fn environments(scan: &WorkspaceScan, pattern: &ProductionPattern) -> Vec<Environment> {
+    let mut names: Vec<String> = scan
+        .env_files
+        .iter()
+        .filter(|file| !file.outside_root)
+        .filter_map(|file| {
+            let path = Some(file.path.clone());
+            let files = match file.kind {
+                EnvFileKind::Public => EnvFiles {
+                    public: path,
+                    ..EnvFiles::default()
+                },
+                EnvFileKind::Private => EnvFiles {
+                    private: path,
+                    ..EnvFiles::default()
+                },
+            };
+            load_env(&files, None).ok()
+        })
+        .flat_map(|set| set.available)
+        .filter(|name| !name.starts_with('$'))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+        .into_iter()
+        .map(|name| Environment {
+            production: pattern.matches(&name),
+            name,
+        })
+        .collect()
+}
+
+pub fn display(paths: &[PathBuf]) -> Vec<String> {
+    paths.iter().map(|p| p.display().to_string()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use relay_core::workspace::scan;
+
+    #[test]
+    fn saving_over_an_unchanged_file_writes_and_returns_the_new_hash() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("a.http");
+        std::fs::write(&path, "GET http://h/old\n").expect("write");
+        let opened = read(&path).expect("read");
+
+        let result = save(&path, "GET http://h/new\n", &opened.hash).expect("save");
+
+        assert_eq!(
+            result,
+            SaveResult::Saved {
+                saved: true,
+                hash: hash(b"GET http://h/new\n")
+            }
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read"),
+            "GET http://h/new\n"
+        );
+    }
+
+    #[test]
+    fn saving_over_an_external_change_reports_a_conflict_and_keeps_the_disk() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("a.http");
+        std::fs::write(&path, "GET http://h/old\n").expect("write");
+        let opened = read(&path).expect("read");
+        std::fs::write(&path, "GET http://h/theirs\n").expect("write");
+
+        let result = save(&path, "GET http://h/mine\n", &opened.hash).expect("save");
+
+        assert_eq!(
+            result,
+            SaveResult::Conflict {
+                saved: false,
+                conflict: true,
+                disk_text: "GET http://h/theirs\n".to_owned(),
+                disk_hash: hash(b"GET http://h/theirs\n"),
+            }
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read"),
+            "GET http://h/theirs\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_a_symlink_writes_its_target() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let target = temp.path().join("real.http");
+        let link = temp.path().join("link.http");
+        std::fs::write(&target, "old\n").expect("write");
+        std::os::unix::fs::symlink(&target, &link).expect("symlink");
+
+        save(&link, "new\n", &hash(b"old\n")).expect("save");
+
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .expect("meta")
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(std::fs::read_to_string(&target).expect("read"), "new\n");
+    }
+
+    #[test]
+    fn external_changes_follow_the_dirty_flag() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("a.http");
+        std::fs::write(&path, "one\n").expect("write");
+        let loaded = hash(b"one\n");
+        assert_eq!(
+            external_change(&loaded, true, &path).expect("check"),
+            ExternalChange::Unchanged
+        );
+        std::fs::write(&path, "two\n").expect("write");
+        assert_eq!(
+            external_change(&loaded, false, &path).expect("check"),
+            ExternalChange::ReloadSilently
+        );
+        assert_eq!(
+            external_change(&loaded, true, &path).expect("check"),
+            ExternalChange::Conflict
+        );
+    }
+
+    #[test]
+    fn environments_come_from_all_env_files_with_production_marked() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            temp.path().join("http-client.env.json"),
+            r#"{"local": {}, "production": {}, "$shared": {}}"#,
+        )
+        .expect("write");
+        std::fs::create_dir(temp.path().join("sub")).expect("mkdir");
+        std::fs::write(
+            temp.path().join("sub/http-client.private.env.json"),
+            r#"{"staging": {}, "local": {}}"#,
+        )
+        .expect("write");
+
+        let envs = environments(&scan(temp.path()), &ProductionPattern::default());
+
+        let names: Vec<_> = envs
+            .iter()
+            .map(|e| (e.name.as_str(), e.production))
+            .collect();
+        assert_eq!(
+            names,
+            [("local", false), ("production", true), ("staging", false)]
+        );
+    }
+}

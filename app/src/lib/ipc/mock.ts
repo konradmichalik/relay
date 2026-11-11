@@ -1,0 +1,241 @@
+// In-memory `Ipc` for the browser dev server and for tests (docs/ipc.md, "Mock"). It mirrors the
+// Tauri client's behaviour: the same event order, the production guard, missing variables before
+// sending, globals that persist across sends, `@no-log`, history oldest first.
+import type {
+  ExternalChange,
+  FileOutline,
+  History,
+  HistoryEntry,
+  HttpFile,
+  Ipc,
+  OpenedFile,
+  RequestResult,
+  RunEvent,
+  RunPaths,
+  SaveResult,
+  SendRequest,
+  StartResult,
+  Workspace,
+  WorkspaceEvent,
+} from './contract';
+import { MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_PRODUCTION_PATTERN, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
+import { mockOutline, mockRequests } from './mock-outline';
+import { type MockBody, type MockSession, type MockStep, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
+
+const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
+export interface MockOptions {
+  /** Delay before each event of a request, in milliseconds. */
+  stepDelayMs?: number;
+}
+
+export async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function bodyDataUrl(body: MockBody | undefined): string {
+  if (!body) return 'data:text/plain,';
+  return body.base64
+    ? `data:${body.contentType};base64,${body.data}`
+    : `data:${body.contentType};charset=utf-8,${encodeURIComponent(body.data)}`;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export class MockIpc implements Ipc {
+  private readonly disk = new Map<string, string>();
+  private readonly session: MockSession = { globals: new Map() };
+  private readonly runBodies = new Map<string, MockBody>();
+  private readonly historyBodies = new Map<string, MockBody>();
+  private readonly historyEntries = new Map<string, HistoryEntry[]>();
+  private readonly cancelled = new Set<string>();
+  private readonly workspaceListeners = new Set<(event: WorkspaceEvent) => void>();
+  private readonly lastRun = new Map<string, 'passed' | 'failed'>();
+  private readonly stepDelayMs: number;
+  private runCounter = 0;
+
+  constructor(options: MockOptions = {}) {
+    this.stepDelayMs = options.stepDelayMs ?? 120;
+    for (const [relative, text] of Object.entries(MOCK_FILES)) this.disk.set(`${MOCK_ROOT}/${relative}`, text);
+  }
+
+  async openWorkspace(root: string): Promise<Workspace> {
+    this.session.globals.clear();
+    const files: HttpFile[] = [...this.disk.keys()].sort().map((path) => ({
+      path,
+      relative: this.relative(path),
+      readOnly: false,
+      outsideRoot: false,
+      requestCount: mockRequests(this.disk.get(path) ?? '').requests.length,
+      lastRun: this.lastRun.get(path) ?? 'notRun',
+    }));
+    return {
+      root,
+      name: root.split('/').filter(Boolean).pop() ?? root,
+      files,
+      environments: Object.keys(MOCK_ENVIRONMENTS).map((name) => ({ name, production: MOCK_PRODUCTION_PATTERN.test(name) })),
+      unprotectedPrivateEnvFiles: MOCK_UNPROTECTED_PRIVATE_ENV_FILES,
+    };
+  }
+
+  async pickFolder(): Promise<string | null> {
+    return MOCK_ROOT;
+  }
+
+  async readFile(path: string): Promise<OpenedFile> {
+    const text = this.diskText(path);
+    return { path, text, hash: await sha256(text) };
+  }
+
+  async saveFile(path: string, text: string, baseHash: string): Promise<SaveResult> {
+    const diskText = this.diskText(path);
+    const diskHash = await sha256(diskText);
+    if (diskHash !== baseHash) return { saved: false, conflict: true, diskText, diskHash };
+    this.disk.set(path, text);
+    return { saved: true, hash: await sha256(text) };
+  }
+
+  async outline(path: string, text: string): Promise<FileOutline> {
+    return mockOutline(path, text);
+  }
+
+  async externalChange(baseHash: string, dirty: boolean, path: string): Promise<ExternalChange> {
+    if ((await sha256(this.diskText(path))) === baseHash) return 'unchanged';
+    return dirty ? 'conflict' : 'reloadSilently';
+  }
+
+  async send(request: SendRequest, onEvent: (event: RunEvent) => void): Promise<StartResult> {
+    const target = mockRequests(request.text).requests.find((r) => r.index === request.index);
+    if (!target) {
+      return { started: false, error: { kind: 'usage.unknown_request', message: `no request #${request.index} in ${request.path}` } };
+    }
+    const step: MockStep = { planned: { id: plannedId(this.relative(request.path), target), file: this.relative(request.path), line: target.line, name: target.name }, request: target };
+    const refused = this.guard([step], request.environment, request.confirmedProduction);
+    if (refused) return refused;
+    const missing = missingVariables(target, this.env(request.environment), this.session);
+    if (missing.length > 0) {
+      const message = `${missing.length === 1 ? 'variable' : 'variables'} ${missing.map((name) => `\`${name}\``).join(', ')} not defined in environment "${request.environment ?? 'no environment'}"`;
+      return { started: false, error: { kind: 'resolve.missing_variable', message, missingVariables: missing } };
+    }
+    return this.start([step], request.environment, onEvent);
+  }
+
+  async run(request: RunPaths, onEvent: (event: RunEvent) => void): Promise<StartResult> {
+    const files = [...this.disk.keys()].sort().filter((path) => request.paths.some((p) => path === p || path.startsWith(`${p}/`)));
+    const steps = files.flatMap((path) =>
+      mockRequests(this.diskText(path)).requests.map((r) => ({ planned: { id: plannedId(this.relative(path), r), file: this.relative(path), line: r.line, name: r.name }, request: r })),
+    );
+    if (steps.length === 0) {
+      return { started: false, error: { kind: 'usage.no_requests', message: `no requests found in ${request.paths.join(', ')}` } };
+    }
+    return this.guard(steps, request.environment, request.confirmedProduction) ?? this.start(steps, request.environment, onEvent);
+  }
+
+  async cancel(runId: string): Promise<void> {
+    this.cancelled.add(runId);
+  }
+
+  async history(key: string): Promise<History> {
+    return { key, entries: [...(this.historyEntries.get(key) ?? [])] };
+  }
+
+  bodyUrl(source: { runId: string; requestId: string } | { historyKey: string; entryId: string }): string {
+    return 'runId' in source
+      ? bodyDataUrl(this.runBodies.get(`${source.runId}\n${source.requestId}`))
+      : bodyDataUrl(this.historyBodies.get(source.entryId));
+  }
+
+  async onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): Promise<() => void> {
+    this.workspaceListeners.add(listener);
+    return () => this.workspaceListeners.delete(listener);
+  }
+
+  async onMenu(): Promise<() => void> {
+    // No native menu in the browser; keyboard shortcuts reach the UI directly.
+    return () => {};
+  }
+
+  /** Test and demo hook: another program wrote `text` to `path`. */
+  simulateExternalWrite(path: string, text: string): void {
+    const existed = this.disk.has(path);
+    this.disk.set(path, text);
+    const event: WorkspaceEvent = existed ? { type: 'changed', path } : { type: 'created', path };
+    for (const listener of this.workspaceListeners) listener(event);
+  }
+
+  private guard(steps: MockStep[], environment: string | null, confirmed: boolean): StartResult | null {
+    if (confirmed || environment === null || !MOCK_PRODUCTION_PATTERN.test(environment)) return null;
+    const writingMethods = steps
+      .filter((step) => step.request.status === 'complete')
+      .map((step) => step.request.method.toUpperCase())
+      .filter((method) => WRITING.includes(method));
+    if (writingMethods.length === 0) return null;
+    const message = `${writingMethods.length} writing request(s) (${[...new Set(writingMethods)].join(', ')}) to production environment "${environment}" need confirmation`;
+    return { started: false, error: { kind: 'usage.production_confirmation_required', message, writingMethods } };
+  }
+
+  private start(steps: MockStep[], environment: string | null, onEvent: (event: RunEvent) => void): StartResult {
+    this.runCounter += 1;
+    const runId = `mock-run-${this.runCounter}`;
+    void this.execute(runId, steps, environment, onEvent);
+    return { started: true, runId };
+  }
+
+  private async execute(runId: string, steps: MockStep[], environment: string | null, onEvent: (event: RunEvent) => void): Promise<void> {
+    const startedAt = Date.now();
+    const env = this.env(environment);
+    const results: RequestResult[] = [];
+    await sleep(0);
+    onEvent({ type: 'runStarted', requests: steps.map((step) => step.planned) });
+    for (const step of steps) {
+      if (this.cancelled.has(runId)) break;
+      onEvent({ type: 'requestStarted', request: step.planned });
+      await sleep(this.stepDelayMs);
+      const outcome = simulate(step, env, this.session);
+      if (outcome.body) this.runBodies.set(`${runId}\n${outcome.result.id}`, outcome.body);
+      for (const event of stepEvents(outcome)) onEvent(event);
+      results.push(outcome.result);
+      this.record(step, outcome.result, outcome.body, outcome.response?.headers ?? [], environment);
+    }
+    this.cancelled.delete(runId);
+    onEvent({ type: 'runFinished', summary: summary(results, environment, MOCK_ROOT, startedAt) });
+  }
+
+  private record(step: MockStep, result: RequestResult, body: MockBody | null, headers: [string, string][], environment: string | null): void {
+    if (result.request === null || step.request.noLog) return;
+    const entry: HistoryEntry = {
+      id: `mock-entry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      timestampMs: Date.now(),
+      environment,
+      method: result.request.method,
+      url: result.request.url,
+      status: result.response?.status ?? null,
+      durationMs: result.response?.durationMs ?? null,
+      sizeBytes: result.response?.sizeBytes ?? null,
+      headers,
+      bodyTruncated: false,
+      checks: result.checks,
+      error: result.error ? { kind: result.error.kind, message: result.error.message } : null,
+    };
+    this.historyEntries.set(result.id, [...(this.historyEntries.get(result.id) ?? []), entry].slice(-50));
+    if (body) this.historyBodies.set(entry.id, body);
+    const path = `${MOCK_ROOT}/${result.file}`;
+    const failed = result.error !== null || result.checks.some((check) => check.status === 'failed');
+    this.lastRun.set(path, failed ? 'failed' : 'passed');
+  }
+
+  private env(environment: string | null): Record<string, string> {
+    return environment === null ? {} : (MOCK_ENVIRONMENTS[environment] ?? {});
+  }
+
+  private diskText(path: string): string {
+    const text = this.disk.get(path);
+    if (text === undefined) throw new Error(`cannot read ${path}: not found`);
+    return text;
+  }
+
+  private relative(path: string): string {
+    return path.startsWith(`${MOCK_ROOT}/`) ? path.slice(MOCK_ROOT.length + 1) : path;
+  }
+}
