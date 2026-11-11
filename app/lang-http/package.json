@@ -1,0 +1,42 @@
+{
+  "name": "@relay/lang-http",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CodeMirror 6 language support for .http files (JetBrains HTTP Client dialect)",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build:grammar": "lezer-generator src/http.grammar --typeScript -o src/parser.ts",
+    "build": "npm run build:grammar && tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "pretest": "npm run build:grammar",
+    "test": "vitest run",
+    "precheck": "npm run build:grammar",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@lezer/common": "^1.5.5",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/lr": "^1.4.12"
+  },
+  "devDependencies": {
+    "@lezer/generator": "^1.8.1",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

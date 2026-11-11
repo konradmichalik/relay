@@ -1,0 +1,79 @@
+// Lezer grammar for .http files in the JetBrains HTTP Client dialect.
+//
+// The dialect is line oriented: what a line means depends on where it sits
+// in a request block (prelude, request line, headers, body, tail). Plain
+// Lezer tokens cannot see that, so every token comes from the external
+// tokenizer in tokens.ts, which classifies lines and asks the parse stack
+// which tokens are valid at the current position. This grammar only fixes
+// the order of the parts. It highlights; request boundaries, outline and
+// diagnostics come from relay-core.
+
+@top File { preludeItem* Request? Block* }
+
+Block { Separator preludeItem* Request? }
+
+Separator { SeparatorMark RequestTitle? }
+
+preludeItem { LineComment | Directive | VariableDefinition | PreRequestHandler }
+
+Directive { DirectiveMark DirectiveName equals? (RequestName | DirectiveValue)? }
+
+VariableDefinition { VariableDefinitionName equals? VariableValue? lineEnd }
+
+VariableValue { (ValueText | Variable)+ }
+
+PreRequestHandler { PreRequestMark handlerTarget }
+
+Request {
+  RequestLine
+  (Header | LineComment)*
+  (HeaderEnd Body?)?
+  (tailHead (tailHead | LineComment | Invalid)*)?
+}
+
+RequestLine { Method (Url HttpVersion?)? | Url HttpVersion? }
+
+Method { ReadMethod | WriteMethod | DestructiveMethod }
+
+Url { (UrlText | Variable)+ }
+
+Header { HeaderName (colon HeaderValue?)? lineEnd }
+
+HeaderValue { (HeaderValueText | Variable)+ }
+
+Body { (BodyText | Variable | FileInclude | MultipartBoundary (Header+ HeaderEnd?)?)+ }
+
+FileInclude { IncludeMark FilePath? lineEnd }
+
+tailHead { ResponseHandler | ResponseRedirect | ResponseReference }
+
+ResponseHandler { ResponseMark handlerTarget }
+
+ResponseRedirect { RedirectMark FilePath? lineEnd }
+
+ResponseReference { ReferenceMark FilePath? lineEnd }
+
+// lineEnd closes a line whose last part can repeat (`FilePath`, `HeaderValue`),
+// so a following line that starts with a variable is not taken as more of it.
+handlerTarget { ScriptBlock | FilePath? lineEnd }
+
+ScriptBlock { ScriptOpen ScriptCode? ScriptClose? }
+
+FilePath { (PathText | Variable)+ }
+
+@skip { space | newline }
+
+@external tokens httpTokens from "./tokens.js" {
+  space, newline, lineEnd, colon, equals,
+  SeparatorMark, RequestTitle,
+  LineComment, DirectiveMark, DirectiveName, DirectiveValue, RequestName,
+  VariableDefinitionName, ValueText,
+  ReadMethod, WriteMethod, DestructiveMethod, UrlText, HttpVersion,
+  HeaderName, HeaderValueText, HeaderEnd,
+  BodyText, IncludeMark, MultipartBoundary,
+  PreRequestMark, ResponseMark, RedirectMark, ReferenceMark,
+  ScriptOpen, ScriptCode, ScriptClose, PathText,
+  Variable, Invalid
+}
+
+@external propSource httpHighlighting from "./highlight.js"
