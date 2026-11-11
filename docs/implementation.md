@@ -86,7 +86,7 @@ relay/
 | Benchmarks | `criterion` |
 | Supply chain | `cargo-deny` (licenses, advisories, duplicate versions) |
 | Release (CLI) | `cargo-dist` |
-| Frontend | `pnpm`, Svelte 5, Vite, CodeMirror 6, Playwright (against the dev server, see §10) |
+| Frontend | `npm` (see §13), Svelte 5, Vite, CodeMirror 6, Playwright (against the dev server, see §10) |
 | Commits | Conventional commits; changelog generated at release |
 
 ### Core dependencies (initial)
@@ -185,14 +185,14 @@ Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth 
 
 **Exit criterion:** two weeks of daily use without falling back to the IDE for requests.
 
-- [ ] **M2-01 App scaffold.** Tauri 2 + Svelte 5 + Vite; window with overlay title bar; native menu skeleton; message catalog (en, de); `NSLocalNetworkUsageDescription` in `Info.plist`.
+- [x] **M2-01 App scaffold.** Tauri 2 + Svelte 5 + Vite; window with overlay title bar; native menu skeleton; message catalog (en, de); `NSLocalNetworkUsageDescription` in `Info.plist`.
 - [ ] **M2-02 IPC contract.** Tauri commands (open workspace, send, run, cancel, set env, set trust), event channel for runner events, custom protocol `relay-body://` for response bodies. Documented in `docs/ipc.md`. A typed IPC mock for UI tests lives next to the contract.
-- [ ] **M2-03 Workspace & file watching.** `notify` with debounce, ignore rules (concept §6.7), outline per file, external-change conflict detection.
+- [ ] **M2-03 Workspace & file watching.** *(core done: `relay_core::workspace`; app wiring open)* `notify` with debounce, ignore rules (concept §6.7), outline per file, external-change conflict detection.
 - [ ] **M2-04 Editor.** CodeMirror 6 with a Lezer grammar for `.http`, embedded JSON/JS highlighting, variable highlighting, gutter/inline send action. Outline, request boundaries and diagnostics come only from the core; the Lezer grammar highlights and is tested against the same fixtures.
 - [ ] **M2-05 Main view v2.** Layout per design (three columns, collapsible sidebar ⌘B and response panel), response header with resolved URL and history `‹ n / m ›`, body/header/raw tabs, body view switcher (JSON/text/hex, source/preview for HTML/XML, image preview), collapsed checks line, timing on demand, "Test file" entry in the tab bar, sidebar badges (request count + last-run glyph ✓/✕/–). No Text/Form toggle and no "Diff to previous" tab in this build.
 - [ ] **M2-05b Tabs.** Shrinking tabs with ellipsis, folder suffix for duplicate names, "+n" overflow menu with search, preview tab, dirty dot, `⌘W`/`⌘⇧T`/`⌘1–9`, context menu.
 - [ ] **M2-07 Environments.** Switcher (⌘E), 2 px title line, production detection pattern, confirmation with `⇧⌘↵` for writing methods (plain `↵` and `⌘↵` ignored while it is shown), missing-variable blocking with actions.
-- [ ] **M2-08 History store.** Per request, capped, bodies truncated above threshold; `[` / `]` navigation.
+- [ ] **M2-08 History store.** *(core done: `relay_core::history`; `[`/`]` in the app open)* Per request, capped, bodies truncated above threshold; `[` / `]` navigation.
 - [ ] **M2-09 Launch from CLI.** `relay://open` URL scheme as the only handoff path (D13); measure against < 100 ms with app running and < 500 ms cold; add the `0600` Unix socket only if the measurement misses.
 - [ ] **M2-10 States for MVP features.** All applicable rows of concept §6.7 (empty folder, no selection, sending/cancel, refused, timeout, TLS, large body, binary/image, HTML, redirects, syntax error, script error, external conflict, untrusted workspace).
 - [ ] **M2-11 Window variants.** Light/dark tokens with signal colours at ≥ 3:1 against all surfaces, narrow layout (< 1100 px), increased contrast, reduced motion, text size.
@@ -449,6 +449,14 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 - 2026-11-10 · CLI parity with ijhttp · `conformance/run.sh --cli` (32 cases) compares the CLIs. Same: `--env`/`-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `-L`/`--log-level`, `--report` to `reports/report.xml`, per-request outcomes and tests in JUnit. Different: relay needs the `run` subcommand (concept §8.2 promised a pure binary swap; bare paths are reserved for `relay open`), finer exit codes (2, 3, 64 where `ijhttp` uses 1 or 2), strict parsing (malformed headers and unclosed handlers fail), `$env` needs `--allow-env`, env files are found without `--env-file`, `--report=<dir>` is read as a format, JUnit suite and class names differ and relay writes no `Response Handler` testcase. The short `ijhttp` aliases (`-v`, `-p`, `-r`, `--env-variables`, `--private-env-variables`, `--no-progress`) are accepted, and every request gets a `Response` testcase as in `ijhttp`. Tables in `conformance/README.md`. · Measured.
 - 2026-11-10 · Benchmarks · All CLI-side targets of concept §10 are met on an M4 Pro (`docs/benchmarks.md`): `relay --version` about 3 ms, full parse of 1,000 lines 151 µs, handler 0.64 ms, about 0.4 to 1.1 ms overhead per request against curl, `fixtures/project` in 39 ms versus 4.7 s with `ijhttp`. Numbers come from a loaded machine and are not yet regression baselines. · M1-14.
 - 2026-11-10 · Ownership · relay is a private project of Konrad Michalik; resolves the open point in §14.
+- 2026-11-11 · Frontend tooling · npm instead of pnpm (pnpm is not installed; a global install needs approval), lock files committed. TypeScript 6, because svelte-check 4.7 does not accept 7. Tauri 2.12. macOS minimum 13.0 to match the Vite target `safari16`. The native menu reads the same message catalog as the webview. · Tooling availability.
+- 2026-11-11 · Licenses · `deny.toml` allows MPL-2.0 for the unmodified Tauri dependencies cssparser, cssparser-macros, selectors, dtoa-short and option-ext, and CC0-1.0 for `notify`, each as a per-crate exception; RUSTSEC-2024-0370 (`proc-macro-error`, unmaintained, Linux GTK chain only) is ignored. · Owner decision; MPL-2.0 is file-level copyleft and new MPL crates still fail.
+- 2026-11-11 · Dark tokens · Dark signal text colours `warn-text` `#F0A84B` and `risk-text` `#FF7B7F` are not on the board (only `ok-text` `#3DD68C` is); fills keep their light values (≥ 3.9:1 on dark surfaces). To be checked in M2-11. · Board gap.
+- 2026-11-11 · Workspace scan · The workspace skips all of `var/` (not only `var/cache`, concept §6.7) so CLI and app share one list: `node_modules`, `vendor`, `target`, `var` and hidden folders. Only `.gitignore` files count, also outside Git; `.git/info/exclude` and global excludes do not, so scans and the "private env not gitignored" warning are the same on every machine. The watcher classifies created/changed/removed from its own file list, because FSEvents event kinds are unreliable. File watching is the cargo feature `watch`, off for the CLI. · One shared ignore list, reproducible scans.
+- 2026-11-11 · Runner events · There is no live `Phase` event: the engine measures phase timings only after the response is complete, so they travel as `timings` in `responseReceived`. `globalSet` carries the name, not the value. Response bodies are not part of serialised events (planned: `relay-body://`). A single Send runs in a fresh session. · No streaming phase hooks in the engine; a global can hold a secret.
+- 2026-11-11 · History · Stored masked like the JSON report (URL, header values, UTF-8 bodies; binary bodies as received), one folder per request key hash with `index.json` and raw `.body` files, position 1 is the newest, 50 entries and 1 MiB bodies by default. · Concept §7 and §12; avoids rewriting up to 50 MiB on every append.
+- 2026-11-11 · Editor grammar · JSON in bodies is detected from the body's first character (`{` or `[`), because the grammar cannot read `Content-Type`. The grammar knows `<> file` (response reference) and `<@ file` (include with variables); the core treats both as body text, which is a gap in the core. · Highlighting only; outline and diagnostics stay in the core.
+- 2026-11-11 · M1 exit criterion · No real pipeline runs `ijhttp`: the candidate project (ver.di) runs its `.http` files only by hand in the IDE. The M0 run against its stage system (27 requests, identical results to `ijhttp`) stands in for "replaces ijhttp in one real CI pipeline" until a project with an `ijhttp` job exists. · No pipeline to replace.
 
 ---
 

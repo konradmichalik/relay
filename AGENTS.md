@@ -2,7 +2,7 @@
 
 ## Project overview
 
-relay is a desktop client and CLI for `.http` files in the JetBrains HTTP Client dialect. The Rust core is shared by the CLI (`relay`) and, from milestone M2, a Tauri 2 + Svelte 5 app. The work currently follows milestone M0 (compatibility spike, CLI only): `relay run` works end to end and `conformance/run.sh` matches `ijhttp` on all cases.
+relay is a desktop client and CLI for `.http` files in the JetBrains HTTP Client dialect. The Rust core is shared by the CLI (`relay`) and, from milestone M2, a Tauri 2 + Svelte 5 app. M0 and M1 (CLI) are done; the work currently follows milestone M2 (GUI MVP).
 
 - [`docs/concept.md`](docs/concept.md): product concept, UX, trust commitments
 - [`docs/implementation.md`](docs/implementation.md): decisions (D1 to D14), milestones with issues, exit codes, conformance suite
@@ -18,10 +18,14 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - `auth/`: OAuth 2.0 token pre-pass (Mock, Client Credentials, Password) that runs before `resolve`
   - `engine/`: HTTP/1.1 on hyper with platform TLS, phase timings, cookie jar, Basic/Digest, proxy
   - `script/`: QuickJS response handlers (`prelude.js` is the JS API); module docs list the observed `ijhttp` semantics
-  - `runner/`: `plan` reads and checks every file before anything is sent (production guard, `production.rs`), `execute` runs them in order (cancel token, `-L` capture, `>>` redirects), carries globals, cookies and tokens, builds the `RunSummary`
+  - `runner/`: `plan` reads and checks every file before anything is sent (production guard, `production.rs`), `plan_request` picks one request (`select.rs`), `execute_with` runs them in order and emits `RunEvent`s (`events.rs`) (cancel token, `-L` capture, `>>` redirects), carries globals, cookies and tokens, builds the `RunSummary`
+  - `workspace/`: file discovery with the shared ignore list and `.gitignore`, outline per file, external-change conflict check, file watching (cargo feature `watch`, off for the CLI)
+  - `history/`: response history per request, masked, capped, stored in a folder the caller passes in
   - `report/`: JSON (`docs/output-schema.md`) and JUnit output, exit codes
   - `exchange.rs`: types passed between resolver, engine and script runtime
 - `crates/relay-cli/`: the `relay` binary (clap); `relay run` in `src/run.rs` (guard, Ctrl+C), `send`/`check`/`import` in `src/commands/`, output in `output.rs`, `style.rs` (colours), `log.rs` (`-L`), `snippet.rs` (miette)
+- `app/`: Tauri 2 + Svelte 5 app (npm). `src/lib/i18n/` holds the message catalogs (en, de; a test fails on missing keys), `src/lib/styles/` the design tokens, `src-tauri/` the crate `relay-app` (menu in `menu.rs`)
+- `app/lang-http/`: CodeMirror 6 language package for `.http` (Lezer grammar, highlighting only; `src/tokens.ts` mirrors `relay-core/src/syntax`, change both together)
 - `conformance/echo-server/`: echo server for tests and the conformance suite (contract in its README)
 - `fixtures/`: synthetic `.http` files, all checks pass under `ijhttp` and relay
 - `docs/`: concept, implementation plan, output schema, script API inventory
@@ -37,7 +41,16 @@ cargo nextest run -p relay-cli             # one crate
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo deny check
+cargo nextest run -p relay-core --features watch   # includes the file watcher tests
 conformance/run.sh                         # relay vs ijhttp, needs ijhttp 2025.2 locally (see conformance/README.md)
+```
+
+App and editor package (npm, run inside the folder):
+
+```bash
+cd app/lang-http && npm ci && npm run check && npm test
+cd app && npm ci && npm run check && npm test && npm run build
+cd app && npm run tauri dev                # the app against the Vite dev server
 ```
 
 Run the fixtures by hand:
