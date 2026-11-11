@@ -28,6 +28,15 @@ uuid = { version = "1.29.2", features = ["v4"] }
 workspace = true
 
 [dev-dependencies]
+criterion = "0.8.2"
 rcgen = "0.14.10"
 relay-echo-server = { path = "../../conformance/echo-server", version = "0.1.0" }
 tempfile = "3.27.0"
+
+[[bench]]
+name = "core"
+harness = false
+
+[[bench]]
+name = "engine"
+harness = false
