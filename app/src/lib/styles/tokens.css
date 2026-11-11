@@ -13,12 +13,16 @@
   --action: #2446d8;
   --on-action: #ffffff;
   --variable: #1c35a8;
+  --code-string: #8a3b12;
   --ok: #1e9450;
   --ok-text: #1a7f45;
   --warn: #c77700;
   --warn-text: #8f4b00;
   --risk: #e5484d;
   --risk-text: #b42318;
+  /* Environment chips (Foundations board): local is grey, the filled production chip is dark red in both modes. */
+  --env-neutral: #a3aab4;
+  --env-production: #b42318;
 
   --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
   --font-code: 'IBM Plex Mono', ui-monospace, monospace;
@@ -60,6 +64,7 @@
     --muted: #8d95a1;
     --action: #3d5fe8;
     --variable: #9db1ff;
+    --code-string: #e3a07b;
     /* Fills stay at their light values: each reaches at least 3.9:1 on every dark surface. */
     --ok-text: #3dd68c;
     --warn-text: #f0a84b;

@@ -1,6 +1,27 @@
 <script lang="ts">
   import { dispatch } from '../commands';
   import { t } from '../i18n';
+  import type { AppState } from '../state/app.svelte';
+  import FileTree from './FileTree.svelte';
+
+  let { app, onPicked }: { app: AppState; /** Called after a file or request was picked (closes the narrow overlay). */ onPicked?: () => void } = $props();
+
+  const workspace = $derived(app.workspace.workspace);
+  const active = $derived(app.tabs.active);
+
+  function outlineFor(path: string) {
+    return app.tabs.get(path)?.outline ?? app.workspace.outlines[path] ?? null;
+  }
+
+  function openFile(path: string, keep: boolean): void {
+    void app.tabs.open(path, !keep);
+    onPicked?.();
+  }
+
+  function openRequest(path: string, index: number, keep: boolean): void {
+    void app.tabs.openRequest(path, index, !keep).then(() => app.runs.activeRequestChanged(path, index));
+    onPicked?.();
+  }
 </script>
 
 <nav class="sidebar" aria-label={t('sidebar.label')}>
@@ -12,11 +33,28 @@
       </svg>
     </button>
   </div>
-  <div class="empty">
-    <p>{t('sidebar.empty')}</p>
-    <button type="button" class="open" onclick={() => dispatch('file.openFolder')}>
-      {t('sidebar.openFolder')}
-    </button>
+  <div class="body">
+    {#if !workspace}
+      <div class="empty">
+        <p>{t('sidebar.empty')}</p>
+        <button type="button" class="open" onclick={() => dispatch('file.openFolder')}>{t('sidebar.openFolder')}</button>
+      </div>
+    {:else if workspace.files.length === 0}
+      <div class="empty">
+        <p>{t('sidebar.noFiles')}</p>
+      </div>
+    {:else}
+      <FileTree
+        files={workspace.files}
+        {outlineFor}
+        glyphFor={(file) => app.workspace.glyph(file)}
+        activePath={app.tabs.activePath}
+        activeRequest={active?.activeRequest ?? null}
+        onOpenFile={openFile}
+        onOpenRequest={openRequest}
+        onExpand={(path) => void app.workspace.loadOutline(path)}
+      />
+    {/if}
   </div>
 </nav>
 
@@ -24,12 +62,14 @@
   .sidebar {
     display: flex;
     flex-direction: column;
+    height: 100%;
     min-height: 0;
     background: var(--bar);
     border-right: 1px solid var(--line);
   }
 
   .header {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     height: var(--bar-height);
@@ -42,6 +82,12 @@
     color: var(--muted);
     font-size: var(--text-s);
     font-weight: 600;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
 
   .icon-button {

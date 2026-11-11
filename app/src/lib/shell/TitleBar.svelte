@@ -1,13 +1,30 @@
 <script lang="ts">
   import { dispatch } from '../commands';
   import { t } from '../i18n';
+  import type { Environment } from '../ipc/contract';
+  import { environmentTone } from '../state/environment';
+  import EnvironmentSwitcher from './EnvironmentSwitcher.svelte';
 
-  const workspace = t('titlebar.workspace.none');
-  const environment = t('titlebar.environment.none');
+  let {
+    workspaceName,
+    environments,
+    environment,
+    environmentRequest,
+    onSelectEnvironment,
+  }: {
+    workspaceName: string | null;
+    environments: Environment[];
+    environment: Environment | null;
+    environmentRequest: number;
+    onSelectEnvironment: (name: string | null) => void;
+  } = $props();
+
+  const workspace = $derived(workspaceName ?? t('titlebar.workspace.none'));
+  const tone = $derived(environmentTone(environment));
 </script>
 
 <!-- The overlay title bar has no native drag area; Tauri moves the window from marked elements. -->
-<header class="titlebar" aria-label={t('titlebar.label')} data-tauri-drag-region>
+<header class="titlebar" data-tone={tone} aria-label={t('titlebar.label')} data-tauri-drag-region>
   <button
     type="button"
     class="icon-button"
@@ -27,6 +44,9 @@
     onclick={() => dispatch('file.openFolder')}
   >
     {workspace}
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
   </button>
 
   <label class="jump">
@@ -34,22 +54,12 @@
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
     </svg>
-    <input type="text" aria-label={t('titlebar.jumpTo')} placeholder={t('titlebar.jumpTo.placeholder')} />
+    <!-- Placeholder until the command palette exists, so typing does not look broken. -->
+    <input type="text" disabled title={t('titlebar.jumpTo.later')} aria-label={t('titlebar.jumpTo')} placeholder={t('titlebar.jumpTo.placeholder')} />
     <kbd>⌘K</kbd>
   </label>
 
-  <button
-    type="button"
-    class="environment"
-    aria-label={t('titlebar.environment', { name: environment })}
-    onclick={() => dispatch('run.switchEnvironment')}
-  >
-    <span class="env-square" aria-hidden="true"></span>
-    {environment}
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  </button>
+  <EnvironmentSwitcher {environments} selected={environment} openRequest={environmentRequest} onSelect={onSelectEnvironment} />
 </header>
 
 <style>
@@ -64,7 +74,26 @@
     padding: 0 12px 0 84px;
     background: var(--bar);
     border-bottom: 1px solid var(--line);
+    /* The 2 px environment line (concept §6.3) always shows the active environment colour. */
     box-shadow: inset 0 var(--env-line) 0 var(--env-color);
+  }
+
+  .titlebar[data-tone='neutral'] {
+    --env-color: var(--env-neutral);
+  }
+
+  .titlebar[data-tone='warn'] {
+    --env-color: var(--warn);
+  }
+
+  .titlebar[data-tone='risk'] {
+    --env-color: var(--risk);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .titlebar {
+      transition: box-shadow var(--duration-base) var(--ease);
+    }
   }
 
   .icon-button,
@@ -84,9 +113,11 @@
   }
 
   .workspace {
+    gap: 6px;
     padding: 0 8px;
     color: var(--ink);
     font-weight: 600;
+    white-space: nowrap;
   }
 
   .jump {
@@ -96,6 +127,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
     height: var(--control-height);
     padding: 0 10px;
     border: 1px solid var(--line);
@@ -118,6 +150,10 @@
     outline: none;
   }
 
+  .jump input:disabled {
+    cursor: default;
+  }
+
   .jump input::placeholder {
     color: var(--muted);
   }
@@ -125,25 +161,5 @@
   .jump kbd {
     font-size: var(--text-s);
     color: var(--text);
-  }
-
-  .environment {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: var(--control-height);
-    padding: 0 10px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-m);
-    background: var(--content);
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .env-square {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-    background: var(--env-color);
   }
 </style>

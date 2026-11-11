@@ -1,26 +1,229 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { dispatch } from './lib/commands';
+  import Editor from './lib/editor/Editor.svelte';
   import { t } from './lib/i18n';
+  import { inTauri, ipc } from './lib/ipc';
+  import ResponsePanel from './lib/response/ResponsePanel.svelte';
   import EmptyState from './lib/shell/EmptyState.svelte';
+  import ProductionConfirm from './lib/shell/ProductionConfirm.svelte';
   import Sidebar from './lib/shell/Sidebar.svelte';
+  import Splitter from './lib/shell/Splitter.svelte';
+  import StatusBar from './lib/shell/StatusBar.svelte';
+  import Tabs from './lib/shell/Tabs.svelte';
   import TitleBar from './lib/shell/TitleBar.svelte';
+  import Toasts from './lib/shell/Toasts.svelte';
+  import Welcome from './lib/shell/Welcome.svelte';
+  import { AppState } from './lib/state/app.svelte';
+  import { guardKeyAction } from './lib/state/guard';
+  import { shortcutFor } from './lib/state/keys';
+  import { clampResponse, RESPONSE_MIN,SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
+  import { tabForDigit } from './lib/state/tabs';
+
+  const app = new AppState(ipc);
+  const nativeMenu = inTauri();
+  const KEY_STEP = 16;
+
+  const layout = app.layout;
+  const workspace = $derived(app.workspace.workspace);
+  const active = $derived(app.tabs.active);
+  const showSidebar = $derived(!layout.narrow && layout.prefs.sidebarVisible);
+  // The first launch screen gets the whole width; there is nothing to respond to yet.
+  const showResponse = $derived(layout.prefs.responseVisible && workspace !== null);
+  // The stored width may not fit a smaller window; the editor keeps its minimum.
+  const responseWidth = $derived(
+    clampResponse(layout.prefs.responseWidth, layout.windowWidth, showSidebar ? layout.prefs.sidebarWidth : 0),
+  );
+  let columns: HTMLDivElement | undefined = $state();
+
+  onMount(() => {
+    const unregister = app.registerCommands();
+    const unlisten = app.listen();
+    return () => {
+      unregister();
+      void unlisten.then((stop) => stop());
+    };
+  });
+
+  /** Capture phase: while the production guard is shown it sees ↵ before the editor or a button. */
+  function onKeyCapture(event: KeyboardEvent): void {
+    if (!app.runs.confirmation) {
+      return;
+    }
+    const action = guardKeyAction(event);
+    if (action === 'pass') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (action === 'confirm') {
+      app.runs.confirm();
+    } else if (action === 'cancel') {
+      app.runs.dismissConfirmation();
+    }
+  }
+
+  /** Bubble phase: keys the editor or a control already handled arrive with `defaultPrevented`. */
+  function onKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented) {
+      return;
+    }
+    if (event.key === 'Escape' && layout.narrow && layout.overlayOpen) {
+      layout.overlayOpen = false;
+      return;
+    }
+    // The production confirmation took ⎋ in the capture phase already, so it has priority.
+    if (event.key === 'Escape' && active?.response.kind === 'sending') {
+      void app.runs.cancel();
+      return;
+    }
+    const shortcut = shortcutFor(event, nativeMenu);
+    if (!shortcut) {
+      return;
+    }
+    event.preventDefault();
+    if (shortcut.kind === 'command') {
+      dispatch(shortcut.id);
+    } else if (shortcut.kind === 'save') {
+      void app.tabs.save();
+    } else if (shortcut.kind === 'allTabs') {
+      app.allTabsRequest++;
+    } else {
+      const index = tabForDigit(app.tabs.tabs.length, shortcut.digit);
+      if (index !== null) {
+        app.tabs.activate(app.tabs.tabs[index].path);
+      }
+    }
+  }
+
+  function columnsLeft(): number {
+    return columns?.getBoundingClientRect().left ?? 0;
+  }
+
+  function dragSplit(clientY: number): void {
+    const rect = columns?.getBoundingClientRect();
+    if (rect && rect.height > 0) {
+      layout.setSplit((clientY - rect.top) / rect.height);
+    }
+  }
+
+  function historyBodyUrl(entryId: string): string {
+    const key = active?.history?.key ?? '';
+    return ipc.bodyUrl({ historyKey: key, entryId });
+  }
 </script>
 
+<svelte:window bind:innerWidth={layout.windowWidth} onkeydowncapture={onKeyCapture} onkeydown={onKey} />
+
 <div class="window">
-  <TitleBar />
-  <div class="columns">
-    <Sidebar />
-    <main class="pane editor" aria-label={t('editor.label')}>
-      <div class="pane-bar"></div>
-      <EmptyState title={t('editor.empty.title')} hint={t('editor.empty.hint')} />
+  <TitleBar
+    workspaceName={workspace?.name ?? null}
+    environments={workspace?.environments ?? []}
+    environment={app.workspace.environment}
+    environmentRequest={app.environmentRequest}
+    onSelectEnvironment={(name) => app.workspace.selectEnvironment(name)}
+  />
+
+  <div class="columns" class:narrow={layout.narrow} bind:this={columns}>
+    {#if showSidebar}
+      <div class="sidebar-column" style:width={`${layout.prefs.sidebarWidth}px`}>
+        <Sidebar {app} />
+      </div>
+      <Splitter
+        orientation="vertical"
+        label={t('layout.resizeSidebar')}
+        value={layout.prefs.sidebarWidth}
+        min={SIDEBAR_MIN}
+        max={SIDEBAR_MAX}
+        onDrag={(x) => layout.setSidebarWidth(x - columnsLeft())}
+        onStep={(d) => layout.setSidebarWidth(layout.prefs.sidebarWidth + d * KEY_STEP)}
+      />
+    {/if}
+
+    {#if layout.narrow && layout.overlayOpen}
+      <div class="overlay-backdrop" aria-hidden="true" onpointerdown={() => (layout.overlayOpen = false)}></div>
+      <div class="sidebar-overlay">
+        <Sidebar {app} onPicked={() => (layout.overlayOpen = false)} />
+      </div>
+    {/if}
+
+    <main class="pane editor" aria-label={t('editor.label')} style:flex-grow={layout.narrow && showResponse ? layout.prefs.split : 1}>
+      {#if !workspace}
+        <Welcome recent={app.workspace.recent} onOpen={() => void app.openFolder()} onOpenRecent={(root) => void app.openFolder(root)} />
+      {:else}
+        <Tabs
+          tabs={app.tabs.tabs}
+          activePath={app.tabs.activePath}
+          allTabsRequest={app.allTabsRequest}
+          testing={app.runs.testing}
+          onActivate={(path) => app.tabs.activate(path)}
+          onClose={(path) => app.tabs.close(path)}
+          onCloseOthers={(path) => app.tabs.closeOthers(path)}
+          onCloseToTheRight={(path) => app.tabs.closeToTheRight(path)}
+        />
+        {#if workspace.files.length === 0}
+          <EmptyState title={t('workspace.empty.title')} hint={t('workspace.empty.hint')} />
+        {:else if active?.loaded}
+          {#key active.path}
+            <Editor
+              path={active.path}
+              text={active.text}
+              outline={active.outline}
+              readOnly={active.readOnly}
+              onChange={(text) => app.tabs.edit(active.path, text)}
+              onSend={(index) => void app.runs.send(index)}
+              onActiveRequest={(index) => void app.runs.activeRequestChanged(active.path, index)}
+            />
+          {/key}
+        {:else if !active}
+          <EmptyState title={t('editor.empty.title')} hint={t('editor.empty.hint')} />
+        {/if}
+      {/if}
     </main>
-    <section class="pane response" aria-label={t('response.label')}>
-      <div class="pane-bar"></div>
-      <EmptyState title={t('response.empty.title')} hint={t('response.empty.hint')} />
-    </section>
+
+    {#if showResponse}
+      <Splitter
+        orientation={layout.narrow ? 'horizontal' : 'vertical'}
+        label={t('layout.resizeResponse')}
+        value={layout.narrow ? layout.prefs.split * 100 : layout.prefs.responseWidth}
+        min={layout.narrow ? SPLIT_MIN * 100 : RESPONSE_MIN}
+        max={layout.narrow ? SPLIT_MAX * 100 : layout.windowWidth}
+        onDrag={(x, y) => (layout.narrow ? dragSplit(y) : layout.setResponseWidth(layout.windowWidth - x))}
+        onStep={(d) =>
+          layout.narrow ? layout.setSplit(layout.prefs.split + d * 0.05) : layout.setResponseWidth(layout.prefs.responseWidth - d * KEY_STEP)}
+      />
+      <section
+        class="pane response"
+        aria-label={t('response.label')}
+        style:width={layout.narrow ? null : `${responseWidth}px`}
+        style:flex-grow={layout.narrow ? 1 - layout.prefs.split : 0}
+      >
+        {#if app.runs.confirmation}
+          <ProductionConfirm
+            confirmation={app.runs.confirmation}
+            onConfirm={() => app.runs.confirm()}
+            onCancel={() => app.runs.dismissConfirmation()}
+          />
+        {/if}
+        {#if active}
+          <ResponsePanel
+            state={active.response}
+            history={active.history}
+            position={active.position}
+            onNavigate={(position) => app.tabs.update(active.path, { position })}
+            onCancel={() => void app.runs.cancel()}
+            {historyBodyUrl}
+          />
+        {:else if !app.runs.confirmation}
+          <div class="pane-bar"></div>
+          <EmptyState title={t('response.empty.title')} hint={t('response.empty.hint')} />
+        {/if}
+      </section>
+    {/if}
   </div>
-  <footer class="statusbar" aria-label={t('status.label')}>
-    <span>{t('status.format')}</span>
-  </footer>
+
+  <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} />
+  <Toasts toasts={app.toasts} />
 </div>
 
 <style>
@@ -31,8 +234,18 @@
   }
 
   .columns {
-    display: grid;
-    grid-template-columns: var(--sidebar-width) minmax(var(--editor-min), 1fr) minmax(var(--response-min), 1fr);
+    position: relative;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .columns.narrow {
+    flex-direction: column;
+  }
+
+  .sidebar-column {
+    flex: 0 0 auto;
     min-height: 0;
   }
 
@@ -44,8 +257,30 @@
     background: var(--content);
   }
 
+  .editor {
+    flex: 1 1 0;
+    min-width: var(--editor-min);
+  }
+
   .response {
-    border-left: 1px solid var(--line);
+    flex: 0 0 auto;
+    min-width: var(--response-min);
+    overflow: hidden;
+  }
+
+  .narrow .editor,
+  .narrow .response {
+    flex-basis: 0;
+    min-width: 0;
+    width: auto;
+  }
+
+  .narrow .editor {
+    min-height: 160px;
+  }
+
+  .narrow .response {
+    min-height: 120px;
   }
 
   .pane-bar {
@@ -54,31 +289,20 @@
     border-bottom: 1px solid var(--line);
   }
 
-  .statusbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 0 12px;
-    background: var(--bar);
-    border-top: 1px solid var(--line);
-    color: var(--muted);
-    font-size: var(--text-s);
+  .overlay-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: rgb(20 23 28 / 20%);
   }
 
-  /* Placeholder for the narrow layout of M2-11: the response moves under the editor. */
-  @media (max-width: 1099px) {
-    .columns {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-    }
-
-    .columns > :global(nav) {
-      display: none;
-    }
-
-    .response {
-      border-top: 1px solid var(--line);
-      border-left: 0;
-    }
+  .sidebar-overlay {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 11;
+    width: min(var(--sidebar-width), 85vw);
+    box-shadow: 0 8px 24px rgb(20 23 28 / 16%);
   }
 </style>
