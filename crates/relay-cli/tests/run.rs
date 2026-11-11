@@ -645,3 +645,42 @@ fn bail_stops_after_the_first_request_that_does_not_pass() {
     assert_eq!(json["run"]["counts"]["requests"], 1);
     assert_eq!(all["run"]["counts"]["requests"], 3);
 }
+
+#[test]
+fn ijhttp_flag_spellings_are_accepted() {
+    let ws = Workspace::new(
+        "GET {{host}}/ping?a={{a}}&b={{b}}&c={{c}}&d={{d}}\n\n> {%\n  client.test(\"ok\", () => client.assert(response.body.target === \"/ping?a=1&b=2&c=3&d=4\", \"values\"));\n%}\n",
+    );
+    std::fs::write(
+        ws.path().join("public.json"),
+        format!(r#"{{"dev": {{"host": "{}", "a": "1"}}}}"#, echo_host()),
+    )
+    .expect("public");
+    std::fs::write(ws.path().join("private.json"), r#"{"dev": {"b": "2"}}"#).expect("private");
+
+    let out = ws.relay(&[
+        "run",
+        "--no-progress",
+        "-r",
+        "-e",
+        "dev",
+        "-v",
+        "public.json",
+        "-p",
+        "private.json",
+        "--env-variables",
+        "c=3",
+        "--private-env-variables",
+        "d=4",
+        "api.http",
+    ]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(ws.path().join("reports/report.xml").exists());
+}

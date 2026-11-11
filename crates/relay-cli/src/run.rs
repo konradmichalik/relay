@@ -32,19 +32,19 @@ pub struct RunArgs {
     #[arg(short = 'e', long = "env")]
     env: Option<String>,
     /// Public env file instead of the lookup next to the `.http` file.
-    #[arg(long)]
+    #[arg(short = 'v', long)]
     env_file: Option<PathBuf>,
     /// Private env file instead of the lookup next to the `.http` file.
-    #[arg(long)]
+    #[arg(short = 'p', long)]
     private_env_file: Option<PathBuf>,
     /// Variable as `name=value`, repeatable.
-    #[arg(short = 'V', value_parser = parse_variable)]
+    #[arg(short = 'V', long = "env-variables", value_parser = parse_variable)]
     variables: Vec<(String, String)>,
     /// Private variable as `name=value`, repeatable.
-    #[arg(short = 'P', value_parser = parse_variable)]
+    #[arg(short = 'P', long = "private-env-variables", value_parser = parse_variable)]
     private_variables: Vec<(String, String)>,
     /// Write a report; without a value `junit`.
-    #[arg(long, value_enum, num_args = 0..=1, default_missing_value = "junit")]
+    #[arg(short = 'r', long, value_enum, num_args = 0..=1, default_missing_value = "junit")]
     report: Option<ReportFormat>,
     /// Folder for `--report`.
     #[arg(long, default_value = "reports")]
@@ -78,6 +78,9 @@ pub struct RunArgs {
     /// Log each request and response above its result: BASIC, HEADERS or VERBOSE.
     #[arg(short = 'L', long = "log-level", value_enum, ignore_case = true)]
     log_level: Option<LogLevel>,
+    /// Accepted for `ijhttp` scripts; relay has no progress bar.
+    #[arg(long = "no-progress", hide = true)]
+    _no_progress: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
