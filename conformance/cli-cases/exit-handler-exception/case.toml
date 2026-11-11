@@ -1,0 +1,3 @@
+description = "A response handler throws outside any test"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 1, relay = 1 }

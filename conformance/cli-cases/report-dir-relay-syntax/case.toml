@@ -1,0 +1,4 @@
+description = "ijhttp's --report=out written as relay's --report --report-dir out"
+args = ["{bin}", "--report=out", "-V", "host={host}", "requests.http"]
+relay_args = ["{bin}", "--report", "--report-dir", "out", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 0, relay = 0 }

@@ -1,0 +1,11 @@
+description = "A .http file with comments only"
+args = ["{bin}", "requests.http", "--report"]
+exit = { ijhttp = 0, relay = 64 }
+
+[[expected_differences]]
+path = "exit"
+reason = "ijhttp reports \"0 requests completed\" and exits 0 with an empty report; relay treats a run without any request as usage.no_requests (exit 64), so a wrong path or glob cannot pass CI (§13 Trust boundary)"
+
+[[expected_differences]]
+path = "report"
+reason = "relay stops before running and writes no report; ijhttp writes an empty one"

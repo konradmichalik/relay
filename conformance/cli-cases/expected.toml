@@ -1,0 +1,13 @@
+# Differences every CLI case may show. Case files list only what is specific to them.
+
+[[expected_differences]]
+path = "report.junit.suiteNames"
+reason = "ijhttp names a testsuite after the file stem (requests), relay after the file name (requests.http)"
+
+[[expected_differences]]
+path = "report.junit.classnames"
+reason = "ijhttp writes classname http.<key> with every character outside [A-Za-z0-9_-] as _, relay writes <file>#<request name> unchanged; the harness compares requests by the normalised key instead"
+
+[[expected_differences]]
+path = "report.junit.totals"
+reason = "ijhttp adds synthetic Response and Response Handler testcases to every request and reports transport and parse errors as failures; relay writes one testcase per check plus one per request-level error, as <error>. Per-request outcomes and test results are compared in report.junit.requests"

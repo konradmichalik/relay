@@ -1,0 +1,11 @@
+description = "--env names an environment the env file does not define"
+args = ["{bin}", "--report", "--env", "nope", "--env-file", "http-client.env.json", "requests.http"]
+exit = { ijhttp = 1, relay = 64 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "ijhttp runs anyway, sends {{host}} literally and fails with URISyntaxException (exit 1); relay stops with usage.unknown_environment (exit 64, §9). Both are non-zero"
+
+[[expected_differences]]
+path = "report"
+reason = "relay stops before any request, so it writes no report; ijhttp reports the failed request"

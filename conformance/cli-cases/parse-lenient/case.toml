@@ -1,0 +1,11 @@
+description = "A header line without colon and an unclosed handler: ijhttp ignores both, relay rejects them"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 0, relay = 3 }
+
+[[expected_differences]]
+path = "exit"
+reason = "relay's parser reports parse.header_missing_colon and parse.unclosed_handler; ijhttp 2025.2 drops the header line and the handler silently and exits 0. A CI run that was green with ijhttp turns red here on purpose"
+
+[[expected_differences]]
+path = "report.junit.requests"
+reason = "Follows from the parse errors: ijhttp sends both requests, relay reports them as errors"

@@ -1,0 +1,8 @@
+### Process environment
+GET {{host}}/env?set={{$env.CONFORMANCE_CLI_VALUE}}
+
+> {%
+    client.test("The environment variable arrived", function () {
+        client.assert(response.body.query.set[0] === "from-env", "query " + JSON.stringify(response.body.query));
+    });
+%}

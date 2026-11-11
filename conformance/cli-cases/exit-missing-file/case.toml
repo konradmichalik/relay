@@ -1,0 +1,7 @@
+description = "The .http file does not exist"
+args = ["{bin}", "missing.http", "--report"]
+exit = { ijhttp = 2, relay = 64 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "ijhttp exits 2 (\"HTTP Requests file does not exist\"); relay exits 64, its usage-error code. Both are non-zero"

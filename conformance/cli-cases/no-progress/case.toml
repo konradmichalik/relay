@@ -1,0 +1,11 @@
+description = "--no-progress, which ijhttp CI examples pass to silence the progress bar"
+args = ["{bin}", "--no-progress", "--report", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 0, relay = 64 }
+
+[[expected_differences]]
+path = "exit"
+reason = "relay has no progress bar and does not accept --no-progress (usage error 64). Drop the flag"
+
+[[expected_differences]]
+path = "report"
+reason = "relay stops before running and writes no report"

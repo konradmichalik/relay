@@ -1,0 +1,15 @@
+description = "Two files with a passing and a failing test, a throwing handler, an unnamed request and a refused connection: JUnit suites, testcases and counts"
+args = ["{bin}", "--report", "-V", "host={host}", "-V", "closed={closed}", "first.http", "second.http"]
+exit = { ijhttp = 1, relay = 2 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "The refused connection makes relay exit 2 (transport error wins over failed checks, §9); ijhttp exits 1"
+
+[[expected_differences]]
+path = "report.junit.requests.first#_3"
+reason = "relay writes no testcase for a request that was sent and has no checks; ijhttp lists it with its synthetic testcases"
+
+[[expected_differences]]
+path = "report.junit.requests.second#_3"
+reason = "Same as first#_3"

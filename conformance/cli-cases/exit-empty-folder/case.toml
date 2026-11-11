@@ -1,0 +1,8 @@
+description = "The only path is an empty folder"
+args = ["{bin}", "empty", "--report"]
+mkdir = ["empty"]
+exit = { ijhttp = 2, relay = 64 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "ijhttp refuses folders (\"HTTP Requests file cannot be a directory\", exit 2); relay reads folders and exits 64 with usage.no_requests when they hold no request. Both are non-zero"

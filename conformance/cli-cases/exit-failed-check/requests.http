@@ -1,0 +1,11 @@
+### Wrong status
+GET {{host}}/ping
+
+> {%
+    client.test("Status is 200", function () {
+        client.assert(response.status === 200, "status " + response.status);
+    });
+    client.test("Status is 500", function () {
+        client.assert(response.status === 500, "status " + response.status);
+    });
+%}

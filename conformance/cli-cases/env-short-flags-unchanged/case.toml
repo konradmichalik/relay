@@ -1,0 +1,11 @@
+description = "ijhttp's -v, -p, --env-variables and --private-env-variables passed to relay unchanged"
+args = ["{bin}", "--report", "-e", "dev", "-v", "http-client.env.json", "-p", "http-client.private.env.json", "--env-variables", "host={host}", "-V", "seg3=v", "--private-env-variables", "seg4=p", "requests.http"]
+exit = { ijhttp = 0, relay = 64 }
+
+[[expected_differences]]
+path = "exit"
+reason = "relay accepts -e but not -v, -p, --env-variables or --private-env-variables (usage error 64 before any request). Use --env-file, --private-env-file, -V and -P"
+
+[[expected_differences]]
+path = "report"
+reason = "relay stops before running, so it writes no report"

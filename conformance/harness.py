@@ -1,6 +1,7 @@
 """Helpers for conformance/run.sh: prepare a case, talk to the echo server, normalise and diff.
 
-Standard library only, run with `python3 -I`. Subcommands: port, prepare, wait, collect, compare, summary.
+Standard library only, run with `python3 -I`. Subcommands: port, prepare, wait, collect, compare, summary,
+and cli-prepare, cli-compare for `run.sh --cli`.
 """
 
 import argparse
@@ -30,6 +31,7 @@ GLOBALS_VARIABLE = "conformanceGlobals"
 DOCKER_IMAGE = "jetbrains/intellij-http-client"
 SYNTHETIC_RESPONSE = "Response"
 SYNTHETIC_HANDLER = "Response Handler"
+SYNTHETIC_VALIDATION = "Request Validation"
 EXIT_CODE_KINDS = ("transport.", "parse.", "resolve.")
 
 SEP = r"(?::|%3A|%3a)"
@@ -321,9 +323,13 @@ def cmd_compare(args):
         print(line)
 
 
-def judge(config, ijhttp, relay):
-    """Classifies the differences. Equal differences at several indexes are printed once with a count."""
-    expected = [(e, pattern(e["path"])) for e in config.get("expected_differences", [])]
+def judge(config, ijhttp, relay, shared=()):
+    """Classifies the differences. Equal differences at several indexes are printed once with a count.
+
+    `shared` expected differences apply like the case's own but are not noted when they do not occur.
+    """
+    own = config.get("expected_differences", [])
+    expected = [(e, pattern(e["path"])) for e in [*own, *shared]]
     groups = {}
     for path, left, right in differences(ijhttp, relay):
         match = next((e for e, p in expected if p.match(path)), None)
@@ -339,12 +345,142 @@ def judge(config, ijhttp, relay):
             used.add(match)
             reason = next(e["reason"] for e, _ in expected if e["path"] == match)
             lines.append(f"  expected {where}: {reason}")
-    for entry, _ in expected:
+    for entry in own:
         if entry["path"] not in used:
             lines.append(f"  note: expected difference {entry['path']} did not occur")
     if unexpected:
         return "failed", lines
     return ("expected" if used else "passed"), lines
+
+
+# CLI cases (conformance/cli-cases): same argv for both binaries, compare exit status and JUnit report
+
+CLI_CASE_KEYS = {"description", "args", "relay_args", "exit", "mkdir", "expected_differences"}
+CLI_SHARED = "expected.toml"
+CLI_BINARIES = {"ijhttp": ["ijhttp"], "relay": ["{relay}", "run"]}
+
+
+def load_cli_case(case_dir):
+    path = case_dir / "case.toml"
+    if not path.is_file():
+        fail(f"{path} is missing")
+    with path.open("rb") as handle:
+        config = tomllib.load(handle)
+    unknown = set(config) - CLI_CASE_KEYS
+    if unknown:
+        fail(f"{path}: unknown keys {sorted(unknown)}")
+    if not config.get("args") or "{bin}" not in config["args"]:
+        fail(f"{path}: args must be a list that contains {{bin}}")
+    for entry in config.get("expected_differences", []):
+        if not entry.get("path") or not entry.get("reason"):
+            fail(f"{path}: every expected difference needs a path and a reason")
+    return config
+
+
+def cli_argv(args, config):
+    template = config.get("relay_args", config["args"]) if args.tool == "relay" else config["args"]
+    values = {"host": f"http://localhost:{args.port}", "closed": f"http://localhost:{args.closed_port}"}
+    argv = []
+    for arg in template:
+        if arg == "{bin}":
+            argv += [b.replace("{relay}", args.relay) for b in CLI_BINARIES[args.tool]]
+        else:
+            argv.append(arg.format(**values))
+    return argv
+
+
+def cmd_cli_prepare(args):
+    case_dir = Path(args.case).resolve()
+    config = load_cli_case(case_dir)
+    target = args.out / "files"
+    shutil.copytree(case_dir, target, ignore=shutil.ignore_patterns("case.toml"))
+    for name in config.get("mkdir", []):
+        (target / name).mkdir(parents=True, exist_ok=True)
+    before = sorted(str(p.relative_to(target)) for p in target.rglob("*"))
+    (args.out / "before.json").write_text(json.dumps(before))
+    (args.out / "argv").write_bytes(b"".join(a.encode() + b"\0" for a in cli_argv(args, config)))
+
+
+def junit_request(tool, suite, case):
+    """(request key, request-level outcome or None) of one testcase in either tool's JUnit."""
+    classname = case.get("classname", "")
+    problem = case.find("failure") if case.find("failure") is not None else case.find("error")
+    if tool == "ijhttp":
+        key = f"{suite.get('name')}#{classname.removeprefix('http.')}"
+        if case.get("name") in (SYNTHETIC_RESPONSE, SYNTHETIC_VALIDATION):
+            return key, "error" if problem is not None else "sent"
+        if case.get("name") == SYNTHETIC_HANDLER:
+            return key, "handler-failed" if problem is not None else "sent"
+        return key, None
+    file, _, name = classname.partition("#")
+    key = junit_key(Path(file).stem, f"#{name}" if name.isdigit() else name)
+    kind = problem.get("type", "") if problem is not None else ""
+    if kind.startswith(EXIT_CODE_KINDS):
+        return key, "error"
+    if kind.startswith("script."):
+        return key, "handler-failed"
+    return key, None
+
+
+def junit_structure(tool, report):
+    root = ET.parse(report).getroot()
+    suites = list(root.iter("testsuite"))
+    requests = {}
+    for suite in suites:
+        for case in suite.iter("testcase"):
+            key, outcome = junit_request(tool, suite, case)
+            entry = requests.setdefault(key, {"outcome": "sent", "tests": []})
+            if outcome is None:
+                failed = case.find("failure") is not None or case.find("error") is not None
+                entry["tests"].append({"name": case.get("name"), "status": "failed" if failed else "passed"})
+            elif outcome != "sent":
+                entry["outcome"] = outcome
+    return {
+        "suiteNames": [s.get("name") for s in suites],
+        "classnames": sorted({c.get("classname") for c in root.iter("testcase")}),
+        "totals": {k: sum(int(s.get(k, 0)) for s in suites) for k in ("tests", "failures", "errors")},
+        "failedTests": sum(t["status"] == "failed" for r in requests.values() for t in r["tests"]),
+        "requests": requests,
+    }
+
+
+def cli_normalise(out, tool):
+    files = out / "files"
+    before = set(json.loads((out / "before.json").read_text()))
+    created = sorted(
+        str(p.relative_to(files)) for p in files.rglob("*") if p.is_file() and str(p.relative_to(files)) not in before
+    )
+    code = int((out / "exit").read_text().strip())
+    xml = [name for name in created if name.endswith(".xml")]
+    return {
+        "exit": {"zero": code == 0, "code": code},
+        "report": {"files": created, "junit": junit_structure(tool, files / xml[0]) if xml else None},
+    }
+
+
+def cmd_cli_compare(args):
+    case_dir = Path(args.case)
+    config = load_cli_case(case_dir)
+    shared_path = case_dir.parent / CLI_SHARED
+    shared = []
+    if shared_path.is_file():
+        with shared_path.open("rb") as handle:
+            shared = tomllib.load(handle).get("expected_differences", [])
+    sides = {}
+    for tool in TOOLS:
+        sides[tool] = cli_normalise(args.work / tool, tool)
+        (args.work / f"{tool}.normalized.json").write_text(json.dumps(sides[tool], indent=2) + "\n")
+    status, lines = judge(config, sides["ijhttp"], sides["relay"], shared)
+    for tool, want in config.get("exit", {}).items():
+        got = sides[tool]["exit"]["code"]
+        if got != want:
+            status = "failed"
+            lines.append(f"  exit code of {tool}: expected {want}, got {got}")
+    (args.work / "status").write_text(status + "\n")
+    codes = " ".join(f"{t}={sides[t]['exit']['code']}" for t in TOOLS)
+    print(f"{status.upper():<11} {case_dir.name}  ({codes})")
+    for line in lines:
+        print(line)
 
 
 def cmd_summary(args):
@@ -385,6 +521,18 @@ def main():
     compare.add_argument("--case", required=True)
     compare.add_argument("--work", type=Path, required=True)
     compare.set_defaults(run=cmd_compare)
+    cli_prepare = sub.add_parser("cli-prepare")
+    cli_prepare.add_argument("--case", required=True)
+    cli_prepare.add_argument("--tool", choices=TOOLS, required=True)
+    cli_prepare.add_argument("--out", type=Path, required=True)
+    cli_prepare.add_argument("--port", type=int, required=True)
+    cli_prepare.add_argument("--closed-port", type=int, required=True)
+    cli_prepare.add_argument("--relay", required=True)
+    cli_prepare.set_defaults(run=cmd_cli_prepare)
+    cli_compare = sub.add_parser("cli-compare")
+    cli_compare.add_argument("--case", required=True)
+    cli_compare.add_argument("--work", type=Path, required=True)
+    cli_compare.set_defaults(run=cmd_cli_compare)
     summary = sub.add_parser("summary")
     summary.add_argument("--work", type=Path, required=True)
     summary.set_defaults(run=cmd_summary)

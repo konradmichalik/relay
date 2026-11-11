@@ -1,0 +1,2 @@
+### Ping
+GET {{host}}/ping

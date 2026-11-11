@@ -1,0 +1,7 @@
+description = "A request line without URL, rejected by both tools"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 1, relay = 3 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "ijhttp exits 1 (\"Failed to construct a request\"); relay exits 3 for parse errors (§9). Both are non-zero"

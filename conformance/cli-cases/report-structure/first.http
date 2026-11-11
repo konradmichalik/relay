@@ -1,0 +1,24 @@
+### Mixed tests
+GET {{host}}/mixed
+
+> {%
+    client.test("Passes", function () {
+        client.assert(true, "never");
+    });
+    client.test("Fails", function () {
+        client.assert(false, "expected failure");
+    });
+%}
+
+### Thrower
+GET {{host}}/thrower
+
+> {%
+    throw new Error("boom");
+%}
+
+###
+GET {{host}}/unnamed
+
+### Closed port
+GET {{closed}}/refused

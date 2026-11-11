@@ -1,0 +1,11 @@
+description = "--env without --env-file, the env file lies next to the .http file"
+args = ["{bin}", "--report", "--env", "dev", "-V", "host={host}", "-V", "seg3=v", "-P", "seg4=p", "requests.http"]
+exit = { ijhttp = 2, relay = 0 }
+
+[[expected_differences]]
+path = "exit"
+reason = "ijhttp 2025.2 does not look up env files (\"Environment files are not set while environment name passed\"); relay finds http-client.env.json next to the file (§13 Env lookup). Scripts written for ijhttp always pass --env-file, so they are unaffected"
+
+[[expected_differences]]
+path = "report"
+reason = "ijhttp stops before running and writes no report"

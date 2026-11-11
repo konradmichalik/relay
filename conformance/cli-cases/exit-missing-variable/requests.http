@@ -1,0 +1,2 @@
+### Missing variable
+GET {{host}}/{{undefinedName}}

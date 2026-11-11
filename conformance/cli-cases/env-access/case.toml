@@ -1,0 +1,11 @@
+description = "{{$env.NAME}} reads the process environment"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 0, relay = 3 }
+
+[[expected_differences]]
+path = "exit"
+reason = "relay reads $env only with --allow-env (trust rule, concept §8.2.1); without it the request fails with resolve.env_not_allowed (exit 3). ijhttp allows $env by default. Add --allow-env NAME, see env-access-allowed"
+
+[[expected_differences]]
+path = "report.junit.requests"
+reason = "Follows from the trust rule: relay reports the request as an error instead of sending it"

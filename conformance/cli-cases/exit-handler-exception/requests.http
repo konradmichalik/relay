@@ -1,0 +1,6 @@
+### Thrower
+GET {{host}}/ping
+
+> {%
+    throw new Error("boom");
+%}

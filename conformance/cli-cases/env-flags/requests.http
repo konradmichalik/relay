@@ -1,0 +1,8 @@
+### Env values
+GET {{host}}/{{seg1}}/{{seg2}}/{{seg3}}/{{seg4}}
+
+> {%
+    client.test("Every flag reached the request", function () {
+        client.assert(response.body.path === "/public/private/v/p", "path " + response.body.path);
+    });
+%}

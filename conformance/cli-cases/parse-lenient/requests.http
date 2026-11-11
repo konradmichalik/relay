@@ -1,0 +1,9 @@
+### Header without colon
+GET {{host}}/ping
+NoColonHere
+
+### Unclosed handler
+GET {{host}}/ping
+
+> {%
+    client.test("never closed", function () {});

@@ -1,0 +1,11 @@
+description = "ijhttp's short -r for --report"
+args = ["{bin}", "-r", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 0, relay = 64 }
+
+[[expected_differences]]
+path = "exit"
+reason = "relay has no -r alias (usage error 64). Write --report"
+
+[[expected_differences]]
+path = "report"
+reason = "relay stops before running and writes no report"

@@ -1,0 +1,7 @@
+description = "A flag neither tool knows"
+args = ["{bin}", "--bogus", "requests.http"]
+exit = { ijhttp = 2, relay = 64 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "Usage errors: ijhttp (picocli) exits 2, relay exits 64 (§9)"

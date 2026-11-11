@@ -1,0 +1,7 @@
+description = "--report directly before the .http file: both tools take the file as the value of --report"
+args = ["{bin}", "-V", "host={host}", "--report", "requests.http"]
+exit = { ijhttp = 2, relay = 64 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "Both fail the same way: ijhttp takes requests.http as report path and then misses its files (exit 2), relay takes it as report format (invalid value, exit 64). Put --report after the files or before another flag"

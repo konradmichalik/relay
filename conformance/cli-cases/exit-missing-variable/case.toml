@@ -1,0 +1,7 @@
+description = "An undefined {{variable}} in the URL"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 1, relay = 3 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "ijhttp sends {{name}} literally and fails with URISyntaxException (exit 1); relay stops with resolve.missing_variable (exit 3, §13 Missing variables)"

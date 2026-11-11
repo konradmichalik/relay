@@ -1,0 +1,11 @@
+description = "--report=<dir> puts the report into another folder"
+args = ["{bin}", "--report=out", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 0, relay = 64 }
+
+[[expected_differences]]
+path = "exit"
+reason = "relay's --report takes a format (junit or json), the folder is --report-dir: --report=out is a usage error (64). Write --report --report-dir out, see report-dir-relay-syntax"
+
+[[expected_differences]]
+path = "report"
+reason = "relay stops before running and writes no report"

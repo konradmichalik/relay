@@ -1,0 +1,4 @@
+description = "{{$env.NAME}} with relay's --allow-env NAME"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]
+relay_args = ["{bin}", "--report", "--allow-env", "CONFORMANCE_CLI_VALUE", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 0, relay = 0 }

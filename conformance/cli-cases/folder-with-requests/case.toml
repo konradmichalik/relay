@@ -1,0 +1,11 @@
+description = "A folder with .http files as the path"
+args = ["{bin}", "--report", "-V", "host={host}", "api"]
+exit = { ijhttp = 2, relay = 0 }
+
+[[expected_differences]]
+path = "exit"
+reason = "ijhttp accepts only files (exit 2); relay runs every .http file in the folder. relay is a superset, scripts written for ijhttp never pass folders"
+
+[[expected_differences]]
+path = "report"
+reason = "ijhttp stops before running and writes no report"

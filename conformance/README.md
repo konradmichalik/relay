@@ -74,3 +74,60 @@ Differences print as path plus both values; equal differences at several indexes
 - Requests carry `Accept: */*` and `Accept-Encoding: br, deflate, gzip, x-gzip` by default.
 - Globals persist across the files of one run.
 - The exit code is `0` when all requests were sent and all checks passed, `1` otherwise.
+
+## CLI cases
+
+`conformance/run.sh --cli [case …]` runs the cases in `cli-cases/` (local `ijhttp` only, about 15 seconds per case). Each case calls both binaries with the same arguments from a copy of its directory, with a fresh echo server, and compares exit status, the files the run created and the JUnit structure. The summary and the exit code work as in the request suite; an exit code that does not match the pinned one fails the case.
+
+```toml
+description = "What the case shows"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]   # {bin}: `ijhttp` or `relay run`
+relay_args = ["{bin}", "--report", "--report-dir", "out", "…"]        # optional: the relay spelling, to show the flag change
+exit = { ijhttp = 0, relay = 0 }                                     # pinned exit codes
+mkdir = ["empty"]                                                    # optional: empty folders to create
+
+[[expected_differences]]
+path = "exit.code"
+reason = "Why"
+```
+
+`{host}` is the echo server, `{closed}` a free port nobody listens on. Runs see `CONFORMANCE_CLI_VALUE=from-env` in their environment. `cli-cases/expected.toml` holds the differences every case may show (JUnit suite names, classnames and raw counts).
+
+Normalised form: `exit` (`zero`, `code`) and `report` with `files` (created by the run, relative to its working directory) and `junit`: `suiteNames`, `classnames`, `totals` (summed testsuite attributes), `failedTests` and `requests`, keyed `<file stem>#<key>` as in the request suite, each with `outcome` (`sent`, `error` when it was not sent, `handler-failed`) and the tests with their status. `ijhttp`'s `Response`, `Request Validation` and `Response Handler` testcases set the outcome; in relay's JUnit an `<error>` or `<failure>` whose `type` is an error kind does.
+
+## Switching from ijhttp to relay in CI
+
+Results of `run.sh --cli` with `ijhttp` 2025.2: 32 cases, 1 identical, 31 with expected differences only.
+
+| `ijhttp` invocation | With relay | Case |
+|---|---|---|
+| `ijhttp …` | `relay run …`. A bare `relay file.http` is an unknown subcommand (64) | all |
+| `--env`, `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--flag=value`, `-Vname=value` | Unchanged | `env-flags`, `env-flags-equals` |
+| `-v`, `-p`, `--env-variables`, `--private-env-variables` | Not accepted (64): write `--env-file`, `--private-env-file`, `-V`, `-P` | `env-short-flags-unchanged`, `env-short-flags` |
+| `-L BASIC\|HEADERS\|VERBOSE`, `--log-level=…` | Unchanged (log text differs, §13 Output) | `log-*` |
+| `--report` (JUnit at `reports/report.xml`) | Unchanged, same location | `exit-pass`, `report-structure` |
+| `--report=<dir>` | `--report --report-dir <dir>`; `--report=<dir>` is read as a format (64) | `report-dir`, `report-dir-relay-syntax` |
+| `-r` | `--report` (64 otherwise) | `report-short-flag` |
+| `--report file.http` | Fails in both: `ijhttp` takes the file as report path (2), relay as format (64). Put `--report` after the files or before another flag | `report-before-file` |
+| `--no-progress` | Drop it (64 otherwise) | `no-progress` |
+| `{{$env.NAME}}` in files | Add `--allow-env NAME` (otherwise exit 3, `resolve.env_not_allowed`) | `env-access`, `env-access-allowed` |
+| `--insecure`, `--proxy`, `-D`, `--connect-timeout`, `-t`, `--js` | Not accepted (64); relay reads `HTTP(S)_PROXY` | not covered |
+
+Exit codes: `0` and non-zero agree in every case except the ones below. A script that only checks `$? -ne 0` keeps working; one that tests for `1` must accept relay's 1, 2, 3 and 64 (§9).
+
+| Situation | `ijhttp` | relay | Case |
+|---|---|---|---|
+| All passed | 0 | 0 | `exit-pass` |
+| Failed check, handler exception | 1 | 1 | `exit-failed-check`, `exit-handler-exception` |
+| Connection refused | 1 | 2 | `exit-transport-error` |
+| Request line without URL | 1 | 3 | `exit-parse-error` |
+| Undefined variable | 1 (sent literally) | 3 | `exit-missing-variable` |
+| Header without colon, unclosed handler | **0** (ignored) | **3** | `parse-lenient` |
+| Unknown environment | 1 (sent with `{{host}}`) | 64 | `exit-unknown-env` |
+| Missing env file, missing `.http` file, unknown flag | 2 | 64 | `exit-missing-env-file`, `exit-missing-file`, `unknown-flag` |
+| `--env` without `--env-file` | **2** | **0** (lookup next to the file) | `env-lookup` |
+| Empty folder | 2 | 64 | `exit-empty-folder` |
+| File without requests | **0** | **64** | `exit-no-requests` |
+| Folder with `.http` files | **2** | **0** | `folder-with-requests` |
+
+JUnit: same file and location; a testsuite per file, named `requests` by `ijhttp` and `requests.http` by relay; classnames `http.Ping_ok` against `requests.http#Ping ok`. `ijhttp` writes `Response` and `Response Handler` testcases for every request, so its counts are higher; relay writes one testcase per check and one `<error>` per request that was not sent, and none for a sent request without checks. Per request, outcome and test results match in every case.

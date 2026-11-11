@@ -1,0 +1,7 @@
+description = "--env-file points to a file that does not exist"
+args = ["{bin}", "--report", "--env", "dev", "--env-file", "missing.env.json", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 2, relay = 64 }
+
+[[expected_differences]]
+path = "exit.code"
+reason = "ijhttp exits 2 (\"Environment file does not exist\"); relay exits 64, its usage-error code. Both are non-zero and stop before any request"
