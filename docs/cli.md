@@ -43,11 +43,11 @@ Every file is read, parsed and given its environment before the first request is
 |---|---|
 | `<PATHS>...` | Files or folders, in this order |
 | `-e`, `--env <ENV>` | Environment from the env files, see [Environments](#environments-and-env-files) |
-| `--env-file <FILE>` | Public env file instead of the lookup |
-| `--private-env-file <FILE>` | Private env file instead of the lookup |
-| `-V name=value` | Variable, repeatable |
-| `-P name=value` | Private variable, repeatable, masked in output |
-| `--report [junit\|json]` | Write `report.xml` (JUnit, the default) or `report.json` into the report folder |
+| `-v`, `--env-file <FILE>` | Public env file instead of the lookup |
+| `-p`, `--private-env-file <FILE>` | Private env file instead of the lookup |
+| `-V`, `--env-variables name=value` | Variable, repeatable |
+| `-P`, `--private-env-variables name=value` | Private variable, repeatable, masked in output |
+| `-r`, `--report [junit\|json]` | Write `report.xml` (JUnit, the default) or `report.json` into the report folder. JUnit has a `Response` testcase per request, carrying the error when it was not sent, then one per check |
 | `--report-dir <DIR>` | Report folder, default `reports` (relative to the current directory) |
 | `--json` | Print the JSON report on stdout instead of the summary |
 | `--allow-env [NAMES]` | Allow `{{$env.NAME}}`: all variables, or a comma-separated list |
@@ -55,7 +55,9 @@ Every file is read, parsed and given its environment before the first request is
 | `--yes` | Send writing requests to a production environment without asking |
 | `--production-pattern <WORDS>` | Words that mark a production environment, default `prod\|production\|live` |
 | `--show-secrets` | Print private values instead of `***` |
+| `--bail` | Stop after the first request that does not pass |
 | `-L`, `--log-level <LEVEL>` | Log each exchange above its result: `BASIC`, `HEADERS` or `VERBOSE` |
+| `--no-progress` | Accepted for `ijhttp` scripts and ignored |
 
 The JSON format is described in [`output-schema.md`](output-schema.md). Reports are written even when requests fail; the summary ends with `Report: <path>`. The report file is not written through a symlink.
 
@@ -235,7 +237,7 @@ Redirects are followed unless the request has `# @no-redirect`. A redirect from 
 
 ## Migrating from ijhttp
 
-For most CI scripts, replace the binary name. What changes:
+For most CI scripts, replace `ijhttp` with `relay run`; the `ijhttp` short flags `-v`, `-p`, `-r`, `--env-variables`, `--private-env-variables` and `--no-progress` are accepted. What changes:
 
 | `ijhttp` | relay |
 |---|---|

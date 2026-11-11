@@ -103,13 +103,13 @@ Results of `run.sh --cli` with `ijhttp` 2025.2: 32 cases, 1 identical, 31 with e
 |---|---|---|
 | `ijhttp …` | `relay run …`. A bare `relay file.http` is an unknown subcommand (64) | all |
 | `--env`, `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--flag=value`, `-Vname=value` | Unchanged | `env-flags`, `env-flags-equals` |
-| `-v`, `-p`, `--env-variables`, `--private-env-variables` | Not accepted (64): write `--env-file`, `--private-env-file`, `-V`, `-P` | `env-short-flags-unchanged`, `env-short-flags` |
+| `-v`, `-p`, `--env-variables`, `--private-env-variables` | Unchanged (aliases of `--env-file`, `--private-env-file`, `-V`, `-P`) | `env-short-flags-unchanged`, `env-short-flags` |
 | `-L BASIC\|HEADERS\|VERBOSE`, `--log-level=…` | Unchanged (log text differs, §13 Output) | `log-*` |
 | `--report` (JUnit at `reports/report.xml`) | Unchanged, same location | `exit-pass`, `report-structure` |
 | `--report=<dir>` | `--report --report-dir <dir>`; `--report=<dir>` is read as a format (64) | `report-dir`, `report-dir-relay-syntax` |
-| `-r` | `--report` (64 otherwise) | `report-short-flag` |
+| `-r` | Unchanged (alias of `--report`) | `report-short-flag` |
 | `--report file.http` | Fails in both: `ijhttp` takes the file as report path (2), relay as format (64). Put `--report` after the files or before another flag | `report-before-file` |
-| `--no-progress` | Drop it (64 otherwise) | `no-progress` |
+| `--no-progress` | Unchanged (accepted and ignored) | `no-progress` |
 | `{{$env.NAME}}` in files | Add `--allow-env NAME` (otherwise exit 3, `resolve.env_not_allowed`) | `env-access`, `env-access-allowed` |
 | `--insecure`, `--proxy`, `-D`, `--connect-timeout`, `-t`, `--js` | Not accepted (64); relay reads `HTTP(S)_PROXY` | not covered |
 
@@ -130,4 +130,4 @@ Exit codes: `0` and non-zero agree in every case except the ones below. A script
 | File without requests | **0** | **64** | `exit-no-requests` |
 | Folder with `.http` files | **2** | **0** | `folder-with-requests` |
 
-JUnit: same file and location; a testsuite per file, named `requests` by `ijhttp` and `requests.http` by relay; classnames `http.Ping_ok` against `requests.http#Ping ok`. `ijhttp` writes `Response` and `Response Handler` testcases for every request, so its counts are higher; relay writes one testcase per check and one `<error>` per request that was not sent, and none for a sent request without checks. Per request, outcome and test results match in every case.
+JUnit: same file and location; a testsuite per file, named `requests` by `ijhttp` and `requests.http` by relay; classnames `http.Ping_ok` against `requests.http#Ping ok`. Both write a `Response` testcase for every request, carrying the error when it was not sent. `ijhttp` adds a `Response Handler` testcase to every request, so its counts are higher; relay adds one testcase per check and a failure for a handler that threw. Per request, outcome and test results match in every case.

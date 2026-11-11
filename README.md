@@ -1,6 +1,6 @@
 # relay
 
-A calm, fast client for `.http` files in the JetBrains HTTP Client dialect. The `.http` files in your repository already describe your API, but running them headless means `ijhttp` and a JDK, and the GUI clients want everything imported into their own format. relay runs the same files as they are, as one static binary, with `ijhttp`-compatible flags and exit codes so CI scripts can switch by changing the binary name. A desktop app on the same Rust core follows later; this repository currently ships the CLI.
+A calm, fast client for `.http` files in the JetBrains HTTP Client dialect. The `.http` files in your repository already describe your API, but running them headless means `ijhttp` and a JDK, and the GUI clients want everything imported into their own format. relay runs the same files as they are, as one static binary, with `ijhttp`-compatible flags and exit codes so CI scripts can switch by calling `relay run` instead. A desktop app on the same Rust core follows later; this repository currently ships the CLI.
 
 ## 🔒 Trust commitments
 
@@ -61,7 +61,7 @@ relay run api/ --env ci --json > result.json  # JSON on stdout, with schemaVersi
 
 When a run has several kinds of failure, `3` wins over `2`, and `2` over `1`. Output is plain when piped, with `NO_COLOR` or with `CI=true`.
 
-Coming from `ijhttp`: replace the binary name, add `--allow-env` if your files use `{{$env.NAME}}`, and pass `--report junit` instead of `--report=<dir>`. See [Migrating from ijhttp](docs/cli.md#migrating-from-ijhttp).
+Coming from `ijhttp`: replace `ijhttp` with `relay run`, add `--allow-env` if your files use `{{$env.NAME}}`, and pass `--report --report-dir <dir>` instead of `--report=<dir>`. See [Migrating from ijhttp](docs/cli.md#migrating-from-ijhttp).
 
 ## 📚 Documentation
 
