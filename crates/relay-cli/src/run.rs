@@ -72,6 +72,9 @@ pub struct RunArgs {
     /// Show values from the private env file, `-P` and `$env.*` instead of `***`.
     #[arg(long)]
     show_secrets: bool,
+    /// Stop after the first request that does not pass.
+    #[arg(long)]
+    bail: bool,
     /// Log each request and response above its result: BASIC, HEADERS or VERBOSE.
     #[arg(short = 'L', long = "log-level", value_enum, ignore_case = true)]
     log_level: Option<LogLevel>,
@@ -159,6 +162,7 @@ fn options(args: &RunArgs, workspace_root: PathBuf) -> RunOptions {
         allow_outside_workspace: args.allow_outside_workspace,
         show_secrets: args.show_secrets,
         capture: args.log_level.map(LogLevel::capture).unwrap_or_default(),
+        bail: args.bail,
         ..RunOptions::new(workspace_root)
     }
 }

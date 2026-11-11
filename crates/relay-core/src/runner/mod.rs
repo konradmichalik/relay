@@ -21,7 +21,7 @@ use std::time::{Instant, SystemTime};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::engine::Engine;
 use crate::env::{EnvError, EnvFiles, EnvSet, load_env};
-use crate::report::{RequestResult, RunSummary};
+use crate::report::{Outcome, RequestResult, RunSummary};
 use crate::resolve::{AllowEnv, ResolveContext, Trust};
 use crate::syntax::{ParsedFile, Request, RequestStatus};
 
@@ -48,6 +48,8 @@ pub struct RunOptions {
     pub cancel: CancelToken,
     /// How much of each exchange the results keep for a log.
     pub capture: Capture,
+    /// Stop after the first request that does not pass (`--bail`).
+    pub bail: bool,
 }
 
 impl RunOptions {
@@ -65,6 +67,7 @@ impl RunOptions {
             show_secrets: false,
             cancel: CancelToken::default(),
             capture: Capture::None,
+            bail: false,
         }
     }
 }
@@ -300,7 +303,7 @@ impl<E: Engine> Runner<E> {
         let mut ctx = prepared.ctx.clone();
         let mut skipped = 0;
         for step in steps(&prepared.parsed) {
-            if self.options.cancel.is_cancelled() {
+            if self.options.cancel.is_cancelled() || session.bailed {
                 skipped += usize::from(matches!(step, Step::Request(_)));
                 continue;
             }
@@ -312,7 +315,9 @@ impl<E: Engine> Runner<E> {
                 Step::Request(request) => request,
             };
             ctx.globals.clone_from(&session.globals);
-            results.push(execute::run_request(&self.engine, &file, request, &ctx, session).await);
+            let result = execute::run_request(&self.engine, &file, request, &ctx, session).await;
+            session.bailed = self.options.bail && result.outcome() != Outcome::Passed;
+            results.push(result);
         }
         skipped
     }

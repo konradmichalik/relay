@@ -631,3 +631,17 @@ fn show_secrets_turns_masking_off() {
         assert!(text.contains("token=SUPERSECRET"), "{name}: {text}");
     }
 }
+
+#[test]
+fn bail_stops_after_the_first_request_that_does_not_pass() {
+    let ws = Workspace::new(&format!("{FAILING}\n{FAILING}\n{PASSING}"));
+
+    let out = ws.relay(&["run", "api.http", "--env", "local", "--bail", "--json"]);
+    let all = ws.relay(&["run", "api.http", "--env", "local", "--json"]);
+
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
+    let all: serde_json::Value = serde_json::from_slice(&all.stdout).expect("json");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(json["run"]["counts"]["requests"], 1);
+    assert_eq!(all["run"]["counts"]["requests"], 3);
+}

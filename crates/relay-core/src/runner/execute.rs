@@ -32,6 +32,8 @@ pub(super) struct Session {
     pub jar: CookieJar,
     /// OAuth tokens fetched in this run, reused while valid.
     pub tokens: TokenCache,
+    /// Set with `--bail` once a request did not pass; no further request starts.
+    pub bailed: bool,
 }
 
 /// Effective environment values: private wins over public, as in variable lookup.
