@@ -1,0 +1,250 @@
+# Command line interface `relay`
+
+`relay` runs `.http` files in the JetBrains HTTP Client dialect without a GUI. Flags shared with `ijhttp` keep its names. This page describes the behaviour of the current build; `relay <command> --help` prints the same flag list.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| [`relay run`](#relay-run) | Run files or folders, report the results |
+| [`relay send`](#relay-send) | Send one request, print the response |
+| [`relay check`](#relay-check) | Parse and resolve without sending (lint) |
+| [`relay import curl`](#relay-import-curl) | Turn a curl command into a `.http` request |
+| [`relay completions`](#relay-completions) | Print a shell completion script |
+
+`relay --version` prints `relay <version>`, `relay --help` the command list. `relay` without a command does nothing and exits `0`. Opening a folder in the desktop app (`relay .`, `relay open <path>`) is not available yet; a bare path is an unknown subcommand and exits `64`.
+
+`--color auto|always|never` is accepted by every command, see [Output](#output).
+
+## Exit codes
+
+| Code | Meaning | Error kinds |
+|---|---|---|
+| `0` | All requests sent, all checks passed | |
+| `1` | At least one check failed | `script.*` (reported as a failed check) |
+| `2` | Transport error in at least one request | `transport.*` |
+| `3` | Parse or resolve error in at least one request | `parse.*`, `resolve.*` |
+| `64` | Usage error, detected before any request is sent | `usage.*`, unknown flags |
+| `130` | Interrupted with Ctrl+C | |
+
+When a run ends with several kinds of failure, the most severe wins: `3` over `2` over `1`. `64` and `130` end a run on their own. Errors that end a command before or outside a report are printed on stderr, prefixed with `relay:`.
+
+## `relay run`
+
+```bash
+relay run api/ --env staging --report junit
+```
+
+Runs `.http` and `.rest` files in the order given; folders are expanded to the files below them, sorted by path. Folders named `node_modules`, `vendor`, `target` and `var` are not searched. Requests run one after another; `client.global` values, global headers, OAuth tokens and cookies carry over across all files of one run.
+
+Every file is read, parsed and given its environment before the first request is sent, so usage errors (unknown environment, unreadable file, broken env file) exit `64` with nothing sent. Paths that contain no request exit `64` with `usage.no_requests` and write no report.
+
+| Flag | Behaviour |
+|---|---|
+| `<PATHS>...` | Files or folders, in this order |
+| `-e`, `--env <ENV>` | Environment from the env files, see [Environments](#environments-and-env-files) |
+| `--env-file <FILE>` | Public env file instead of the lookup |
+| `--private-env-file <FILE>` | Private env file instead of the lookup |
+| `-V name=value` | Variable, repeatable |
+| `-P name=value` | Private variable, repeatable, masked in output |
+| `--report [junit\|json]` | Write `report.xml` (JUnit, the default) or `report.json` into the report folder |
+| `--report-dir <DIR>` | Report folder, default `reports` (relative to the current directory) |
+| `--json` | Print the JSON report on stdout instead of the summary |
+| `--allow-env [NAMES]` | Allow `{{$env.NAME}}`: all variables, or a comma-separated list |
+| `--allow-outside-workspace` | Allow body, handler and `>>` files outside the workspace |
+| `--yes` | Send writing requests to a production environment without asking |
+| `--production-pattern <WORDS>` | Words that mark a production environment, default `prod\|production\|live` |
+| `--show-secrets` | Print private values instead of `***` |
+| `-L`, `--log-level <LEVEL>` | Log each exchange above its result: `BASIC`, `HEADERS` or `VERBOSE` |
+
+The JSON format is described in [`output-schema.md`](output-schema.md). Reports are written even when requests fail; the summary ends with `Report: <path>`. The report file is not written through a symlink.
+
+Ctrl+C stops the run after the current request, prints the partial summary with `cancelled, N requests not run`, writes requested reports and exits `130`. A second Ctrl+C exits `130` at once.
+
+Response handlers (`> {% %}` and `> file.js`) run after each response; the JavaScript API is listed in [`script-api.md`](script-api.md).
+
+## `relay send`
+
+```bash
+relay send api/books.http#list --env local
+relay send api/books.http:12 --raw | jq .
+```
+
+Sends one request and prints the status line, headers, a blank line and the body; JSON bodies are pretty-printed. Response handlers are not run. Exit codes follow the table above; the HTTP status does not change the exit code.
+
+The target selects the request:
+
+| Target | Selects |
+|---|---|
+| `file#name` | The request with that name or title; duplicates as `name#2` |
+| `file#3` | The third request in the file |
+| `file:12` | The request that contains line 12 |
+| `file` | The only request in the file |
+
+An unknown name exits `64` with `usage.unknown_request`, an ambiguous one with `usage.ambiguous_request`; both list the candidates with their lines.
+
+| Flag | Behaviour |
+|---|---|
+| `--raw` | Print only the response body bytes, unchanged |
+| `--as-curl` | Print the equivalent `curl` command instead of sending |
+| `--yes`, `--production-pattern` | As for `run`, for this one request |
+| `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--allow-env`, `--allow-outside-workspace` | As for `run` |
+
+`--as-curl` prints secrets unmasked, because copying the command is its purpose, and writes a note to stderr when the command contains private values.
+
+## `relay check`
+
+```bash
+relay check api/ --env staging
+```
+
+Parses and resolves every request without network access and prints one line per problem, `file:line severity kind message` (a source snippet on a terminal), followed by a summary. Exits `3` when there is at least one error, `0` with warnings only, `64` for usage errors.
+
+Takes `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--allow-env` and `--allow-outside-workspace` with the same rules as `run`.
+
+Heuristics, because nothing runs:
+
+- A missing variable is a warning instead of an error when a handler of an earlier request in the same check contains `client.global.set("<name>"` with that name (also with `'` or a backtick). The scan is textual; computed names are not recognised.
+- `{{$auth.token(...)}}` and `{{$auth.idToken(...)}}` are reported as warnings, because `check` acquires no tokens.
+
+## `relay import curl`
+
+```bash
+relay import curl 'curl -X POST https://example.test/books -H "Content-Type: application/json" -d "{\"title\":\"Dune\"}"'
+pbpaste | relay import curl --to api/books.http
+```
+
+Prints a request block titled `### Imported from curl`, or appends it to the file given with `--to` (created if missing, separated by one blank line). Without a command argument the command is read from stdin. The command is split like a POSIX shell would (quotes, `$'…'`, backslash line continuations) and must start with `curl`; otherwise the exit is `64` with `usage.invalid_curl`.
+
+| curl flag | Becomes |
+|---|---|
+| `-X`, `--request` | Method; otherwise `GET`, `POST` with a body, `HEAD` with `-I` |
+| `-H`, `--header` | Header; `-H 'Name:'` removes a header curl would add |
+| `-d`, `--data`, `--data-ascii`, `--data-binary`, `--data-raw`, `--data-urlencode` | Body, several joined with `&`; `@file` becomes `< file` |
+| `--json` | Body plus the JSON headers curl adds |
+| `-F`, `--form`, `--form-string` | `multipart/form-data` body with boundary `WebAppBoundary` |
+| `-u`, `--user` | `Authorization: Basic user password` |
+| `--oauth2-bearer` | `Authorization: Bearer <token>` |
+| `-A`, `--user-agent`, `-e`, `--referer` | `User-Agent`, `Referer` |
+| `-b`, `--cookie` | `Cookie` header when the value contains `=`; cookie files are skipped |
+| `-G`, `--get` | Data moved into the query |
+| `--url`, positional URL | URL; further URLs are skipped |
+
+Other flags (`-k`, `-L`, `--compressed`, `-o`, `-x`, timeouts and more) are skipped with a note on stderr, so an import never fails on them.
+
+## `relay completions`
+
+```bash
+relay completions zsh > "${fpath[1]}/_relay"
+relay completions bash > ~/.local/share/bash-completion/completions/relay
+relay completions fish > ~/.config/fish/completions/relay.fish
+```
+
+Prints a completion script for `zsh`, `bash` or `fish` on stdout. It completes subcommands, flags and flag values. Request names inside `.http` files are not completed yet.
+
+## Output
+
+| Situation | Output |
+|---|---|
+| Terminal | Colours and source snippets for diagnostics |
+| `NO_COLOR` set (any value) | No colours, snippets kept |
+| `CI=true` or stdout not a terminal | Plain text, no escape codes |
+| `--color always` / `--color never` | Overrides the detection |
+
+Colour always repeats what a glyph or word already says; plain output is the same text without escape codes.
+
+`--json` prints the JSON report on stdout and replaces the human summary; `--report json` writes the same document to `reports/report.json`. Both carry `schemaVersion`.
+
+`-L` logs each exchange above its result, `>` for what was sent and `<` for what came back:
+
+| Level | Content |
+|---|---|
+| `BASIC` | Request line and status |
+| `HEADERS` | Plus headers |
+| `VERBOSE` | Plus bodies, cut at 64 KiB |
+
+`# @no-log` does not affect this log, as in `ijhttp`.
+
+## Environments and env files
+
+Env files are `http-client.env.json` (public) and `http-client.private.env.json` (private). For each `.http` file relay looks in the file's folder, then each parent folder up to the workspace root; the nearest file of each kind wins, and the two kinds are found independently. `--env-file` and `--private-env-file` replace the lookup.
+
+- Without `--env` no file values apply.
+- An unknown environment exits `64` with `usage.unknown_environment` and lists the available names.
+- A private value replaces the public value of the same top-level name; nested objects are not merged.
+- `$shared` is an environment like any other, not a set of shared defaults.
+- A discovered env file that resolves outside the workspace (a symlink) is refused with `usage.env_file_outside_workspace`; pass it explicitly to use it.
+
+`ijhttp` 2025.2 does no lookup and requires `--env-file` or `--private-env-file` with `--env`; relay accepts both forms.
+
+## Variables
+
+Precedence, highest first, as observed in `ijhttp` 2025.2:
+
+1. In-place variables (`@name = value`), file-wide
+2. Globals set by handlers (`client.global.set`)
+3. `-P`
+4. Private env file
+5. `-V`
+6. Public env file
+
+The first source that defines a top-level name wins; `{{api.base}}` is not looked up further down when a higher source defines `api` without `base`.
+
+A missing variable fails the request with `resolve.missing_variable` (exit `3`). `ijhttp` sends `{{name}}` literally instead. Inside `< file` bodies relay keeps undefined names literally, like `ijhttp`.
+
+## Workspace trust
+
+A `.http` file can read files (`< path`, `> handler.js`), write files (`>>`) and read the environment (`{{$env.NAME}}`). relay limits this per file, without stored trust:
+
+- The workspace root of a file is the nearest folder containing `.git`, otherwise the file's folder.
+- Below `vendor/` or `node_modules/` the root narrows to the package folder (`vendor/acme/` for `vendor/acme/pkg/x.http`), so a dependency cannot read the project around it.
+- File references outside the root (absolute paths, `..`, symlinks) fail with `resolve.path_outside_workspace` (exit `3`) unless `--allow-outside-workspace` is given.
+- `{{$env.NAME}}` fails with `resolve.env_not_allowed` (exit `3`) and names the variables unless `--allow-env` (all) or `--allow-env NAME,OTHER` allows them.
+
+Both checks happen before the request is sent.
+
+## Production guard
+
+An environment counts as production when one of the words in `--production-pattern` (default `prod|production|live`) stands on its own in its name, case-insensitively: `prod`, `Production`, `prod-eu` and `eu_live` match, `product` and `preprod` do not. The pattern is a `|`-separated word list, not a regular expression.
+
+When a run against such an environment contains `POST`, `PUT`, `PATCH` or `DELETE`, relay asks once on a terminal (`Send 2 writing requests (POST, DELETE) to production environment "prod"? [y/N]`). Only `y` or `yes` confirms. Without a terminal it needs `--yes`. A missing or declined confirmation exits `64` with `usage.production_confirmation_required` before anything is sent. `relay send` asks the same way for its one request.
+
+## Masking
+
+Values from the private env file, from `-P`, from `$env.*` and OAuth tokens are shown as `***` in the summary, the log, reports and error messages, unless `run --show-secrets` is given. Masking works by value, including URL-encoded forms. Values shorter than 4 characters are not masked, and a secret a handler copies into a global is not masked.
+
+## OAuth 2.0
+
+`{{$auth.token("id")}}` and `{{$auth.idToken("id")}}` use the `Security.Auth` configuration from the env files. Supported: `Mock` and `OAuth2` with the Client Credentials and Password grants, including custom request parameters and headers. Tokens are fetched before the request that needs them and cached for the run per auth id. An id from the private file wins over the same id in the public file. An unknown id fails with `resolve.unknown_auth`, an unsupported grant with `resolve.unsupported_auth_grant`, a failed token request with `resolve.auth_failed`. Interactive grants (Authorization Code, Device, Implicit) are not available in the CLI.
+
+## Cookies
+
+One cookie jar per run, shared across files and redirects. `# @no-cookie-jar` stops storing that response's cookies; stored cookies are still sent, as in `ijhttp`. Host-only cookies stay with their host.
+
+## Redirects
+
+Redirects are followed unless the request has `# @no-redirect`. A redirect from `https` to `http` fails with `transport.insecure_redirect`, and `Proxy-Authorization` is dropped on cross-origin hops.
+
+## Response redirects `>>` and `>>!`
+
+`>> out.json` writes the response body to the first free name (`out.json`, `out-1.json`, …); `>>! out.json` overwrites. Every response is written, errors included. Paths are trust-checked before sending and never written through a symlink. `{{$projectRoot}}` is the workspace root and `{{$historyFolder}}` is `<workspace root>/.idea/httpRequests`. A failed write is `resolve.unwritable_file`; the response is still reported.
+
+## Proxy
+
+`http_proxy`, `https_proxy`, `all_proxy` and `no_proxy` are read from the environment (lowercase wins over uppercase). Only `http://` proxy URLs are supported; https goes through `CONNECT`. macOS system proxy settings are not read.
+
+## Migrating from ijhttp
+
+For most CI scripts, replace the binary name. What changes:
+
+| `ijhttp` | relay |
+|---|---|
+| `--report=reports` (folder as value) | `--report` or `--report junit`, folder with `--report-dir` (default `reports`) |
+| `--env` requires `--env-file` | `--env` alone looks up env files next to the `.http` file |
+| `{{$env.NAME}}` always readable | Needs `--allow-env` or `--allow-env NAME` |
+| Files outside the project readable | Need `--allow-outside-workspace` |
+| Exit `1` for every failure | `1` failed check, `2` transport, `3` parse or resolve, `64` usage |
+| Missing variables sent as `{{name}}` | Request fails with exit `3` |
+| Writing requests to `prod` run unasked | Need `--yes` without a terminal |
+
+Scripts that check `exit != 0` keep working; scripts that compare against `1` need to accept `2` and `3`. Compatibility measurements against `ijhttp` 2025.2 are in [`conformance/README.md`](../conformance/README.md) and in §13 of [`implementation.md`](implementation.md).
