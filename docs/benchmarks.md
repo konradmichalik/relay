@@ -39,12 +39,12 @@ Measured on 2026-11-11, same machine, locally built unsigned bundle (commit `fbe
 | Cold start until the workspace is opened (`fixtures`, 10 runs) | median 422.7 ms, min 388.5 ms, max 439.9 ms | Cold start to interactive window < 500 ms | met |
 | Cold start with the 200-file workspace (10 runs) | median 431.0 ms, max 533.0 ms | < 500 ms | met at the median |
 | Open a workspace with 200 `.http` files, app running (10 runs) | median 99.0 ms, min 77.1 ms, max 113.0 ms, the URL handoff included | < 200 ms to sidebar | met |
-| Render 1 MB JSON (pretty), Playwright WebKit against the IPC mock (16 renders) | median 237 ms, max 260 ms | < 100 ms to first paint | **missed** |
+| Render 1 MB JSON (pretty), Playwright WebKit against the IPC mock (8 renders) | median 89 ms, max 97 ms; before the fix median 237 ms | < 100 ms to first paint | met, with little margin |
 | Idle memory, one window, `fixtures` open (30 samples over 60 s) | median 126 MiB, max 251 MiB: app 31 MiB, WebContent 58 to 73 MiB, Networking 7 MiB, GPU 22 to 167 MiB | < 150 MB | met at the median, GPU process spikes above |
 | App bundle size (`relay.app`) | 11.8 MiB | < 20 MB | met |
 
 - Start times run from `open` to the app writing `workspace-opened`, after the folder scan, the outlines of all files and the environments; the sidebar paint after that is not included. The 200 synthetic files have about 270 lines and 28 requests each, built from `fixtures/project`.
-- 1 MB JSON: the panel renders the first 256 KB as about 36,000 highlighted `<span>`s. `formatJson` takes about 5 ms of that in Node, so the DOM is the cost. Each send also fetches and renders the body twice. Measured in Playwright's WebKit 2336 with a patched `fetch` that returns the body, from the panel's `fetch` to the frame after the JSON is in the DOM.
+- 1 MB JSON: the panel renders the first 256 KB, about 36,000 highlighted tokens; `formatJson` takes about 5 ms of that. The first measurement (237 ms) built one Svelte block per token and fetched every body twice. `response/jsonDom.ts` now writes the tokens as plain DOM nodes in blocks of 200 lines with `content-visibility: auto`, so only the visible blocks are laid out (138 ms with plain DOM nodes alone, 258 ms when appending chunks per frame, because every chunk re-laid out the whole `<pre>`). Measured in Playwright's WebKit 2336 with a patched `fetch` that returns the body, from the panel's `fetch` to the frame after the JSON is in the DOM.
 - Memory: `footprint` over the app process and the three WebKit processes it started. The GPU process alternates between about 22 MiB and 167 MiB while the window sits idle; the cause is not analysed yet.
 
 ```bash
