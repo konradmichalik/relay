@@ -1,15 +1,16 @@
 //! Reading, saving and comparing editor files against the disk (concept §6.3, "External
 //! changes"), and what the sidebar shows of a workspace.
 
+use std::fs::OpenOptions;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use relay_core::env::{EnvFiles, load_env};
 use relay_core::paths::{canonical_or_same, replace_file};
 use relay_core::runner::ProductionPattern;
 use relay_core::workspace::{ContentHash, EnvFileKind, ExternalChange, WorkspaceScan};
 
-use crate::dto::{Environment, OpenedFile, SaveResult};
+use crate::dto::{CommandError, Environment, OpenedFile, SaveResult};
 
 pub fn hash(bytes: &[u8]) -> String {
     ContentHash::of(bytes).to_hex()
@@ -57,6 +58,52 @@ fn split(path: &Path) -> io::Result<(&Path, &str)> {
         .and_then(|n| n.to_str())
         .ok_or_else(invalid)?;
     Ok((dir, name))
+}
+
+/// Creates the empty request file `relative` below `root`, with missing folders. Only `.http`
+/// and `.rest` names, never outside the root (no `..`, no absolute path, no symlinked folder
+/// leading out), never over an existing file.
+pub fn create(root: &Path, relative: &str) -> Result<PathBuf, CommandError> {
+    let name = Path::new(relative);
+    if !matches!(
+        name.extension().and_then(|e| e.to_str()),
+        Some("http" | "rest")
+    ) {
+        return Err(CommandError::new(
+            "usage.invalid_file_name",
+            format!("{relative} is not a .http or .rest file"),
+        ));
+    }
+    let outside = || {
+        CommandError::new(
+            "resolve.path_outside_workspace",
+            format!("{relative} is outside the open folder"),
+        )
+    };
+    if !name
+        .components()
+        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    {
+        return Err(outside());
+    }
+    let path = root.join(name);
+    let dir = path.parent().unwrap_or(root);
+    let existing = dir.ancestors().find(|d| d.exists()).unwrap_or(root);
+    if !canonical_or_same(existing).starts_with(canonical_or_same(root)) {
+        return Err(outside());
+    }
+    let unwritable = |error: io::Error| {
+        CommandError::new("usage.unwritable_file", format!("{relative}: {error}"))
+    };
+    std::fs::create_dir_all(dir).map_err(unwritable)?;
+    match OpenOptions::new().write(true).create_new(true).open(&path) {
+        Ok(_) => Ok(path),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(CommandError::new(
+            "usage.file_exists",
+            format!("{relative} already exists"),
+        )),
+        Err(error) => Err(unwritable(error)),
+    }
 }
 
 /// Same rule as `relay_core::workspace::external_change`, with the hash the view holds as hex.
@@ -180,6 +227,37 @@ mod tests {
                 .is_symlink()
         );
         assert_eq!(std::fs::read_to_string(&target).expect("read"), "new\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn new_files_are_created_inside_the_root_only() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().canonicalize().expect("root");
+        let outside = tempfile::tempdir().expect("outside");
+        std::os::unix::fs::symlink(outside.path(), root.join("link")).expect("symlink");
+        let kind = |relative: &str| create(&root, relative).expect_err(relative).kind;
+
+        let created = create(&root, "api/new/books.http").expect("created");
+
+        assert_eq!(created, root.join("api/new/books.http"));
+        assert_eq!(std::fs::read_to_string(&created).expect("read"), "");
+        assert!(create(&root, "./other.rest").is_ok());
+        assert_eq!(kind("api/new/books.http"), "usage.file_exists");
+        assert_eq!(kind("notes.txt"), "usage.invalid_file_name");
+        assert_eq!(kind(""), "usage.invalid_file_name");
+        assert_eq!(kind("../escape.http"), "resolve.path_outside_workspace");
+        assert_eq!(
+            kind("a/../../escape.http"),
+            "resolve.path_outside_workspace"
+        );
+        assert_eq!(kind("/tmp/abs.http"), "resolve.path_outside_workspace");
+        assert_eq!(kind("link/escape.http"), "resolve.path_outside_workspace");
+        assert_eq!(
+            kind("link/deeper/escape.http"),
+            "resolve.path_outside_workspace"
+        );
+        assert!(!outside.path().join("deeper").exists());
     }
 
     #[test]

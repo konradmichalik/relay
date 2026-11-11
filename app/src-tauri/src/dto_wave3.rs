@@ -1,0 +1,187 @@
+//! Payloads of the wave 3 commands (variables, trust, settings, cURL), in the shape of
+//! `app/src/lib/ipc/contract.ts`.
+
+use std::path::Path;
+
+use relay_core::env::Visibility;
+use relay_core::resolve::{self, Explanation};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VariableQuery {
+    pub path: String,
+    pub text: String,
+    pub offset: usize,
+    pub environment: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VariableSourceKind {
+    Inline,
+    Global,
+    PublicEnv,
+    PrivateEnv,
+    Dynamic,
+    ProcessEnv,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VariableSource {
+    pub kind: VariableSourceKind,
+    pub file: Option<String>,
+    pub environment: Option<String>,
+    pub line: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VariableInfo {
+    pub name: String,
+    pub value: Option<String>,
+    pub masked: bool,
+    pub source: Option<VariableSource>,
+    pub overrides: Vec<VariableSource>,
+    pub blocked_by_trust: bool,
+}
+
+impl VariableInfo {
+    /// `file` is the `.http` file the explanation was made for; paths become relative to `root`.
+    pub fn new(explanation: Explanation, file: &Path, root: &Path) -> Self {
+        let source = |s: &resolve::VariableSource| VariableSource::new(s, file, root);
+        Self {
+            source: explanation.source.as_ref().and_then(source),
+            overrides: explanation.overrides.iter().filter_map(source).collect(),
+            name: explanation.name,
+            value: explanation.value,
+            masked: explanation.masked,
+            blocked_by_trust: explanation.blocked_by_trust,
+        }
+    }
+}
+
+impl VariableSource {
+    /// `None` for `-V`/`-P`, which only the CLI sets.
+    fn new(source: &resolve::VariableSource, file: &Path, root: &Path) -> Option<Self> {
+        let plain = |kind| Self {
+            kind,
+            file: None,
+            environment: None,
+            line: None,
+        };
+        Some(match source {
+            resolve::VariableSource::InPlace { span } => Self {
+                file: Some(relative(file, root)),
+                line: Some(span.start.line),
+                ..plain(VariableSourceKind::Inline)
+            },
+            resolve::VariableSource::Env(value) => Self {
+                file: Some(relative(&value.file, root)),
+                environment: Some(value.environment.clone()),
+                ..plain(match value.visibility {
+                    Visibility::Public => VariableSourceKind::PublicEnv,
+                    Visibility::Private => VariableSourceKind::PrivateEnv,
+                })
+            },
+            resolve::VariableSource::Global => plain(VariableSourceKind::Global),
+            resolve::VariableSource::Dynamic | resolve::VariableSource::Auth { .. } => {
+                plain(VariableSourceKind::Dynamic)
+            }
+            resolve::VariableSource::OsEnv => plain(VariableSourceKind::ProcessEnv),
+            resolve::VariableSource::Cli | resolve::VariableSource::CliPrivate => return None,
+        })
+    }
+}
+
+/// `/`-separated below `root`, the path as given otherwise.
+pub fn relative(path: &Path, root: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+        .replace('\\', "/")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustNeeds {
+    pub trusted: bool,
+    pub env_names: Vec<String>,
+    pub outside_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSettings {
+    pub production_pattern: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum CurlImport {
+    Converted { ok: bool, text: String },
+    Failed { ok: bool, message: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use relay_core::env::ValueSource;
+    use std::path::PathBuf;
+
+    #[test]
+    fn sources_serialize_in_the_contract_shape() {
+        let root = Path::new("/w");
+        let private = resolve::VariableSource::Env(ValueSource {
+            file: PathBuf::from("/w/sub/http-client.private.env.json"),
+            environment: "local".to_owned(),
+            visibility: Visibility::Private,
+        });
+        let info = VariableInfo::new(
+            Explanation {
+                name: "host".to_owned(),
+                value: Some("***".to_owned()),
+                masked: true,
+                source: Some(private),
+                overrides: vec![resolve::VariableSource::Cli, resolve::VariableSource::OsEnv],
+                blocked_by_trust: false,
+            },
+            Path::new("/w/api.http"),
+            root,
+        );
+
+        let json = serde_json::to_value(&info).expect("json");
+
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "name": "host",
+                "value": "***",
+                "masked": true,
+                "source": {"kind": "privateEnv", "file": "sub/http-client.private.env.json", "environment": "local", "line": null},
+                "overrides": [{"kind": "processEnv", "file": null, "environment": null, "line": null}],
+                "blockedByTrust": false
+            })
+        );
+    }
+
+    #[test]
+    fn curl_imports_serialize_as_the_contract_union() {
+        let ok = CurlImport::Converted {
+            ok: true,
+            text: "GET http://h\n".to_owned(),
+        };
+        let failed = CurlImport::Failed {
+            ok: false,
+            message: "no URL".to_owned(),
+        };
+        assert_eq!(
+            serde_json::to_value(ok).expect("json"),
+            serde_json::json!({"ok": true, "text": "GET http://h\n"})
+        );
+        assert_eq!(
+            serde_json::to_value(failed).expect("json"),
+            serde_json::json!({"ok": false, "message": "no URL"})
+        );
+    }
+}

@@ -55,6 +55,17 @@ GET {{host}}/catalog/books/missing
     });
 %}
 `,
+  'admin.http': `# Admin endpoints; the token comes from the shell environment, so the folder needs trust.
+### Statistics
+GET {{host}}/admin/stats
+Authorization: Bearer {{$env.API_TOKEN}}
+
+### Import shelves
+POST {{host}}/admin/import
+Content-Type: application/json
+
+< ../shared/body.json
+`,
   'shelves/shelves.http': `# Shelves of the Bookshelf API.
 ### Create a shelf
 POST {{host}}/shelves
@@ -68,13 +79,24 @@ GET http://localhost:9/unreachable
 `,
 };
 
-/** Environment values per name; `production` lacks `password` to show the missing-variable state. */
-export const MOCK_ENVIRONMENTS: Record<string, Record<string, string>> = {
-  local: { host: 'http://localhost:8787', password: 'local-secret' },
-  staging: { host: 'https://staging.bookshelf.example', password: 'staging-secret' },
+/** `http-client.env.json` of the mock workspace. */
+export const MOCK_PUBLIC_ENV: Record<string, Record<string, string>> = {
+  local: { host: 'http://127.0.0.1:8787' },
+  staging: { host: 'https://staging.bookshelf.example' },
   production: { host: 'https://bookshelf.example' },
 };
 
-export const MOCK_PRODUCTION_PATTERN = /(^|[^a-z0-9])(prod|production|live)([^a-z0-9]|$)/i;
+/** `http-client.private.env.json`; its `host` overrides the public one in `local`. */
+export const MOCK_PRIVATE_ENV: Record<string, Record<string, string>> = {
+  local: { host: 'http://localhost:8787', password: 'local-secret' },
+  staging: { password: 'staging-secret' },
+};
+
+/** Effective values per environment (private wins); `production` lacks `password` to show the missing-variable state. */
+export const MOCK_ENVIRONMENTS: Record<string, Record<string, string>> = Object.fromEntries(
+  Object.keys(MOCK_PUBLIC_ENV).map((name) => [name, { ...MOCK_PUBLIC_ENV[name], ...MOCK_PRIVATE_ENV[name] }]),
+);
+
+export const MOCK_DEFAULT_PRODUCTION_PATTERN = 'prod|production|live';
 
 export const MOCK_UNPROTECTED_PRIVATE_ENV_FILES = [`${MOCK_ROOT}/shelves/http-client.private.env.json`];

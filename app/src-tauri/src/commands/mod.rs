@@ -3,4 +3,6 @@
 
 pub mod history;
 pub mod run;
+pub mod settings;
+pub mod variables;
 pub mod workspace;

@@ -12,6 +12,7 @@ use relay_core::workspace::{ContentHash, Watcher};
 
 use crate::body_store::BodyStore;
 use crate::dto::LastRun;
+use crate::settings::{self, WorkspaceConfig};
 
 pub struct AppState {
     data_dir: PathBuf,
@@ -31,6 +32,9 @@ pub struct WorkspaceState {
     pub last_run: Mutex<HashMap<PathBuf, LastRun>>,
     /// Dropping it stops watching.
     pub watcher: Mutex<Option<Watcher>>,
+    /// Trust and settings, loaded from `config_path` when the workspace opens.
+    pub config: Mutex<WorkspaceConfig>,
+    pub config_path: PathBuf,
 }
 
 /// A poisoned lock only means another command panicked; the data is still usable.
@@ -38,11 +42,31 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// History folder of the workspace at `root`: a hash of the path, so names from the repository
-/// never become folder names.
-pub fn history_dir(data_dir: &Path, root: &Path) -> PathBuf {
+/// Names the app data of the workspace at `root`: a hash of the path, so names from the
+/// repository never become file or folder names.
+pub fn root_key(root: &Path) -> String {
     let hash = ContentHash::of(root.as_os_str().as_encoded_bytes()).to_hex();
-    data_dir.join("history").join(&hash[..16])
+    hash[..16].to_owned()
+}
+
+pub fn history_dir(data_dir: &Path, root: &Path) -> PathBuf {
+    data_dir.join("history").join(root_key(root))
+}
+
+impl WorkspaceState {
+    /// Applies `change` under one lock, so callers cannot hold the lock themselves and
+    /// deadlock, and concurrent changes do not drop each other. The file is written first, so
+    /// the window never runs with a trust it could not persist.
+    pub fn update_config(
+        &self,
+        change: impl FnOnce(WorkspaceConfig) -> WorkspaceConfig,
+    ) -> std::io::Result<()> {
+        let mut current = lock(&self.config);
+        let next = change(current.clone());
+        settings::save(&self.config_path, &next)?;
+        *current = next;
+        Ok(())
+    }
 }
 
 impl AppState {
@@ -68,12 +92,15 @@ impl AppState {
             return Arc::clone(state);
         }
         lock(&self.bodies).clear();
+        let config_path = settings::config_path(&self.data_dir, &root_key(root));
         let state = Arc::new(WorkspaceState {
             root: root.to_path_buf(),
             history: HistoryStore::new(history_dir(&self.data_dir, root)),
             session: Mutex::new(RunSession::default()),
             last_run: Mutex::new(HashMap::new()),
             watcher: Mutex::new(None),
+            config: Mutex::new(settings::load(&config_path)),
+            config_path,
         });
         *current = Some(Arc::clone(&state));
         state
@@ -121,6 +148,26 @@ mod tests {
         assert_ne!(a, b);
         assert!(!a.display().to_string().contains("client-a"));
         assert_eq!(a.file_name().map(std::ffi::OsStr::len), Some(16));
+    }
+
+    #[test]
+    fn trust_survives_reopening_the_workspace_in_a_new_app_state() {
+        let data = tempfile::tempdir().expect("data");
+        let first = AppState::new(data.path().to_path_buf());
+        let workspace = first.switch_workspace(Path::new("/work/a"));
+        assert!(!lock(&workspace.config).trusted);
+        workspace
+            .update_config(|config| WorkspaceConfig {
+                trusted: true,
+                ..config
+            })
+            .expect("save");
+
+        let again = AppState::new(data.path().to_path_buf()).switch_workspace(Path::new("/work/a"));
+        let other = AppState::new(data.path().to_path_buf()).switch_workspace(Path::new("/work/b"));
+
+        assert!(lock(&again.config).trusted);
+        assert!(!lock(&other.config).trusted);
     }
 
     #[test]

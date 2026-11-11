@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use relay_core::paths::{PathError, trusted_path};
-use relay_core::runner::ProductionPattern;
 use relay_core::workspace::{ExternalChange, read_outline, scan, watch};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
@@ -54,7 +53,7 @@ pub async fn open_workspace(
         ),
         root: scanned.root.display().to_string(),
         files,
-        environments: files::environments(&scanned, &ProductionPattern::default()),
+        environments: files::environments(&scanned, &lock(&workspace.config).production_pattern()),
         unprotected_private_env_files: files::display(&scanned.unprotected_private_env_files()),
     })
 }
@@ -129,9 +128,30 @@ pub async fn external_change(
         .map_err(|error| CommandError::io(&path, &error))
 }
 
+/// Creates an empty request file at `relative_path` below the open folder. The watcher reports
+/// it as `created` like any other new file.
+#[tauri::command]
+pub async fn create_file(
+    state: State<'_, AppState>,
+    relative_path: String,
+) -> Result<HttpFile, CommandError> {
+    let workspace = state
+        .workspace()
+        .ok_or_else(|| CommandError::new("usage.no_workspace", "no folder is open"))?;
+    let path = files::create(&workspace.root, &relative_path)?;
+    Ok(HttpFile {
+        relative: crate::dto_wave3::relative(&path, &workspace.root),
+        path: path.display().to_string(),
+        read_only: false,
+        outside_root: false,
+        request_count: 0,
+        last_run: LastRun::NotRun,
+    })
+}
+
 /// File commands only reach files of the open folder, symlinks resolved: the webview must not
 /// be able to read or overwrite arbitrary files (concept §12.1).
-fn inside_workspace(state: &AppState, path: &str) -> Result<PathBuf, CommandError> {
+pub fn inside_workspace(state: &AppState, path: &str) -> Result<PathBuf, CommandError> {
     let workspace = state
         .workspace()
         .ok_or_else(|| CommandError::new("usage.no_workspace", "no folder is open"))?;

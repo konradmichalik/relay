@@ -1,0 +1,125 @@
+//! Per-workspace trust and settings (concept §12.1, §6.3), kept in the app data folder, never in
+//! the repository: `workspaces/<root key>.json`, the same hashed key as the history folder.
+
+use std::path::{Path, PathBuf};
+
+use relay_core::paths::replace_file;
+use relay_core::resolve::AllowEnv;
+use relay_core::runner::{ProductionPattern, RunOptions};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorkspaceConfig {
+    /// Trusted workspaces may read `$env.*` and files outside the workspace root.
+    pub trusted: bool,
+    /// `None` means the default pattern `prod|production|live`.
+    pub production_pattern: Option<String>,
+}
+
+impl WorkspaceConfig {
+    /// The stored pattern, or the default when none is stored or it no longer parses.
+    pub fn production_pattern(&self) -> ProductionPattern {
+        self.production_pattern
+            .as_deref()
+            .and_then(|pattern| ProductionPattern::parse(pattern).ok())
+            .unwrap_or_default()
+    }
+
+    /// Trust widens what a run may read; untrusted keeps the defaults of `relay run`.
+    pub fn apply_trust(&self, options: RunOptions) -> RunOptions {
+        if !self.trusted {
+            return options;
+        }
+        RunOptions {
+            allow_env: AllowEnv::All,
+            allow_outside_workspace: true,
+            ..options
+        }
+    }
+}
+
+pub fn config_path(data_dir: &Path, root_key: &str) -> PathBuf {
+    data_dir.join("workspaces").join(format!("{root_key}.json"))
+}
+
+/// A missing or unreadable file means an untrusted workspace with default settings.
+pub fn load(path: &Path) -> WorkspaceConfig {
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+pub fn save(path: &Path, config: &WorkspaceConfig) -> std::io::Result<()> {
+    let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file path");
+    let dir = path.parent().ok_or_else(invalid)?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(invalid)?;
+    std::fs::create_dir_all(dir)?;
+    let json = serde_json::to_vec_pretty(config).map_err(std::io::Error::other)?;
+    replace_file(dir, name, &json).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_config_loads_back_and_a_missing_one_is_untrusted() {
+        let data = tempfile::tempdir().expect("data");
+        let path = config_path(data.path(), "0123456789abcdef");
+        assert_eq!(load(&path), WorkspaceConfig::default());
+        let config = WorkspaceConfig {
+            trusted: true,
+            production_pattern: Some("customer-a|prd".to_owned()),
+        };
+
+        save(&path, &config).expect("save");
+
+        assert_eq!(load(&path), config);
+        assert!(path.ends_with("workspaces/0123456789abcdef.json"));
+    }
+
+    #[test]
+    fn a_corrupt_file_falls_back_to_the_defaults() {
+        let data = tempfile::tempdir().expect("data");
+        let path = config_path(data.path(), "key");
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("mkdir");
+        std::fs::write(&path, "{not json").expect("write");
+
+        assert_eq!(load(&path), WorkspaceConfig::default());
+    }
+
+    #[test]
+    fn trust_opens_env_and_outside_paths_only_when_trusted() {
+        let options = RunOptions::new(PathBuf::from("/w"));
+        let untrusted = WorkspaceConfig::default().apply_trust(options.clone());
+        let trusted = WorkspaceConfig {
+            trusted: true,
+            ..WorkspaceConfig::default()
+        }
+        .apply_trust(options);
+
+        assert_eq!(untrusted.allow_env, AllowEnv::None);
+        assert!(!untrusted.allow_outside_workspace);
+        assert_eq!(trusted.allow_env, AllowEnv::All);
+        assert!(trusted.allow_outside_workspace);
+    }
+
+    #[test]
+    fn the_stored_pattern_replaces_the_default() {
+        let custom = WorkspaceConfig {
+            production_pattern: Some("customer-a".to_owned()),
+            ..WorkspaceConfig::default()
+        }
+        .production_pattern();
+        let default = WorkspaceConfig::default().production_pattern();
+
+        assert!(custom.matches("customer-a"));
+        assert!(!custom.matches("production"));
+        assert!(default.matches("production"));
+    }
+}

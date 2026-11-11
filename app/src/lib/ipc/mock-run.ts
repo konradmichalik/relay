@@ -19,6 +19,8 @@ export interface MockBody {
 
 export interface MockSession {
   globals: Map<string, string>;
+  /** Workspace trust: `$env.*` fails the request without it, as in the app. */
+  trusted: boolean;
 }
 
 export interface StepOutcome {
@@ -73,6 +75,10 @@ export function simulate(step: MockStep, env: Record<string, string>, session: M
   const result = emptyResult(step.planned);
   if (step.request.status === 'incomplete') {
     return { result: { ...result, error: { kind: 'parse.header_missing_colon', message: `line ${step.request.line}: request has syntax errors` } }, response: null, body: null };
+  }
+  if (!session.trusted && step.request.block.includes('{{$env.')) {
+    const message = `line ${step.request.line}: \`$env\` reads the environment; trust this folder first`;
+    return { result: { ...result, error: { kind: 'resolve.env_not_allowed', message } }, response: null, body: null };
   }
   const missing = missingVariables(step.request, env, session);
   if (missing.length > 0) {

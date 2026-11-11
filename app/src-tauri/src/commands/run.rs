@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::dto::{CommandError, RunPaths, SendRequest, StartError, StartResult};
 use crate::execution::{self, Job};
-use crate::state::{AppState, WorkspaceState};
+use crate::state::{AppState, WorkspaceState, lock};
 
 /// Sends the request at `index` of the unsaved `text`. Refusals (production guard, missing
 /// variables, usage errors) return `started: false` and send nothing.
@@ -84,9 +84,10 @@ pub async fn run_paths(
         Ok(plan) => plan,
         Err(error) => return Ok(start_error(&error).into()),
     };
+    let pattern = lock(&workspace.config).production_pattern();
     if let Some(error) = production_guard(
         environment.as_deref(),
-        &ProductionPattern::default(),
+        &pattern,
         plan.writing_methods(),
         request.confirmed_production,
     ) {
@@ -115,14 +116,14 @@ pub async fn cancel_run(state: State<'_, AppState>, run_id: String) -> Result<()
     Ok(())
 }
 
-fn open_workspace(state: &AppState) -> Result<Arc<WorkspaceState>, CommandError> {
+pub fn open_workspace(state: &AppState) -> Result<Arc<WorkspaceState>, CommandError> {
     state
         .workspace()
         .ok_or_else(|| CommandError::new("usage.no_workspace", "no workspace is open"))
 }
 
-/// Workspace trust (M2-15) is not stored yet, so every workspace is untrusted: no `$env.*`,
-/// no files outside the workspace root (`RunOptions::new` defaults).
+/// Trusted workspaces may read `$env.*` and files outside the root; untrusted ones keep the
+/// defaults of `relay run` (concept §12.1).
 fn runner(
     workspace: &WorkspaceState,
     environment: Option<String>,
@@ -130,12 +131,22 @@ fn runner(
 ) -> Result<Runner<HttpEngine>, StartError> {
     let engine =
         HttpEngine::new().map_err(|error| StartError::new("transport.setup", error.to_string()))?;
-    let options = RunOptions {
+    Ok(Runner::new(
+        engine,
+        run_options(workspace, environment, cancel),
+    ))
+}
+
+pub fn run_options(
+    workspace: &WorkspaceState,
+    environment: Option<String>,
+    cancel: &CancelToken,
+) -> RunOptions {
+    lock(&workspace.config).apply_trust(RunOptions {
         environment,
         cancel: cancel.clone(),
         ..RunOptions::new(workspace.root.clone())
-    };
-    Ok(Runner::new(engine, options))
+    })
 }
 
 fn refusal(
@@ -144,13 +155,8 @@ fn refusal(
     environment: Option<&str>,
     confirmed: bool,
 ) -> Option<StartError> {
-    production_guard(
-        environment,
-        &ProductionPattern::default(),
-        plan.writing_methods(),
-        confirmed,
-    )
-    .or_else(|| {
+    let pattern = lock(&workspace.config).production_pattern();
+    production_guard(environment, &pattern, plan.writing_methods(), confirmed).or_else(|| {
         // A run in progress holds the session; its requests report missing variables themselves.
         let session = workspace.session.try_lock().ok()?;
         missing_variables(plan.missing_variables(&session), environment)

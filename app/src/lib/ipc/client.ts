@@ -8,6 +8,8 @@ import type { Ipc, RunEvent, StartResult } from './contract';
 export const WORKSPACE_EVENT = 'workspace-event';
 /** Emitted by native menu items; kept in sync with `MENU_EVENT` in `src-tauri/src/menu.rs`. */
 export const MENU_EVENT = 'menu';
+/** Emitted by the launch handoff (`relay open`, `relay://open`) with the absolute path to open. */
+export const OPEN_REQUEST_EVENT = 'open-request';
 const BODY_PROTOCOL = 'relay-body';
 
 function channel(onEvent: (event: RunEvent) => void): Channel<RunEvent> {
@@ -35,4 +37,18 @@ export const tauriIpc: Ipc = {
   bodyUrl: (source) => convertFileSrc(bodyPath(source), BODY_PROTOCOL),
   onWorkspaceEvent: (listener) => listen(WORKSPACE_EVENT, (event) => listener(event.payload as Parameters<typeof listener>[0])),
   onMenu: (listener) => listen<string>(MENU_EVENT, (event) => listener(event.payload)),
+  explainVariable: (query) => invoke('explain_variable', { query }),
+  trustNeeds: () => invoke('trust_needs'),
+  setTrust: (trusted) => invoke('set_trust', { trusted }),
+  workspaceSettings: () => invoke('workspace_settings'),
+  saveWorkspaceSettings: (settings) => invoke('save_workspace_settings', { settings }),
+  importCurl: (command) => invoke('import_curl', { command }),
+  createFile: (relativePath) => invoke('create_file', { relativePath }),
+  onOpenRequest: async (listener) => {
+    const unlisten = await listen<string>(OPEN_REQUEST_EVENT, (event) => listener(event.payload));
+    // A cold start's path arrives before the webview listens; the app keeps it until taken.
+    const pending = await invoke<string | null>('take_open_request');
+    if (pending !== null) listener(pending);
+    return unlisten;
+  },
 };

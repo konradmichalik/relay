@@ -191,6 +191,64 @@ export interface StartError {
 
 export type StartResult = { started: true; runId: string } | { started: false; error: StartError };
 
+// Wave 3 (M2-04 variables, M2-07 settings, M2-09 launch, M2-12 cURL, M2-15 trust).
+
+export type VariableSourceKind =
+  | 'inline' // `@name = value` in the file
+  | 'global' // `client.global.set` in this window's session
+  | 'publicEnv'
+  | 'privateEnv'
+  | 'dynamic' // `$uuid`, `$timestamp`, …
+  | 'processEnv' // `$env.NAME`, needs workspace trust
+  | 'request'; // `{{request.…}}` style references resolved at send time
+
+export interface VariableSource {
+  kind: VariableSourceKind;
+  /** Env file or `.http` file the value comes from, relative to the workspace root. */
+  file: string | null;
+  environment: string | null;
+  /** 1-based line in `file` when known. */
+  line: number | null;
+}
+
+/** What `{{name}}` resolves to, for the hover popover and ⌘I (concept §6.3). */
+export interface VariableInfo {
+  name: string;
+  /** `null` when missing or not known before sending (dynamic, request references). Private values are masked as `***`. */
+  value: string | null;
+  masked: boolean;
+  /** The winning source; `null` when the variable is missing. */
+  source: VariableSource | null;
+  /** Lower-precedence sources this value overrides, highest first. */
+  overrides: VariableSource[];
+  /** `$env.NAME` in an untrusted workspace. */
+  blockedByTrust: boolean;
+}
+
+export interface VariableQuery {
+  path: string;
+  text: string;
+  /** Byte offset in `text` inside or right after `{{name}}`. */
+  offset: number;
+  environment: string | null;
+}
+
+/** What workspace trust would unlock for the open folder (M2-15 prompt). */
+export interface TrustNeeds {
+  trusted: boolean;
+  /** `$env.NAME` names used in the workspace's `.http` files, sorted. */
+  envNames: string[];
+  /** Referenced files outside the workspace (bodies, handlers, `>>` targets), relative or absolute as written. */
+  outsidePaths: string[];
+}
+
+export interface WorkspaceSettings {
+  /** Words that mark an environment as production, `|`-separated (default `prod|production|live`). */
+  productionPattern: string;
+}
+
+export type CurlImport = { ok: true; text: string } | { ok: false; message: string };
+
 export interface Ipc {
   openWorkspace(root: string): Promise<Workspace>;
   /** Native folder picker; `null` when cancelled. */
@@ -212,4 +270,20 @@ export interface Ipc {
 
   onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): Promise<() => void>;
   onMenu(listener: (commandId: string) => void): Promise<() => void>;
+
+  /** Value, source and overrides of the variable at `offset`; `null` when the offset is not in a variable. */
+  explainVariable(query: VariableQuery): Promise<VariableInfo | null>;
+  /** Trust of the open folder and what it would unlock. */
+  trustNeeds(): Promise<TrustNeeds>;
+  /** Grants or revokes trust for the open folder; stored per workspace in app data. */
+  setTrust(trusted: boolean): Promise<void>;
+  workspaceSettings(): Promise<WorkspaceSettings>;
+  /** Rejects with `usage.invalid_production_pattern` for an empty or invalid pattern. */
+  saveWorkspaceSettings(settings: WorkspaceSettings): Promise<void>;
+  /** Turns a pasted `curl …` command into `.http` request text (`relay import` logic). */
+  importCurl(command: string): Promise<CurlImport>;
+  /** Creates an empty `.http` file inside the open folder; rejects when it exists or is outside. */
+  createFile(relativePath: string): Promise<HttpFile>;
+  /** `relay open <path>` / `relay://open?path=…` asked this app to open a folder or file. */
+  onOpenRequest(listener: (path: string) => void): Promise<() => void>;
 }

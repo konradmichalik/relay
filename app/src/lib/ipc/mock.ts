@@ -2,6 +2,7 @@
 // Tauri client's behaviour: the same event order, the production guard, missing variables before
 // sending, globals that persist across sends, `@no-log`, history oldest first.
 import type {
+  CurlImport,
   ExternalChange,
   FileOutline,
   History,
@@ -15,12 +16,17 @@ import type {
   SaveResult,
   SendRequest,
   StartResult,
+  TrustNeeds,
+  VariableInfo,
+  VariableQuery,
   Workspace,
   WorkspaceEvent,
+  WorkspaceSettings,
 } from './contract';
-import { MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_PRODUCTION_PATTERN, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
+import { MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
+import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
 
 const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -45,13 +51,15 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export class MockIpc implements Ipc {
   private readonly disk = new Map<string, string>();
-  private readonly session: MockSession = { globals: new Map() };
+  private readonly session: MockSession = { globals: new Map(), trusted: false };
   private readonly runBodies = new Map<string, MockBody>();
   private readonly historyBodies = new Map<string, MockBody>();
   private readonly historyEntries = new Map<string, HistoryEntry[]>();
   private readonly cancelled = new Set<string>();
   private readonly workspaceListeners = new Set<(event: WorkspaceEvent) => void>();
   private readonly lastRun = new Map<string, 'passed' | 'failed'>();
+  private readonly openListeners = new Set<(path: string) => void>();
+  private productionPattern = MOCK_DEFAULT_PRODUCTION_PATTERN;
   private readonly stepDelayMs: number;
   private runCounter = 0;
 
@@ -74,7 +82,7 @@ export class MockIpc implements Ipc {
       root,
       name: root.split('/').filter(Boolean).pop() ?? root,
       files,
-      environments: Object.keys(MOCK_ENVIRONMENTS).map((name) => ({ name, production: MOCK_PRODUCTION_PATTERN.test(name) })),
+      environments: Object.keys(MOCK_ENVIRONMENTS).map((name) => ({ name, production: this.isProduction(name) })),
       unprotectedPrivateEnvFiles: MOCK_UNPROTECTED_PRIVATE_ENV_FILES,
     };
   }
@@ -156,6 +164,52 @@ export class MockIpc implements Ipc {
     return () => {};
   }
 
+  async explainVariable(query: VariableQuery): Promise<VariableInfo | null> {
+    const { text, offset, environment } = query;
+    return explainMock({ text, offset, environment, file: this.relative(query.path), globals: this.session.globals, trusted: this.session.trusted });
+  }
+
+  async trustNeeds(): Promise<TrustNeeds> {
+    return mockTrustNeeds([...this.disk.values()], this.session.trusted);
+  }
+
+  async setTrust(trusted: boolean): Promise<void> {
+    this.session.trusted = trusted;
+  }
+
+  async workspaceSettings(): Promise<WorkspaceSettings> {
+    return { productionPattern: this.productionPattern };
+  }
+
+  async saveWorkspaceSettings(settings: WorkspaceSettings): Promise<void> {
+    const parsed = parsePattern(settings.productionPattern);
+    if (typeof parsed !== 'function') throw parsed;
+    this.productionPattern = settings.productionPattern;
+  }
+
+  async importCurl(command: string): Promise<CurlImport> {
+    return mockImportCurl(command);
+  }
+
+  async createFile(relativePath: string): Promise<HttpFile> {
+    const relative = relativePath.replace(/^(\.\/)+/, '');
+    const refused = checkNewFile(relative, (name) => this.disk.has(`${MOCK_ROOT}/${name}`));
+    if (refused) throw refused;
+    const path = `${MOCK_ROOT}/${relative}`;
+    this.simulateExternalWrite(path, '');
+    return { path, relative, readOnly: false, outsideRoot: false, requestCount: 0, lastRun: 'notRun' };
+  }
+
+  async onOpenRequest(listener: (path: string) => void): Promise<() => void> {
+    this.openListeners.add(listener);
+    return () => this.openListeners.delete(listener);
+  }
+
+  /** Test and demo hook: `relay open <path>` asked the app to open `path`. */
+  simulateOpenRequest(path: string): void {
+    for (const listener of this.openListeners) listener(path);
+  }
+
   /** Test and demo hook: another program wrote `text` to `path`. */
   simulateExternalWrite(path: string, text: string): void {
     const existed = this.disk.has(path);
@@ -165,7 +219,7 @@ export class MockIpc implements Ipc {
   }
 
   private guard(steps: MockStep[], environment: string | null, confirmed: boolean): StartResult | null {
-    if (confirmed || environment === null || !MOCK_PRODUCTION_PATTERN.test(environment)) return null;
+    if (confirmed || environment === null || !this.isProduction(environment)) return null;
     const writingMethods = steps
       .filter((step) => step.request.status === 'complete')
       .map((step) => step.request.method.toUpperCase())
@@ -223,6 +277,11 @@ export class MockIpc implements Ipc {
     const path = `${MOCK_ROOT}/${result.file}`;
     const failed = result.error !== null || result.checks.some((check) => check.status === 'failed');
     this.lastRun.set(path, failed ? 'failed' : 'passed');
+  }
+
+  private isProduction(environment: string): boolean {
+    const matches = parsePattern(this.productionPattern);
+    return typeof matches === 'function' && matches(environment);
   }
 
   private env(environment: string | null): Record<string, string> {
