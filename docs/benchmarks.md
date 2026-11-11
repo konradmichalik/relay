@@ -30,7 +30,7 @@ Baseline numbers for M1-14 (`docs/implementation.md` §5), compared with the per
 | Overhead per request, `relay run` vs. one curl process | (38.8 − 25.4) / 31 = 0.43 ms; earlier run 1.1 ms. Includes relay startup, parsing, resolving and the handlers | < 5 ms | met |
 | `ijhttp` on the same files, 5 runs | 4.72 ± 0.98 s, peak memory about 309 MiB | none | reference: relay is about 120 times faster end to end |
 
-Not measurable yet, because the app does not exist before M2: cold start to interactive window, `relay .` handoff (script in [`relay open` handoff](#relay-open-handoff-d13)), opening a workspace with 200 files, rendering 1 MB of JSON, idle memory and bundle size.
+Not measured yet: cold start to interactive window, opening a workspace with 200 files, rendering 1 MB of JSON, idle memory and bundle size.
 
 ## Reproduce
 
@@ -56,7 +56,14 @@ The script needs macOS and the bundled app installed (for example in `/Applicati
 
 Timing: with `RELAY_TRACE_OPEN=<file>` set, `relay open` appends `cli-start <unix µs>` and forwards the variable to an app it starts (`open --env`); the app appends `app-received <unix µs>` after it has focused the window and emitted `open-request`. The wall clock is used because the two timestamps come from different processes. The result includes CLI startup, `open`, Launch Services and the Apple Event, but not the frontend opening the folder, so the cold number is a lower bound for "interactive". Quitting uses an Apple Event, which may ask once for Automation permission for the terminal.
 
-Not measured yet: the numbers need an installed, signed or locally built bundle, which the M2-09 build did not install.
+Result on 2026-11-11 (Apple M4 Pro, macOS 27.0.1, locally built unsigned bundle in `/Applications`, 10 runs each):
+
+| Case | Min | Median | Max | Target |
+|---|---|---|---|---|
+| App running | 46.1 ms | 65.2 ms | 84.0 ms | < 100 ms |
+| Cold start | 263.4 ms | 279.3 ms | 309.7 ms | < 500 ms |
+
+Both cases meet the target, so the URL scheme stays the only handoff path and no socket is added.
 
 ## Caveats
 
