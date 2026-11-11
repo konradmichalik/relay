@@ -35,6 +35,8 @@ enum Command {
     Check(commands::check::CheckArgs),
     /// Turn a request from another tool into `.http` text.
     Import(commands::import::ImportArgs),
+    /// Print a shell completion script for subcommands and flags.
+    Completions(commands::completions::CompletionsArgs),
 }
 
 fn main() -> ExitCode {
@@ -54,6 +56,7 @@ fn main() -> ExitCode {
         Some(Command::Send(args)) => ExitCode::from(commands::send::execute(&args)),
         Some(Command::Check(args)) => ExitCode::from(commands::check::execute(&args, style)),
         Some(Command::Import(args)) => ExitCode::from(commands::import::execute(&args)),
+        Some(Command::Completions(args)) => ExitCode::from(commands::completions::execute(&args)),
         None => ExitCode::SUCCESS,
     }
 }

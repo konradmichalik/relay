@@ -1,6 +1,7 @@
-//! `send`, `check` and `import`, plus what they share: env and trust flags, diagnostics output.
+//! `send`, `check`, `import` and `completions`, plus what they share: env and trust flags, diagnostics output.
 
 pub mod check;
+pub mod completions;
 pub mod import;
 pub mod send;
 
