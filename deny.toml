@@ -34,6 +34,8 @@ exceptions = [
     { crate = "dtoa-short", allow = ["MPL-2.0"] },
     { crate = "option-ext", allow = ["MPL-2.0"] },
     { crate = "notify", allow = ["CC0-1.0"] },
+    # Linux-only, via tauri-plugin-deep-link > rust-ini > const-random.
+    { crate = "tiny-keccak", allow = ["CC0-1.0"] },
 ]
 
 [bans]

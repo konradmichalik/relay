@@ -1,8 +1,9 @@
-//! `send`, `check`, `import` and `completions`, plus what they share: env and trust flags, diagnostics output.
+//! `send`, `check`, `import`, `open` and `completions`, plus what they share: env and trust flags, diagnostics output.
 
 pub mod check;
 pub mod completions;
 pub mod import;
+pub mod open;
 pub mod send;
 
 use std::collections::{BTreeMap, BTreeSet};

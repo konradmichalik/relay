@@ -10,9 +10,10 @@
 | [`relay send`](#relay-send) | Send one request, print the response |
 | [`relay check`](#relay-check) | Parse and resolve without sending (lint) |
 | [`relay import curl`](#relay-import-curl) | Turn a curl command into a `.http` request |
+| [`relay open`](#relay-open) | Open a folder or file in the desktop app |
 | [`relay completions`](#relay-completions) | Print a shell completion script |
 
-`relay --version` prints `relay <version>`, `relay --help` the command list. `relay` without a command does nothing and exits `0`. Opening a folder in the desktop app (`relay .`, `relay open <path>`) is not available yet; a bare path is an unknown subcommand and exits `64`.
+`relay --version` prints `relay <version>`, `relay --help` the command list. `relay` without a command does nothing and exits `0`. An existing path in place of a command is short for `relay open <path>`; any other unknown command exits `64`.
 
 `--color auto|always|never` is accepted by every command, see [Output](#output).
 
@@ -133,6 +134,25 @@ Prints a request block titled `### Imported from curl`, or appends it to the fil
 | `--url`, positional URL | URL; further URLs are skipped |
 
 Other flags (`-k`, `-L`, `--compressed`, `-o`, `-x`, timeouts and more) are skipped with a note on stderr, so an import never fails on them.
+
+## `relay open`
+
+```bash
+relay open                 # the current folder
+relay open ~/Sites/shop    # a folder
+relay api/auth.http        # short form for an existing path
+```
+
+Hands a folder or file to the desktop app, which shows it as the open workspace. The path defaults to `.`, is resolved to an absolute path with symlinks followed and must exist. The CLI then opens `relay://open?path=<percent-encoded path>`: on macOS with `open -b io.github.konradmichalik.relay`, which starts the app when it is not running, elsewhere with `xdg-open`. Nothing is sent and no file is changed.
+
+A bare path works when it exists and is not a command name: for a folder named `run`, `relay run` is the command and `relay ./run` or `relay open run` opens the folder.
+
+| Exit | When |
+|---|---|
+| `0` | The URL was handed over |
+| `64` | The path does not exist, or no app handles `relay://` (`relay app not found`) |
+
+Line (`file.http:12`), request (`#name`) and environment (`-e`) selection are not supported yet.
 
 ## `relay completions`
 

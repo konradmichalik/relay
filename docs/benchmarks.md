@@ -30,7 +30,7 @@ Baseline numbers for M1-14 (`docs/implementation.md` §5), compared with the per
 | Overhead per request, `relay run` vs. one curl process | (38.8 − 25.4) / 31 = 0.43 ms; earlier run 1.1 ms. Includes relay startup, parsing, resolving and the handlers | < 5 ms | met |
 | `ijhttp` on the same files, 5 runs | 4.72 ± 0.98 s, peak memory about 309 MiB | none | reference: relay is about 120 times faster end to end |
 
-Not measurable yet, because the app does not exist before M2: cold start to interactive window, `relay .` handoff, opening a workspace with 200 files, rendering 1 MB of JSON, idle memory and bundle size.
+Not measurable yet, because the app does not exist before M2: cold start to interactive window, `relay .` handoff (script in [`relay open` handoff](#relay-open-handoff-d13)), opening a workspace with 200 files, rendering 1 MB of JSON, idle memory and bundle size.
 
 ## Reproduce
 
@@ -42,6 +42,21 @@ scripts/bench.sh                           # hyperfine: startup, relay run vs. c
 - `crates/relay-core/benches/core.rs`: parse, resolve and script benches. The 1,000-line file is built from the four `fixtures/project/*.http` files, repeated as whole blocks and padded with comment lines.
 - `crates/relay-core/benches/engine.rs`: `HttpEngine` against `relay_echo_server::spawn` and a raw hyper round trip on a current-thread runtime, the runtime the CLI uses.
 - `scripts/bench.sh` builds the release binaries, starts `relay-echo-server` on `127.0.0.1:18787` (`BENCH_PORT`), runs the fixtures with `--env ci -V host=…`, derives the curl request lists from the `relay run --json` report, and stops the server on exit. Results go to `target/bench/` as Markdown and JSON. `BENCH_RUNS` and `BENCH_IJHTTP_RUNS` set the run counts; ijhttp is skipped when it is not installed.
+
+## `relay open` handoff (D13)
+
+M2-09 measures the `relay://open` handoff against concept §10: window focused < 100 ms with the app running, interactive < 500 ms cold. If the running case misses 100 ms, the `0600` Unix socket of concept §8.1 is added; otherwise the URL scheme stays the only path.
+
+```bash
+(cd app && npm run tauri -- build --bundles app)   # then copy target/release/bundle/macos/relay.app to /Applications
+scripts/measure-open.sh       # MEASURE_RUNS=10, RELAY_BIN=target/release/relay, path argument default fixtures
+```
+
+The script needs macOS and the bundled app installed (for example in `/Applications`), because only Launch Services delivers `relay://` URLs. It quits the app, lets `relay open` start it, then times `MEASURE_RUNS` handoffs with the app running and `MEASURE_RUNS` cold starts, quitting the app before each one.
+
+Timing: with `RELAY_TRACE_OPEN=<file>` set, `relay open` appends `cli-start <unix µs>` and forwards the variable to an app it starts (`open --env`); the app appends `app-received <unix µs>` after it has focused the window and emitted `open-request`. The wall clock is used because the two timestamps come from different processes. The result includes CLI startup, `open`, Launch Services and the Apple Event, but not the frontend opening the folder, so the cold number is a lower bound for "interactive". Quitting uses an Apple Event, which may ask once for Automation permission for the terminal.
+
+Not measured yet: the numbers need an installed, signed or locally built bundle, which the M2-09 build did not install.
 
 ## Caveats
 

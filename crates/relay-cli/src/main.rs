@@ -9,7 +9,7 @@ mod style;
 use std::process::ExitCode;
 
 use clap::error::ErrorKind;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory as _, Parser, Subcommand};
 
 /// Exit code for usage errors, as in `sysexits.h` (`EX_USAGE`).
 pub const EXIT_USAGE: u8 = 64;
@@ -35,12 +35,22 @@ enum Command {
     Check(commands::check::CheckArgs),
     /// Turn a request from another tool into `.http` text.
     Import(commands::import::ImportArgs),
+    /// Open a folder or file in the desktop app; `relay <PATH>` is the short form.
+    Open(commands::open::OpenArgs),
     /// Print a shell completion script for subcommands and flags.
     Completions(commands::completions::CompletionsArgs),
 }
 
 fn main() -> ExitCode {
-    let cli = match Cli::try_parse() {
+    let subcommands: Vec<String> = Cli::command()
+        .get_subcommands()
+        .map(|command| command.get_name().to_owned())
+        .collect();
+    let args =
+        commands::open::route_bare_path(std::env::args_os().collect(), &subcommands, |path| {
+            path.exists()
+        });
+    let cli = match Cli::try_parse_from(args) {
         Ok(cli) => cli,
         Err(err) => {
             let _ = err.print();
@@ -56,6 +66,7 @@ fn main() -> ExitCode {
         Some(Command::Send(args)) => ExitCode::from(commands::send::execute(&args)),
         Some(Command::Check(args)) => ExitCode::from(commands::check::execute(&args, style)),
         Some(Command::Import(args)) => ExitCode::from(commands::import::execute(&args)),
+        Some(Command::Open(args)) => ExitCode::from(commands::open::execute(&args)),
         Some(Command::Completions(args)) => ExitCode::from(commands::completions::execute(&args)),
         None => ExitCode::SUCCESS,
     }

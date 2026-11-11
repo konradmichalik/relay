@@ -5,16 +5,22 @@ mod body_protocol;
 mod body_store;
 mod commands;
 mod dto;
+mod dto_wave3;
 mod execution;
 mod files;
 mod i18n;
+mod launch;
 mod menu;
+mod settings;
 mod state;
 
 use tauri::{App, Emitter, Manager};
 
 fn main() {
     tauri::Builder::default()
+        // No single-instance plugin: macOS hands a relay:// URL to the running app itself, and the
+        // plugin's Linux dependencies are unmaintained (§13).
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol(body_protocol::SCHEME, body_protocol::handle)
         .invoke_handler(tauri::generate_handler![
@@ -28,6 +34,14 @@ fn main() {
             commands::run::run_paths,
             commands::run::cancel_run,
             commands::history::history,
+            commands::workspace::create_file,
+            commands::variables::explain_variable,
+            commands::variables::import_curl,
+            commands::settings::trust_needs,
+            commands::settings::set_trust,
+            commands::settings::workspace_settings,
+            commands::settings::save_workspace_settings,
+            launch::take_open_request,
         ])
         .menu(menu::build)
         .on_menu_event(|app, event| {
@@ -37,6 +51,7 @@ fn main() {
         })
         .setup(|app| {
             app.manage(state::AppState::new(app.path().app_data_dir()?));
+            launch::setup(app);
             register_special_menus(app)
         })
         .run(tauri::generate_context!())
