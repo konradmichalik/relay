@@ -1,7 +1,17 @@
 import { Text } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import type { FileOutline, RequestOutline } from '../ipc/contract';
-import { byteMapper, chipAnchor, lintDiagnostics, minimalChange, requestAt, requestSpans } from './blocks';
+import {
+  byteMapper,
+  charToByte,
+  chipAnchor,
+  cursorPosition,
+  lintDiagnostics,
+  minimalChange,
+  requestAt,
+  requestSpans,
+  revealPosition,
+} from './blocks';
 
 const source = ['@host = example.test', '', '### Login', 'POST {{host}}/login', '', 'GET {{host}}/me', ''].join('\n');
 const doc = Text.of(source.split('\n'));
@@ -70,5 +80,34 @@ describe('minimalChange', () => {
     expect(minimalChange('GET /a\nX: 1', 'GET /b\nX: 1')).toEqual({ from: 5, to: 6, insert: 'b' });
     expect(minimalChange('abc', 'abc')).toBeNull();
     expect(minimalChange('aa', 'aaa')).toEqual({ from: 2, to: 2, insert: 'a' });
+  });
+});
+
+describe('charToByte', () => {
+  it('is the inverse of byteMapper', () => {
+    const text = 'ä€😀x';
+    expect([0, 1, 2, 4, 5].map((pos) => charToByte(text, pos))).toEqual([0, 2, 5, 9, 10]);
+    const toChar = byteMapper(text);
+    expect([0, 1, 2, 4, 5].every((pos) => toChar(charToByte(text, pos)) === pos)).toBe(true);
+    expect(charToByte(text, 99)).toBe(10);
+  });
+});
+
+describe('cursorPosition', () => {
+  it('counts 1-based lines and character columns', () => {
+    const text = Text.of(['GET /', 'X: 😀ü|']);
+    expect(cursorPosition(text, 0)).toEqual({ line: 1, column: 1 });
+    expect(cursorPosition(text, 5)).toEqual({ line: 1, column: 6 });
+    // The emoji is two UTF-16 units but one column.
+    expect(cursorPosition(text, text.line(2).from + 'X: 😀ü'.length)).toEqual({ line: 2, column: 6 });
+  });
+});
+
+describe('revealPosition', () => {
+  it('is the start of the request line', () => {
+    const spans = requestSpans(outline, doc);
+    expect(revealPosition(spans, 0)).toBe(source.indexOf('POST'));
+    expect(revealPosition(spans, 1)).toBe(me);
+    expect(revealPosition(spans, 7)).toBeNull();
   });
 });

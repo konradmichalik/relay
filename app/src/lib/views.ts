@@ -29,6 +29,14 @@ export interface EditorProps {
   onSend: (index: number) => void;
   /** The cursor moved into another request block (or out of all of them). */
   onActiveRequest?: (index: number | null) => void;
+  /** Move the cursor to the start of request `index`; a new `seq` repeats the same index. */
+  reveal?: { index: number; seq: number } | null;
+  /** 1-based cursor position for the status bar. */
+  onCursor?: (line: number, column: number) => void;
+  /** Hover and ⌘I on `{{name}}`; byte offset into the current text. */
+  explainVariable?: (offset: number, text: string) => Promise<import('./ipc/contract').VariableInfo | null>;
+  /** Pasted text that looks like a cURL command; returns the `.http` text to insert, or `null` to paste as is. */
+  convertPaste?: (text: string) => Promise<string | null>;
 }
 
 /** Props of `response/ResponsePanel.svelte`. */

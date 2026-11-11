@@ -119,3 +119,22 @@ export function minimalChange(before: string, after: string): { from: number; to
   }
   return { from: prefix, to: before.length - suffix, insert: after.slice(prefix, after.length - suffix) };
 }
+
+/** UTF-8 byte offset of the UTF-16 offset `pos` in `text`, as the core expects it. */
+export function charToByte(text: string, pos: number): number {
+  const end = Math.max(0, Math.min(pos, text.length));
+  let bytes = 0;
+  for (let i = 0; i < end; i++) bytes += utf8Length(text.charCodeAt(i));
+  return bytes;
+}
+
+/** 1-based line and column of `pos`; the column counts characters, so an emoji is one column. */
+export function cursorPosition(doc: Text, pos: number): { line: number; column: number } {
+  const line = doc.lineAt(pos);
+  return { line: line.number, column: [...line.text.slice(0, pos - line.from)].length + 1 };
+}
+
+/** Start of the request line of request `index`, `null` when the outline does not know it. */
+export function revealPosition(spans: readonly CharSpan[], index: number): number | null {
+  return spans.find((span) => span.index === index)?.requestFrom ?? null;
+}

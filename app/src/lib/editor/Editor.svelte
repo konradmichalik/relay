@@ -8,17 +8,33 @@
   import { onMount } from 'svelte';
   import { t } from '../i18n';
   import type { EditorProps } from '../views';
-  import { lintDiagnostics, minimalChange, requestSpans } from './blocks';
+  import { cursorPosition, lintDiagnostics, minimalChange, requestSpans, revealPosition } from './blocks';
+  import { curlPaste, pasteConverter } from './paste';
   import { activeRequest, requestBlocks, sendHandler, setRequestSpans } from './requestBlocks';
   import { relayTheme } from './theme';
+  import { variableExplainer, variablePopover } from './variablePopover';
 
-  let { path, text, outline, readOnly, onChange, onSend, onActiveRequest }: EditorProps = $props();
+  let {
+    path,
+    text,
+    outline,
+    readOnly,
+    onChange,
+    onSend,
+    onActiveRequest,
+    reveal,
+    onCursor,
+    explainVariable,
+    convertPaste,
+  }: EditorProps = $props();
 
   let host: HTMLDivElement;
   let view: EditorView | undefined = $state();
   let keyboardFocus = $state(false);
   let pointerDown = false;
   let reportedActive: number | null | undefined;
+  let reportedCursor = '';
+  let revealedSeq: number | undefined;
 
   // Marks text pushed in from outside, so it is not echoed back through onChange.
   const external = Annotation.define<boolean>();
@@ -34,6 +50,10 @@
       relayTheme(),
       requestBlocks(),
       sendHandler.of((index) => onSend(index)),
+      variablePopover(),
+      variableExplainer.of((offset, source) => explainVariable?.(offset, source) ?? Promise.resolve(null)),
+      curlPaste(),
+      pasteConverter.of((pasted) => convertPaste?.(pasted) ?? Promise.resolve(null)),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       EditorView.contentAttributes.of({ 'aria-label': t('editor.label') }),
       editable.of(EditorState.readOnly.of(readOnly)),
@@ -46,6 +66,7 @@
           pointerDown = false;
         }
         reportActive(update.state);
+        reportCursor(update.state);
       }),
       EditorView.domEventHandlers({
         mousedown: () => {
@@ -63,6 +84,27 @@
     onActiveRequest?.(index);
   }
 
+  function reportCursor(state: EditorState): void {
+    const { line, column } = cursorPosition(state.doc, state.selection.main.head);
+    const key = `${line}:${column}`;
+    if (key === reportedCursor) return;
+    reportedCursor = key;
+    onCursor?.(line, column);
+  }
+
+  // Off-screen targets are centred; one already visible keeps the scroll position.
+  function revealAt(target: EditorView, pos: number): void {
+    const block = target.lineBlockAt(pos);
+    const scroller = target.scrollDOM;
+    const top = block.top + target.documentTop - scroller.getBoundingClientRect().top;
+    const visible = top >= 0 && top + block.height <= scroller.clientHeight;
+    target.dispatch({
+      selection: { anchor: pos },
+      effects: visible ? [] : EditorView.scrollIntoView(pos, { y: 'center' }),
+    });
+    target.focus();
+  }
+
   function applyOutline(target: EditorView): void {
     const spans = requestSpans(outline, target.state.doc);
     target.dispatch(setDiagnostics(target.state, lintDiagnostics(outline, target.state.doc)), {
@@ -76,6 +118,7 @@
       state: EditorState.create({ doc: text, extensions: extensions() }),
     });
     view = created;
+    reportCursor(created.state);
     return () => created.destroy();
   });
 
@@ -107,6 +150,16 @@
   $effect(() => {
     void outline;
     if (view) applyOutline(view);
+  });
+
+  // Waits for an outline that knows the request, so a reveal sent with a file open still lands.
+  $effect(() => {
+    const target = reveal;
+    if (!view || !target || target.seq === revealedSeq) return;
+    const pos = revealPosition(requestSpans(outline, view.state.doc), target.index);
+    if (pos === null) return;
+    revealedSeq = target.seq;
+    revealAt(view, pos);
   });
 </script>
 
