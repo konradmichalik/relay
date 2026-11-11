@@ -24,11 +24,15 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - `report/`: JSON (`docs/output-schema.md`) and JUnit output, exit codes
   - `exchange.rs`: types passed between resolver, engine and script runtime
 - `crates/relay-cli/`: the `relay` binary (clap); `relay run` in `src/run.rs` (guard, Ctrl+C), `send`/`check`/`import` in `src/commands/`, output in `output.rs`, `style.rs` (colours), `log.rs` (`-L`), `snippet.rs` (miette)
-- `app/`: Tauri 2 + Svelte 5 app (npm). `src/lib/i18n/` holds the message catalogs (en, de; a test fails on missing keys), `src/lib/styles/` the design tokens, `src-tauri/` the crate `relay-app` (menu in `menu.rs`)
+- `app/`: Tauri 2 + Svelte 5 app (npm)
+  - `src/lib/ipc/`: `contract.ts` (the IPC types, documented in `docs/ipc.md`), `client.ts` (Tauri), `mock.ts` (browser and tests, chosen in `index.ts`)
+  - `src/lib/state/` (stores and pure logic), `shell/` (title bar, sidebar, tabs, environments), `editor/` (CodeMirror), `response/` (response panel); shared props in `views.ts`
+  - `src/lib/i18n/` message catalogs (en, de; a test fails on missing keys), `src/lib/styles/` design tokens
+  - `src-tauri/`: crate `relay-app`, commands in `src/commands/`, `relay-body://` in `body_protocol.rs`, menu in `menu.rs`; file commands reach only the open folder
 - `app/lang-http/`: CodeMirror 6 language package for `.http` (Lezer grammar, highlighting only; `src/tokens.ts` mirrors `relay-core/src/syntax`, change both together)
 - `conformance/echo-server/`: echo server for tests and the conformance suite (contract in its README)
 - `fixtures/`: synthetic `.http` files, all checks pass under `ijhttp` and relay
-- `docs/`: concept, implementation plan, output schema, script API inventory
+- `docs/`: concept, implementation plan, output schema, script API inventory, IPC contract (`ipc.md`)
 
 Split `relay-core` into further crates only when a second consumer needs a part of it.
 
@@ -50,6 +54,7 @@ App and editor package (npm, run inside the folder):
 ```bash
 cd app/lang-http && npm ci && npm run check && npm test
 cd app && npm ci && npm run check && npm test && npm run build
+cd app && npm run dev                      # the app in the browser against the IPC mock
 cd app && npm run tauri dev                # the app against the Vite dev server
 ```
 
