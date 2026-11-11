@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use super::model::{CheckStatus, RequestResult, RunSummary};
 
-/// One `<testcase>`: a check, or the request itself when it ended with an error.
+/// One `<testcase>`: the request's `Response`, a check, or a handler that threw.
 struct Case<'a> {
     classname: &'a str,
     name: &'a str,
@@ -55,6 +55,9 @@ fn group_by_file(results: &[RequestResult]) -> Vec<(String, Vec<&RequestResult>)
     suites
 }
 
+/// Like `ijhttp`, every request gets a `Response` testcase that carries the error when it was not sent.
+const RESPONSE: &str = "Response";
+
 fn cases<'a>(results: &[&'a RequestResult]) -> Vec<Case<'a>> {
     let mut cases = Vec::new();
     for result in results {
@@ -62,6 +65,19 @@ fn cases<'a>(results: &[&'a RequestResult]) -> Vec<Case<'a>> {
             .response
             .as_ref()
             .map_or(0.0, |r| r.duration.as_secs_f64());
+        let (script_error, request_error) = match &result.error {
+            Some(error) if error.kind.starts_with("script.") => (Some(error), None),
+            other => (None, other.as_ref()),
+        };
+        cases.push(Case {
+            classname: &result.id,
+            name: RESPONSE,
+            seconds,
+            failure: request_error.map(|error| Failure::Error {
+                kind: &error.kind,
+                message: &error.message,
+            }),
+        });
         for check in &result.checks {
             let failure = (check.status == CheckStatus::Failed).then(|| Failure::Failure {
                 kind: None,
@@ -74,24 +90,15 @@ fn cases<'a>(results: &[&'a RequestResult]) -> Vec<Case<'a>> {
                 failure,
             });
         }
-        if let Some(error) = &result.error {
-            let name = result.name.as_deref().unwrap_or(&result.id);
-            let failure = if error.kind.starts_with("script.") {
-                Failure::Failure {
-                    kind: Some(&error.kind),
-                    message: &error.message,
-                }
-            } else {
-                Failure::Error {
-                    kind: &error.kind,
-                    message: &error.message,
-                }
-            };
+        if let Some(error) = script_error {
             cases.push(Case {
                 classname: &result.id,
-                name,
+                name: result.name.as_deref().unwrap_or(&result.id),
                 seconds,
-                failure: Some(failure),
+                failure: Some(Failure::Failure {
+                    kind: Some(&error.kind),
+                    message: &error.message,
+                }),
             });
         }
     }

@@ -10,4 +10,4 @@ reason = "ijhttp writes classname http.<key> with every character outside [A-Za-
 
 [[expected_differences]]
 path = "report.junit.totals"
-reason = "ijhttp adds synthetic Response and Response Handler testcases to every request and reports transport and parse errors as failures; relay writes one testcase per check plus one per request-level error, as <error>. Per-request outcomes and test results are compared in report.junit.requests"
+reason = "ijhttp adds a Response Handler testcase to every request and reports transport and parse errors as failures; relay writes Response, one testcase per check and one per throwing handler, with request-level errors as <error>. Per-request outcomes and test results are compared in report.junit.requests"

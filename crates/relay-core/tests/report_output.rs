@@ -145,7 +145,7 @@ fn junit_report_escapes_text_and_marks_failures() {
     let xml = to_junit(&summary(vec![result("api/books.http#1"), failing]));
 
     assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"));
-    assert!(xml.contains("<testsuites name=\"relay\" tests=\"3\" failures=\"1\" errors=\"0\""));
+    assert!(xml.contains("<testsuites name=\"relay\" tests=\"5\" failures=\"1\" errors=\"0\""));
     assert!(xml.contains("<testsuite name=\"api/books.http\""));
     assert!(xml.contains("classname=\"api/books.http#2\" name=\"created\""));
     assert!(xml.contains("<failure message=\"expected 201 &amp; got &lt;403&gt;\"/>"));
@@ -159,7 +159,35 @@ fn junit_report_turns_request_errors_into_error_elements() {
     let xml = to_junit(&summary(vec![broken]));
 
     assert!(xml.contains("errors=\"1\""));
-    assert!(xml.contains("<error type=\"transport.refused\" message=\"boom\"/>"));
+    assert!(xml.contains(
+        "name=\"Response\" time=\"0.012\">\n      <error type=\"transport.refused\" message=\"boom\"/>"
+    ));
+}
+
+#[test]
+fn junit_report_has_a_response_testcase_for_every_request() {
+    let mut unchecked = result("api/books.http#2");
+    unchecked.checks.clear();
+    let mut throwing = result("api/books.http#3");
+    throwing.error = Some(error("script.exception"));
+    let xml = to_junit(&summary(vec![
+        result("api/books.http#1"),
+        unchecked,
+        throwing,
+    ]));
+
+    for id in ["#1", "#2", "#3"] {
+        assert!(
+            xml.contains(&format!(
+                "classname=\"api/books.http{id}\" name=\"Response\" time=\"0.012\"/>"
+            )),
+            "{id}: {xml}"
+        );
+    }
+    assert!(
+        xml.contains("tests=\"6\" failures=\"1\" errors=\"0\""),
+        "{xml}"
+    );
 }
 
 #[test]

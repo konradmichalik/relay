@@ -414,6 +414,8 @@ def junit_request(tool, suite, case):
         return key, None
     file, _, name = classname.partition("#")
     key = junit_key(Path(file).stem, f"#{name}" if name.isdigit() else name)
+    if case.get("name") == SYNTHETIC_RESPONSE:
+        return key, "error" if problem is not None else "sent"
     kind = problem.get("type", "") if problem is not None else ""
     if kind.startswith(EXIT_CODE_KINDS):
         return key, "error"
