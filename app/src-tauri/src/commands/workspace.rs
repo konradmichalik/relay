@@ -46,7 +46,7 @@ pub async fn open_workspace(
             last_run: last_run.get(&file.path).copied().unwrap_or(LastRun::NotRun),
         })
         .collect();
-    Ok(Workspace {
+    let opened = Workspace {
         name: scanned.root.file_name().map_or_else(
             || scanned.root.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
@@ -55,7 +55,9 @@ pub async fn open_workspace(
         files,
         environments: files::environments(&scanned, &lock(&workspace.config).production_pattern()),
         unprotected_private_env_files: files::display(&scanned.unprotected_private_env_files()),
-    })
+    };
+    crate::launch::trace("workspace-opened");
+    Ok(opened)
 }
 
 fn start_watching(app: &AppHandle, workspace: &WorkspaceState) {

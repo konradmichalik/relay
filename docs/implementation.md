@@ -198,7 +198,7 @@ Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth 
 - [x] **M2-11 Window variants.** Light/dark tokens with signal colours at ≥ 3:1 against all surfaces, narrow layout (< 1100 px), increased contrast, reduced motion, text size.
 - [x] **M2-12 cURL paste.** Paste cURL into editor → converted request.
 - [ ] **M2-13 Decide D8 and D9** with the running prototype; record results.
-- [ ] **M2-14 Performance check** against concept §10; record numbers. Memory is the sum of the app process and its WebKit processes, measured with `footprint`.
+- [ ] **M2-14 Performance check** *(measured, see docs/benchmarks.md: 1 MB JSON render misses at 237 ms; the GPU process spikes idle memory)* against concept §10; record numbers. Memory is the sum of the app process and its WebKit processes, measured with `footprint`.
 - [x] **M2-15 Workspace trust UI.** Prompt listing blocked `$env.*` names and outside paths, "Trust this folder", revoke in settings, trust stored per workspace in app data.
 
 (M2-06 from 1.2, the switch to `hyper` for phase timings, is obsolete: the engine uses `hyper` from M0.)
@@ -467,6 +467,7 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 - 2026-11-11 · Variable explanation · Uses the resolver's own lookup; values from the private env file, `-P` and `$env` show as `***`, globals equal to a private value too. Env sources carry no line number yet; nested definitions are not shown as a chain. · Reuse of the resolver, no second precedence implementation.
 - 2026-11-11 · Contrast tokens · Light `ok-text` is `#187B42` instead of `#1A7F45`, which reached only 4.42:1 on `bar`. Dark mode uses `#D0342C` for the production fill and title line (≥ 3.3:1 on dark surfaces, white text 5:1). Increased contrast changes lines, muted text and focus width; the dark values are not on the board. A test checks every fill (3:1) and text token (4.5:1) on all surfaces in four variants. · WCAG 1.4.3 and 1.4.11.
 - 2026-11-11 · Licenses · `tiny-keccak` (CC0-1.0, Linux-only via tauri-plugin-deep-link) allowed as a per-crate exception. · Owner decision, same pattern as `notify`.
+- 2026-11-11 · App performance · Measured against concept §10: cold start 423 ms, 200-file workspace 99 ms, idle memory 126 MiB median, bundle 11.8 MiB, all met. Rendering 1 MB of JSON takes 237 ms against < 100 ms, because the panel builds one DOM node per token for 256 KB. · Fix in the response view before M2 closes.
 
 ---
 

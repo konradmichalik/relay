@@ -144,7 +144,7 @@ fn percent_decode(raw: &str) -> Option<String> {
 }
 
 /// Appends `<event> <unix µs>` to the file named in `RELAY_TRACE_OPEN`; off when it is unset.
-fn trace(event: &str) {
+pub fn trace(event: &str) {
     let Some(file) = std::env::var_os(TRACE_VAR) else {
         return;
     };

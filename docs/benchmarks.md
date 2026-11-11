@@ -30,7 +30,27 @@ Baseline numbers for M1-14 (`docs/implementation.md` §5), compared with the per
 | Overhead per request, `relay run` vs. one curl process | (38.8 − 25.4) / 31 = 0.43 ms; earlier run 1.1 ms. Includes relay startup, parsing, resolving and the handlers | < 5 ms | met |
 | `ijhttp` on the same files, 5 runs | 4.72 ± 0.98 s, peak memory about 309 MiB | none | reference: relay is about 120 times faster end to end |
 
-Not measured yet: cold start to interactive window, opening a workspace with 200 files, rendering 1 MB of JSON, idle memory and bundle size.
+### App (M2-14)
+
+Measured on 2026-11-11, same machine, locally built unsigned bundle (commit `fbe1a31` plus the `workspace-opened` trace point).
+
+| Measurement | Result | Concept §10 target | Verdict |
+|---|---|---|---|
+| Cold start until the workspace is opened (`fixtures`, 10 runs) | median 422.7 ms, min 388.5 ms, max 439.9 ms | Cold start to interactive window < 500 ms | met |
+| Cold start with the 200-file workspace (10 runs) | median 431.0 ms, max 533.0 ms | < 500 ms | met at the median |
+| Open a workspace with 200 `.http` files, app running (10 runs) | median 99.0 ms, min 77.1 ms, max 113.0 ms, the URL handoff included | < 200 ms to sidebar | met |
+| Render 1 MB JSON (pretty), Playwright WebKit against the IPC mock (16 renders) | median 237 ms, max 260 ms | < 100 ms to first paint | **missed** |
+| Idle memory, one window, `fixtures` open (30 samples over 60 s) | median 126 MiB, max 251 MiB: app 31 MiB, WebContent 58 to 73 MiB, Networking 7 MiB, GPU 22 to 167 MiB | < 150 MB | met at the median, GPU process spikes above |
+| App bundle size (`relay.app`) | 11.8 MiB | < 20 MB | met |
+
+- Start times run from `open` to the app writing `workspace-opened`, after the folder scan, the outlines of all files and the environments; the sidebar paint after that is not included. The 200 synthetic files have about 270 lines and 28 requests each, built from `fixtures/project`.
+- 1 MB JSON: the panel renders the first 256 KB as about 36,000 highlighted `<span>`s. `formatJson` takes about 5 ms of that in Node, so the DOM is the cost. Each send also fetches and renders the body twice. Measured in Playwright's WebKit 2336 with a patched `fetch` that returns the body, from the panel's `fetch` to the frame after the JSON is in the DOM.
+- Memory: `footprint` over the app process and the three WebKit processes it started. The GPU process alternates between about 22 MiB and 167 MiB while the window sits idle; the cause is not analysed yet.
+
+```bash
+(cd app && npm run tauri -- build --bundles app)
+scripts/measure-app.sh        # MEASURE_RUNS=10; quits a running relay app
+```
 
 ## Reproduce
 
