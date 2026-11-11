@@ -23,6 +23,10 @@ codegen-units = 1
 lto = true
 strip = true
 
+# Stripped proc-macro dylibs fail to load on macOS 27 ("mis-aligned LINKEDIT string pool").
+[profile.release.build-override]
+strip = false
+
 # The profile that 'dist' will build with
 [profile.dist]
 inherits = "release"
