@@ -15,7 +15,7 @@
   --variable: #1c35a8;
   --code-string: #8a3b12;
   --ok: #1e9450;
-  --ok-text: #1a7f45;
+  --ok-text: #187b42; /* #1a7f45 on the board reaches only 4.4:1 on `bar` */
   --warn: #c77700;
   --warn-text: #8f4b00;
   --risk: #e5484d;
@@ -26,9 +26,12 @@
 
   --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
   --font-code: 'IBM Plex Mono', ui-monospace, monospace;
-  --text-s: 11px;
-  --text-m: 12px;
-  --text-l: 13px;
+  /* Settings › Appearance › Text size sets this on the root element (state/appearance.ts). */
+  --text-scale: 1;
+  --text-s: calc(11px * var(--text-scale));
+  --text-m: calc(12px * var(--text-scale));
+  --text-l: calc(13px * var(--text-scale));
+  --text-code: calc(12px * var(--text-scale));
 
   --titlebar-height: 44px;
   --bar-height: 36px;
@@ -39,6 +42,7 @@
   --editor-min: 480px;
   --response-min: 360px;
   --env-line: 2px;
+  --focus-width: 2px;
 
   --radius-s: 4px;
   --radius-m: 6px;
@@ -57,6 +61,8 @@
     --surface: #111317;
     --bar: #16191e;
     --content: #1b1f24;
+    /* Lighter than the light red so the chip and title line reach 3:1 on dark surfaces; white text stays at 5:1. */
+    --env-production: #d0342c;
     --raised: #20252b;
     --line: #2a2f36;
     --ink: #eceef1;
@@ -69,6 +75,23 @@
     --ok-text: #3dd68c;
     --warn-text: #f0a84b;
     --risk-text: #ff7b7f;
+  }
+}
+
+/* "Increase contrast" (Settings board): darker lines and secondary text, thicker focus ring. */
+@media (prefers-contrast: more) {
+  :root {
+    --line: #8c939e;
+    --muted: #3a414c;
+    --focus-width: 3px;
+  }
+}
+
+/* Dark counterpart, not on the board: lines lighten until they reach 3:1 on `content`. */
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --line: #6b7380;
+    --muted: #c5cad2;
   }
 }
 

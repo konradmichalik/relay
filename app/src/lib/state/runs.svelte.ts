@@ -25,12 +25,15 @@ export class RunStore {
   private readonly tabs: TabsStore;
   private readonly workspace: WorkspaceStore;
   private readonly toasts: Toasts;
+  /** Sees every error kind of a result or refused start (the trust prompt reacts to some). */
+  private readonly onError: (kind: string) => void;
 
-  constructor(ipc: Ipc, tabs: TabsStore, workspace: WorkspaceStore, toasts: Toasts) {
+  constructor(ipc: Ipc, tabs: TabsStore, workspace: WorkspaceStore, toasts: Toasts, onError: (kind: string) => void = () => {}) {
     this.ipc = ipc;
     this.tabs = tabs;
     this.workspace = workspace;
     this.toasts = toasts;
+    this.onError = onError;
   }
 
   /** ⌘↵, the inline Send action or the Run menu. Ignored while a confirmation is shown. */
@@ -100,6 +103,9 @@ export class RunStore {
       } else if (event.type === 'requestFinished') {
         const result = event.result;
         this.workspace.recordResult(result);
+        if (result.error) {
+          this.onError(result.error.kind);
+        }
         const bodyUrl = received && runId ? this.ipc.bodyUrl({ runId, requestId: result.id }) : null;
         const shown = { method: result.request?.method ?? method, url: result.request?.url ?? url };
         this.tabs.update(path, { response: { kind: 'done', ...shown, response: received, result, bodyUrl } });
@@ -127,6 +133,7 @@ export class RunStore {
       this.confirmation = this.#sendConfirmation(path, request);
       return;
     }
+    this.onError(started.error.kind);
     this.tabs.update(path, { response: { kind: 'refused', error: started.error } });
   }
 
@@ -186,6 +193,9 @@ export class RunStore {
       started = await this.ipc.run({ paths, environment: this.workspace.environmentName, confirmedProduction: confirmed }, (event) => {
         if (event.type === 'requestFinished') {
           this.workspace.recordResult(event.result);
+          if (event.result.error) {
+            this.onError(event.result.error.kind);
+          }
         } else if (event.type === 'runFinished') {
           this.testing = false;
         }
@@ -203,6 +213,7 @@ export class RunStore {
       this.confirmation = { kind: 'run', environment, paths, methods: started.error.writingMethods ?? [] };
       return;
     }
+    this.onError(started.error.kind);
     const name = paths.map(fileName).join(', ');
     this.toasts.show({ tone: 'warn', title: t('run.refused', { name }), message: started.error.message, actions: [] });
   }

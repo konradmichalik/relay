@@ -1,9 +1,23 @@
 <script lang="ts">
-  // First launch (Layouts board): no account, no tour. Open a folder or pick a recent one.
+  // First launch (Layouts board): no account, no tour. Open a folder, drop one or pick a recent one.
   import { t } from '../i18n';
   import type { RecentFolder } from '../state/workspace.svelte';
 
-  let { recent, onOpen, onOpenRecent }: { recent: RecentFolder[]; onOpen: () => void; onOpenRecent: (root: string) => void } = $props();
+  let {
+    recent,
+    onOpen,
+    onOpenRecent,
+    dropEnabled = false,
+    dropActive = false,
+  }: {
+    recent: RecentFolder[];
+    onOpen: () => void;
+    onOpenRecent: (root: string) => void;
+    /** Only Tauri reports dropped paths; without them the zone is not shown. */
+    dropEnabled?: boolean;
+    /** Something is dragged over the window. */
+    dropActive?: boolean;
+  } = $props();
 </script>
 
 <section class="welcome" aria-labelledby="welcome-title">
@@ -16,6 +30,10 @@
       </div>
     </div>
     <button type="button" class="primary" onclick={onOpen}>{t('welcome.open')} <kbd>⌘O</kbd></button>
+    {#if dropEnabled}
+      <!-- Pointer-only shortcut; the button above is the keyboard path. -->
+      <p class="drop" class:active={dropActive}>{dropActive ? t('welcome.drop.active') : t('welcome.drop')}</p>
+    {/if}
   </div>
   <div class="side">
     {#if recent.length > 0}
@@ -116,6 +134,25 @@
   .primary kbd {
     margin-left: 6px;
     font-family: inherit;
+  }
+
+  .drop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 72px;
+    margin: 0;
+    border: 1.5px dashed var(--muted);
+    border-radius: var(--radius-l);
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+
+  .drop.active {
+    border-style: solid;
+    border-color: var(--action);
+    background: var(--content);
+    color: var(--ink);
   }
 
   ul {

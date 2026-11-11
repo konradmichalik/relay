@@ -5,16 +5,21 @@
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
   import ResponsePanel from './lib/response/ResponsePanel.svelte';
+  import { listenForDrops } from './lib/platform';
+  import EmptyFolder from './lib/shell/EmptyFolder.svelte';
   import EmptyState from './lib/shell/EmptyState.svelte';
   import ProductionConfirm from './lib/shell/ProductionConfirm.svelte';
+  import Settings from './lib/shell/Settings.svelte';
   import Sidebar from './lib/shell/Sidebar.svelte';
   import Splitter from './lib/shell/Splitter.svelte';
   import StatusBar from './lib/shell/StatusBar.svelte';
   import Tabs from './lib/shell/Tabs.svelte';
   import TitleBar from './lib/shell/TitleBar.svelte';
   import Toasts from './lib/shell/Toasts.svelte';
+  import TrustBanner from './lib/shell/TrustBanner.svelte';
   import Welcome from './lib/shell/Welcome.svelte';
   import { AppState } from './lib/state/app.svelte';
+  import { applyTextSize } from './lib/state/appearance';
   import { guardKeyAction } from './lib/state/guard';
   import { shortcutFor } from './lib/state/keys';
   import { clampResponse, RESPONSE_MIN,SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
@@ -34,14 +39,31 @@
   const responseWidth = $derived(
     clampResponse(layout.prefs.responseWidth, layout.windowWidth, showSidebar ? layout.prefs.sidebarWidth : 0),
   );
+  // Only the editor of the active file moves the cursor; another file's last report is stale.
+  const cursor = $derived(app.cursor && app.cursor.path === active?.path ? app.cursor : null);
+  const reveal = $derived(app.tabs.reveal && app.tabs.reveal.path === active?.path ? app.tabs.reveal : null);
   let columns: HTMLDivElement | undefined = $state();
+  let dropEnabled = $state(false);
+  let dropActive = $state(false);
+
+  applyTextSize(app.settings.textSize);
 
   onMount(() => {
     const unregister = app.registerCommands();
     const unlisten = app.listen();
+    const stopDrops = listenForDrops((event) => {
+      dropActive = event.type === 'enter';
+      if (event.type === 'drop' && event.paths.length > 0) {
+        void app.handleOpenRequest(event.paths[0]);
+      }
+    }).then((stop) => {
+      dropEnabled = stop !== null;
+      return stop;
+    });
     return () => {
       unregister();
       void unlisten.then((stop) => stop());
+      void stopDrops.then((stop) => stop?.());
     };
   });
 
@@ -65,7 +87,8 @@
 
   /** Bubble phase: keys the editor or a control already handled arrive with `defaultPrevented`. */
   function onKey(event: KeyboardEvent): void {
-    if (event.defaultPrevented) {
+    // The settings sheet is modal: ⎋ closes it (native <dialog>), and no shortcut acts behind it.
+    if (event.defaultPrevented || app.settings.open) {
       return;
     }
     if (event.key === 'Escape' && layout.narrow && layout.overlayOpen) {
@@ -124,6 +147,18 @@
     onSelectEnvironment={(name) => app.workspace.selectEnvironment(name)}
   />
 
+  <div class="banners">
+    {#if workspace && app.trust.visible && app.trust.needs}
+      <TrustBanner
+        needs={app.trust.needs}
+        offered={app.trust.offered}
+        busy={app.trust.busy}
+        onTrust={() => void app.trust.trust()}
+        onNotNow={() => app.trust.notNow()}
+      />
+    {/if}
+  </div>
+
   <div class="columns" class:narrow={layout.narrow} bind:this={columns}>
     {#if showSidebar}
       <div class="sidebar-column" style:width={`${layout.prefs.sidebarWidth}px`}>
@@ -149,7 +184,13 @@
 
     <main class="pane editor" aria-label={t('editor.label')} style:flex-grow={layout.narrow && showResponse ? layout.prefs.split : 1}>
       {#if !workspace}
-        <Welcome recent={app.workspace.recent} onOpen={() => void app.openFolder()} onOpenRecent={(root) => void app.openFolder(root)} />
+        <Welcome
+          recent={app.workspace.recent}
+          onOpen={() => void app.openFolder()}
+          onOpenRecent={(root) => void app.openFolder(root)}
+          {dropEnabled}
+          {dropActive}
+        />
       {:else}
         <Tabs
           tabs={app.tabs.tabs}
@@ -162,7 +203,7 @@
           onCloseToTheRight={(path) => app.tabs.closeToTheRight(path)}
         />
         {#if workspace.files.length === 0}
-          <EmptyState title={t('workspace.empty.title')} hint={t('workspace.empty.hint')} />
+          <EmptyFolder onCreate={(name) => app.createFile(name)} onCurl={(command, name) => app.createFromCurl(command, name)} />
         {:else if active?.loaded}
           {#key active.path}
             <Editor
@@ -173,6 +214,10 @@
               onChange={(text) => app.tabs.edit(active.path, text)}
               onSend={(index) => void app.runs.send(index)}
               onActiveRequest={(index) => void app.runs.activeRequestChanged(active.path, index)}
+              {reveal}
+              onCursor={(line, column) => (app.cursor = { path: active.path, line, column })}
+              explainVariable={(offset, text) => app.explainVariable(active.path, offset, text)}
+              convertPaste={(text) => app.convertPaste(text)}
             />
           {/key}
         {:else if !active}
@@ -222,14 +267,15 @@
     {/if}
   </div>
 
-  <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} />
+  <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} {cursor} />
   <Toasts toasts={app.toasts} />
+  <Settings settings={app.settings} trust={app.trust} workspaceName={workspace?.name ?? null} />
 </div>
 
 <style>
   .window {
     display: grid;
-    grid-template-rows: var(--titlebar-height) minmax(0, 1fr) var(--statusbar-height);
+    grid-template-rows: var(--titlebar-height) auto minmax(0, 1fr) var(--statusbar-height);
     height: 100vh;
   }
 

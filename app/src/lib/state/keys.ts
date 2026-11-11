@@ -28,6 +28,7 @@ interface MenuShortcut {
 
 // Mirrors the accelerators in `src-tauri/src/menu.rs`.
 const MENU_SHORTCUTS: MenuShortcut[] = [
+  { code: 'Comma', shift: false, alt: false, id: 'app.settings' },
   { code: 'KeyO', shift: false, alt: false, id: 'file.openFolder' },
   { code: 'KeyW', shift: false, alt: false, id: 'file.closeTab' },
   { code: 'KeyT', shift: true, alt: false, id: 'file.reopenClosedTab' },

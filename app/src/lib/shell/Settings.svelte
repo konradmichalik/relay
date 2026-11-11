@@ -1,0 +1,167 @@
+<script lang="ts">
+  // Settings (⌘,, concept §6.9) as an in-window modal sheet: a native <dialog> traps focus and
+  // closes on ⎋. Only sections with working entries are listed.
+  import { t, type MessageKey } from '../i18n';
+  import type { SettingsSection, SettingsStore } from '../state/settings.svelte';
+  import type { TrustStore } from '../state/trust.svelte';
+  import SettingsAppearance from './SettingsAppearance.svelte';
+  import SettingsWorkspace from './SettingsWorkspace.svelte';
+
+  let { settings, trust, workspaceName }: { settings: SettingsStore; trust: TrustStore; workspaceName: string | null } = $props();
+
+  const SECTIONS: [SettingsSection, MessageKey][] = [
+    ['workspace', 'settings.workspace'],
+    ['appearance', 'settings.appearance'],
+  ];
+
+  let dialog: HTMLDialogElement | undefined = $state();
+
+  $effect(() => {
+    if (!dialog) {
+      return;
+    }
+    // jsdom has no showModal; the open attribute keeps the sheet testable there.
+    if (settings.open && !dialog.open) {
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    } else if (!settings.open && dialog.open) {
+      dialog.close?.();
+      dialog.removeAttribute('open');
+    }
+  });
+</script>
+
+<dialog bind:this={dialog} class="sheet" aria-labelledby="settings-title" onclose={() => settings.close()}>
+  <header>
+    <h2 id="settings-title">{t('settings.title')}</h2>
+    <button type="button" class="close" aria-label={t('settings.close')} onclick={() => settings.close()}>
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    </button>
+  </header>
+  <div class="body">
+    <nav aria-label={t('settings.sections')}>
+      {#each SECTIONS as [id, label] (id)}
+        <button type="button" aria-current={settings.section === id ? 'page' : undefined} onclick={() => (settings.section = id)}>{t(label)}</button>
+      {/each}
+    </nav>
+    <section class="pane" aria-labelledby="settings-section-title">
+      <h3 id="settings-section-title">{t(SECTIONS.find(([id]) => id === settings.section)?.[1] ?? 'settings.workspace')}</h3>
+      {#if settings.section === 'workspace'}
+        <SettingsWorkspace {settings} {trust} {workspaceName} />
+      {:else}
+        <SettingsAppearance {settings} />
+      {/if}
+    </section>
+  </div>
+</dialog>
+
+<style>
+  .sheet {
+    width: min(620px, calc(100vw - 32px));
+    max-height: calc(100vh - 64px);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    background: var(--content);
+    color: var(--text);
+    box-shadow: 0 12px 32px rgb(20 23 28 / 22%);
+  }
+
+  .sheet::backdrop {
+    background: rgb(20 23 28 / 25%);
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    height: var(--bar-height);
+    padding: 0 8px 0 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bar);
+  }
+
+  h2 {
+    flex: 1;
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-l);
+    font-weight: 600;
+  }
+
+  .close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
+    height: var(--control-height);
+    border: 0;
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .body {
+    display: flex;
+    min-height: 280px;
+  }
+
+  nav {
+    display: flex;
+    flex: 0 0 160px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 8px;
+    border-right: 1px solid var(--line);
+    background: var(--bar);
+  }
+
+  nav button {
+    height: var(--control-height);
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--text-m);
+    text-align: left;
+  }
+
+  nav button[aria-current='page'] {
+    background: var(--line);
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    padding: 16px 20px 20px;
+    overflow: auto;
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-l);
+    font-weight: 600;
+  }
+
+  @media (max-width: 520px) {
+    .body {
+      flex-direction: column;
+    }
+
+    nav {
+      flex: 0 0 auto;
+      flex-direction: row;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+  }
+</style>

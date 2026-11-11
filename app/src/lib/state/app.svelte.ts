@@ -1,11 +1,20 @@
 // Composes the stores of one window and wires workspace events and menu commands to them.
 import { registerCommand, type CommandId } from '../commands';
-import type { Ipc, WorkspaceEvent } from '../ipc/contract';
+import { t } from '../i18n';
+import type { Ipc, VariableInfo, WorkspaceEvent } from '../ipc/contract';
+import { focusWindow } from '../platform';
+import { errorMessage } from './errors';
 import { LayoutStore } from './layout.svelte';
+import { checkNewFileName, openTarget } from './paths';
 import { RunStore } from './runs.svelte';
+import { SettingsStore } from './settings.svelte';
 import { TabsStore } from './tabs.svelte';
 import { Toasts } from './toasts.svelte';
+import { TrustStore } from './trust.svelte';
 import { WorkspaceStore } from './workspace.svelte';
+
+/** `null` when the file was created and opened, otherwise the message to show next to the form. */
+export type CreateOutcome = string | null;
 
 export class AppState {
   readonly toasts = new Toasts();
@@ -13,6 +22,10 @@ export class AppState {
   readonly workspace: WorkspaceStore;
   readonly tabs: TabsStore;
   readonly runs: RunStore;
+  readonly trust: TrustStore;
+  readonly settings: SettingsStore;
+  /** 1-based cursor position reported by the editor of `path`, for the status bar. */
+  cursor = $state<{ path: string; line: number; column: number } | null>(null);
   /** Bumped to open the environment list (⌘E); the switcher watches it. */
   environmentRequest = $state(0);
   /** Bumped to open the "all tabs" menu (⌘⇧A). */
@@ -23,7 +36,9 @@ export class AppState {
     this.ipc = ipc;
     this.workspace = new WorkspaceStore(ipc, this.toasts);
     this.tabs = new TabsStore(ipc, this.toasts, this.workspace);
-    this.runs = new RunStore(ipc, this.tabs, this.workspace, this.toasts);
+    this.trust = new TrustStore(ipc, this.toasts);
+    this.runs = new RunStore(ipc, this.tabs, this.workspace, this.toasts, (kind) => this.trust.offer(kind));
+    this.settings = new SettingsStore(ipc, this.workspace);
   }
 
   async openFolder(root?: string): Promise<void> {
@@ -32,7 +47,68 @@ export class AppState {
       this.tabs.reset();
       this.runs.dismissConfirmation();
       this.layout.load(this.workspace.workspace?.root ?? null);
+      this.cursor = null;
+      await this.trust.open();
     }
+  }
+
+  /** `relay open <path>`: a folder opens as workspace, a file opens with its folder. Nothing is sent. */
+  async handleOpenRequest(path: string): Promise<void> {
+    const target = openTarget(path, this.workspace.workspace?.root ?? null);
+    if (target.root !== null) {
+      await this.openFolder(target.root);
+    }
+    if (target.file !== null && this.workspace.fileByPath(target.file)) {
+      await this.tabs.open(target.file, false);
+    }
+    await focusWindow();
+  }
+
+  /** Empty folder action: creates `name` (`.http` added), writes `text` into it and opens it. */
+  async createFile(name: string, text = ''): Promise<CreateOutcome> {
+    const checked = checkNewFileName(name);
+    if (!checked.ok) {
+      return t(checked.error);
+    }
+    try {
+      const file = await this.ipc.createFile(checked.relative);
+      if (text !== '') {
+        const opened = await this.ipc.readFile(file.path);
+        await this.ipc.saveFile(file.path, text, opened.hash);
+      }
+      await this.workspace.refresh();
+      await this.tabs.open(file.path, false);
+      return null;
+    } catch (error) {
+      return errorMessage(error);
+    }
+  }
+
+  /** Empty folder action "Paste cURL": a new file holding the converted request. */
+  async createFromCurl(command: string, name: string): Promise<CreateOutcome> {
+    if (command.trim() === '') {
+      return t('create.curl.empty');
+    }
+    const converted = await this.ipc.importCurl(command);
+    return converted.ok ? this.createFile(name, converted.text) : converted.message;
+  }
+
+  /** Editor paste: converted text, or `null` to paste as is after a notice. */
+  async convertPaste(text: string): Promise<string | null> {
+    try {
+      const converted = await this.ipc.importCurl(text);
+      if (converted.ok) {
+        return converted.text;
+      }
+      this.toasts.show({ tone: 'info', title: t('curl.failed'), message: converted.message, actions: [] });
+    } catch (error) {
+      this.toasts.show({ tone: 'info', title: t('curl.failed'), message: errorMessage(error), actions: [] });
+    }
+    return null;
+  }
+
+  explainVariable(path: string, offset: number, text: string): Promise<VariableInfo | null> {
+    return this.ipc.explainVariable({ path, text, offset, environment: this.workspace.environmentName });
   }
 
   /** Created, removed and renamed files and env changes refresh the list; changes check buffers. */
@@ -58,8 +134,12 @@ export class AppState {
   }
 
   /** Subscribes to the watcher; returns the unsubscribe function. */
-  listen(): Promise<() => void> {
-    return this.ipc.onWorkspaceEvent((event) => void this.handleWorkspaceEvent(event));
+  async listen(): Promise<() => void> {
+    const stops = await Promise.all([
+      this.ipc.onWorkspaceEvent((event) => void this.handleWorkspaceEvent(event)),
+      this.ipc.onOpenRequest((path) => void this.handleOpenRequest(path)),
+    ]);
+    return () => stops.forEach((stop) => stop());
   }
 
   /** Handlers for the native menu ids; returns a function that removes them all. */
@@ -73,6 +153,7 @@ export class AppState {
       ['run.send', () => void this.runs.send()],
       ['run.testFile', () => void this.runs.testFile()],
       ['run.switchEnvironment', () => this.environmentRequest++],
+      ['app.settings', () => void this.settings.show()],
     ];
     const removers = handlers.map(([id, handler]) => registerCommand(id, handler));
     return () => removers.forEach((remove) => remove());

@@ -78,6 +78,7 @@ export class TabsStore {
     const replaced = preview ? this.tabs.find((tab) => tab.preview && tab.path !== path) : undefined;
     this.tabs = openTab(this.tabs, path, preview, () => emptyTab(path));
     this.activePath = path;
+    this.#forgetReveal(path);
     if (replaced) {
       this.#closed = [replaced.path, ...this.#closed].slice(0, CLOSED_MAX);
     }
@@ -133,6 +134,14 @@ export class TabsStore {
   activate(path: string): void {
     if (this.get(path)) {
       this.activePath = path;
+      this.#forgetReveal(path);
+    }
+  }
+
+  /** The editor remounts per tab; a reveal for another file must not replay when it comes back. */
+  #forgetReveal(path: string): void {
+    if (this.reveal && this.reveal.path !== path) {
+      this.reveal = null;
     }
   }
 

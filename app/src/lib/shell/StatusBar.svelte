@@ -2,7 +2,15 @@
   import { t } from '../i18n';
   import { fileName } from '../state/files';
 
-  let { unprotected }: { /** Private env files `.gitignore` does not cover. */ unprotected: string[] } = $props();
+  let {
+    unprotected,
+    cursor = null,
+  }: {
+    /** Private env files `.gitignore` does not cover. */
+    unprotected: string[];
+    /** 1-based cursor position in the active editor (concept §6.2). */
+    cursor?: { line: number; column: number } | null;
+  } = $props();
 </script>
 
 <footer class="statusbar" aria-label={t('status.label')}>
@@ -16,6 +24,9 @@
       {t('status.unprotected', { name: fileName(path) })}
     </span>
   {/each}
+  {#if cursor}
+    <span class="cursor">{t('status.cursor', { line: String(cursor.line), column: String(cursor.column) })}</span>
+  {/if}
 </footer>
 
 <style>
@@ -47,6 +58,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--warn-text);
+  }
+
+  .cursor {
+    flex: 0 0 auto;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
   }
 
   .square {
