@@ -2,6 +2,7 @@
   import { t } from '../i18n';
   import Actions from './Actions.svelte';
   import { mediaType, type BodyKind, type BodyView } from './contentType';
+  import { jsonTokens } from './jsonDom';
   import { DISPLAY_LIMIT, HEX_LIMIT, VALIDATE_LIMIT, dataUrl, decodeText, formatJson, formatSize, formatXml, hexDump } from './format';
 
   let {
@@ -43,7 +44,7 @@
 
 {#if view === 'json' && json}
   {#if json.truncated}<p class="notice">{cappedNotice(DISPLAY_LIMIT)}</p>{/if}
-  <pre class="code selectable rl-in">{#each json.value as segment, index (index)}{#if segment.kind === 'plain'}{segment.text}{:else}<span class={segment.kind}>{segment.text}</span>{/if}{/each}</pre>
+  <pre class="code selectable rl-in" {@attach jsonTokens(json.value)}></pre>
 {:else if view === 'json' || view === 'text' || view === 'source'}
   {#if view === 'json'}<p class="notice">{t('response.body.invalidJson')}</p>{/if}
   {#if text.truncated}<p class="notice">{cappedNotice(DISPLAY_LIMIT)}</p>{/if}
@@ -90,16 +91,23 @@
     overflow-wrap: anywhere;
   }
 
-  .key {
+  /* The JSON spans come from jsonDom.ts, outside Svelte's scoping. 20px is the line height above. */
+  .code :global(.json-block) {
+    display: block;
+    content-visibility: auto;
+    contain-intrinsic-size: auto calc(var(--lines) * 20px);
+  }
+
+  .code :global(.key) {
     color: var(--muted);
   }
 
-  .string {
+  .code :global(.string) {
     color: var(--code-string);
   }
 
-  .number,
-  .literal {
+  .code :global(.number),
+  .code :global(.literal) {
     color: var(--ink);
   }
 
