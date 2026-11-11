@@ -1,0 +1,121 @@
+// Pure logic behind the editor: the core reports UTF-8 byte spans, CodeMirror counts UTF-16 code
+// units, so everything from the outline passes through `byteMapper` before it touches the view.
+import type { Text } from '@codemirror/state';
+import type { Diagnostic as LintDiagnostic } from '@codemirror/lint';
+import type { FileOutline } from '../ipc/contract';
+
+/** A request block in editor (UTF-16) offsets. */
+export interface CharSpan {
+  index: number;
+  from: number;
+  /** End of the block's last line, newline excluded (as the core reports it). */
+  to: number;
+  /** Start of the request line. */
+  requestFrom: number;
+}
+
+/** Where the Send chip goes: at the end of the `###` line, or on its own line above the request line. */
+export interface ChipAnchor {
+  pos: number;
+  placement: 'afterSeparator' | 'aboveRequest';
+}
+
+function utf8Length(code: number): number {
+  if (code < 0x80) return 1;
+  if (code < 0x800) return 2;
+  // A surrogate pair is 4 bytes in UTF-8, counted as 2 per code unit.
+  if (code >= 0xd800 && code <= 0xdfff) return 2;
+  return 3;
+}
+
+/** Converts UTF-8 byte offsets of `text` to UTF-16 offsets; offsets past the end clamp to its length. */
+export function byteMapper(text: string): (byte: number) => number {
+  // Most files are pure ASCII, where both offsets agree and no table is needed.
+  if (!/[^\x00-\x7f]/.test(text)) {
+    return (byte) => Math.max(0, Math.min(byte, text.length));
+  }
+  const bytes = new Uint32Array(text.length + 1);
+  for (let i = 0; i < text.length; i++) {
+    bytes[i + 1] = bytes[i] + utf8Length(text.charCodeAt(i));
+  }
+  return (byte) => {
+    let low = 0;
+    let high = text.length;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (bytes[mid] <= byte) low = mid;
+      else high = mid - 1;
+    }
+    return low;
+  };
+}
+
+/** Request blocks of `outline` in offsets of `doc`, ordered as the core reports them. */
+export function requestSpans(outline: FileOutline | null, doc: Text): CharSpan[] {
+  if (!outline) return [];
+  const toChar = byteMapper(doc.toString());
+  return outline.requests.map((request) => {
+    const from = toChar(request.span.start);
+    const to = Math.max(from, toChar(request.span.end));
+    const lineNumber = Math.min(Math.max(request.line, 1), doc.lines);
+    const requestFrom = Math.min(Math.max(doc.line(lineNumber).from, from), to);
+    return { index: request.index, from, to, requestFrom };
+  });
+}
+
+/** The request under `pos`, or `null` outside every block. Both span ends count as inside. */
+export function requestAt(spans: readonly CharSpan[], pos: number): CharSpan | null {
+  return spans.find((span) => span.from <= pos && pos <= span.to) ?? null;
+}
+
+/** The lines a block shows its background on: the span without leading and trailing blank lines. */
+export function visibleLines(doc: Text, span: CharSpan): { first: number; last: number } | null {
+  let first = doc.lineAt(span.from).number;
+  let last = doc.lineAt(span.to).number;
+  while (first <= last && doc.line(first).text.trim() === '') first++;
+  while (last >= first && doc.line(last).text.trim() === '') last--;
+  return first <= last ? { first, last } : null;
+}
+
+export function chipAnchor(doc: Text, span: CharSpan): ChipAnchor {
+  const lines = visibleLines(doc, span);
+  if (lines) {
+    const head = doc.line(lines.first);
+    if (head.text.startsWith('###')) return { pos: head.to, placement: 'afterSeparator' };
+  }
+  return { pos: doc.lineAt(span.requestFrom).from, placement: 'aboveRequest' };
+}
+
+export function lintDiagnostics(outline: FileOutline | null, doc: Text): LintDiagnostic[] {
+  if (!outline) return [];
+  const toChar = byteMapper(doc.toString());
+  return outline.diagnostics.map((diagnostic) => {
+    const from = toChar(diagnostic.span.start);
+    return {
+      from,
+      to: Math.max(from, toChar(diagnostic.span.end)),
+      severity: diagnostic.severity,
+      message: diagnostic.message,
+      source: diagnostic.kind,
+    };
+  });
+}
+
+/**
+ * The smallest single replacement that turns `before` into `after`. Replacing only the changed
+ * middle lets CodeMirror map the cursor, so a reload from disk keeps it where it was.
+ */
+export function minimalChange(before: string, after: string): { from: number; to: number; insert: string } | null {
+  if (before === after) return null;
+  const max = Math.min(before.length, after.length);
+  let prefix = 0;
+  while (prefix < max && before.charCodeAt(prefix) === after.charCodeAt(prefix)) prefix++;
+  let suffix = 0;
+  while (
+    suffix < max - prefix &&
+    before.charCodeAt(before.length - 1 - suffix) === after.charCodeAt(after.length - 1 - suffix)
+  ) {
+    suffix++;
+  }
+  return { from: prefix, to: before.length - suffix, insert: after.slice(prefix, after.length - suffix) };
+}
