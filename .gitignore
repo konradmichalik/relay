@@ -7,3 +7,4 @@ __pycache__/
 app/node_modules/
 app/dist/
 app/src-tauri/gen/
+app/.vitest/
