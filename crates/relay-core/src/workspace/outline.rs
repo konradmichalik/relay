@@ -1,0 +1,80 @@
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::syntax::{Request, RequestStatus, parse_file};
+
+/// What the sidebar and the editor gutter show for one file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileOutline {
+    pub path: PathBuf,
+    pub request_count: usize,
+    pub diagnostic_count: usize,
+    pub requests: Vec<RequestOutline>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestOutline {
+    /// 1-based position in the file.
+    pub index: usize,
+    /// Unique address inside the file (`name`, `name#2` or `#3`).
+    pub key: String,
+    /// `# @name`, else the `###` title.
+    pub name: Option<String>,
+    pub method: String,
+    /// Request line and continuation lines, unresolved.
+    pub url: String,
+    /// 1-based line of the request line.
+    pub line: usize,
+    /// The whole block, including its `###` separator.
+    pub span: ByteSpan,
+    pub status: RequestStatus,
+}
+
+/// A half-open byte range `[start, end)` in the file's text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ByteSpan {
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Outlines `text` as the content of `path`.
+#[must_use]
+pub fn outline(path: &Path, text: &str) -> FileOutline {
+    let parsed = parse_file(path, text);
+    let requests: Vec<_> = parsed.requests.iter().map(request_outline).collect();
+    FileOutline {
+        path: path.to_path_buf(),
+        request_count: requests.len(),
+        diagnostic_count: parsed.diagnostics.len(),
+        requests,
+    }
+}
+
+/// Reads `path` and outlines it.
+pub fn read_outline(path: &Path) -> std::io::Result<FileOutline> {
+    let text = std::fs::read_to_string(path)?;
+    Ok(outline(path, &text))
+}
+
+fn request_outline(request: &Request) -> RequestOutline {
+    RequestOutline {
+        index: request.position,
+        key: request.key.clone(),
+        name: request
+            .name
+            .as_ref()
+            .or(request.title.as_ref())
+            .map(|name| name.value.clone()),
+        method: request.method.value.clone(),
+        url: request.url.text.clone(),
+        line: request.url.span.start.line,
+        span: ByteSpan {
+            start: request.span.start.offset,
+            end: request.span.end.offset,
+        },
+        status: request.status,
+    }
+}

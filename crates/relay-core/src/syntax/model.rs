@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use serde::Serialize;
+
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::span::{Span, Spanned};
 
@@ -74,7 +76,8 @@ pub enum Protocol {
     Grpc,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum RequestStatus {
     Ready,
     /// Parsed, but the protocol cannot be executed yet.

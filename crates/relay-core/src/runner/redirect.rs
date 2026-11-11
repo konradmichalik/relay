@@ -11,12 +11,11 @@
 //! renamed into place, so a symlink at the target is replaced, never written through.
 
 use std::ffi::OsString;
-use std::fs::OpenOptions;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use crate::diagnostic::DiagnosticKind;
-use crate::paths::canonical_or_same;
+use crate::paths::{canonical_or_same, temp_path, write_new};
 use crate::report::ResultError;
 use crate::resolve::{ResolveContext, resolve_text};
 use crate::syntax::{ParsedFile, Request, ResponseRedirect};
@@ -75,11 +74,7 @@ pub(super) fn write(target: &Target, body: &[u8]) -> Result<PathBuf, ResultError
     // Checked again on the real folder, in case a symlink appeared since the plan.
     check_inside(target)?;
     let dir = target.dir.canonicalize().map_err(failed)?;
-    let temp = dir.join(format!(
-        ".{}.{}.tmp",
-        target.name.to_string_lossy(),
-        std::process::id()
-    ));
+    let temp = temp_path(&dir, &target.name.to_string_lossy());
     write_new(&temp, body)
         .and_then(|()| {
             let path = if target.overwrite {
@@ -178,13 +173,6 @@ fn check_inside(target: &Target) -> Result<(), ResultError> {
             location: None,
         })
     }
-}
-
-/// `create_new` refuses an existing entry, symlinks included.
-fn write_new(path: &Path, body: &[u8]) -> io::Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    file.write_all(body)?;
-    file.sync_all()
 }
 
 /// `name`, else `stem-1.ext`, `stem-2.ext`, …; a symlink counts as taken.

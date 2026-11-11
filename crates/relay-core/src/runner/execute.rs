@@ -3,7 +3,8 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use super::capture::{Capture, capture};
+use super::capture::{Capture, capture, received};
+use super::events::{EventSink, PlannedRequest, RunEvent};
 use super::handlers::{HandlerRun, Source, load_sources, run_handlers};
 use super::redirect::{self, Target};
 use crate::auth::TokenCache;
@@ -52,6 +53,7 @@ pub(super) async fn run_request<E: Engine>(
     request: &Request,
     ctx: &ResolveContext,
     session: &mut Session,
+    events: EventSink<'_>,
 ) -> RequestResult {
     let mut result = empty_result(file, request);
     if let Some(diagnostic) = parse_error(file.parsed, request) {
@@ -85,7 +87,7 @@ pub(super) async fn run_request<E: Engine>(
                 .chain(&prepared.redirect_secrets),
         )
     };
-    let result = send(engine, result, &prepared, file, session, &masker).await;
+    let result = send(engine, result, &prepared, file, session, &masker, events).await;
     masked(result, &masker)
 }
 
@@ -98,6 +100,8 @@ struct Prepared {
 }
 
 /// Sends the resolved request, runs its handlers and writes a response redirect.
+// One more parameter than clippy likes; bundling them would only rename `send`'s inputs.
+#[allow(clippy::too_many_arguments)]
 async fn send<E: Engine>(
     engine: &E,
     mut result: RequestResult,
@@ -105,6 +109,7 @@ async fn send<E: Engine>(
     file: &FileContext<'_>,
     session: &mut Session,
     masker: &Masker,
+    events: EventSink<'_>,
 ) -> RequestResult {
     result.warnings = prepared.resolved.warnings.iter().map(warning).collect();
     let sent = with_global_headers(&prepared.resolved.request, &session.global_headers);
@@ -125,6 +130,10 @@ async fn send<E: Engine>(
         }
     };
     result.exchange = capture(file.capture, &sent, Some(&response), masker);
+    events(RunEvent::ResponseReceived {
+        id: result.id.clone(),
+        response: Box::new(received(&response, masker)),
+    });
     result.response = Some(ResponseInfo {
         status: response.status,
         duration: response.timings.total,
@@ -223,7 +232,7 @@ fn prepare(
 pub(super) fn orphan_result(file: &FileContext<'_>, diagnostic: &Diagnostic) -> RequestResult {
     let line = diagnostic.span.start.line;
     RequestResult {
-        id: format!("{}#line:{line}", file.display),
+        id: orphan_id(file.display, line),
         file: PathBuf::from(file.display),
         line,
         name: None,
@@ -238,15 +247,12 @@ pub(super) fn orphan_result(file: &FileContext<'_>, diagnostic: &Diagnostic) -> 
 }
 
 fn empty_result(file: &FileContext<'_>, request: &Request) -> RequestResult {
+    let planned = planned_request(file.display, request);
     RequestResult {
-        id: format!("{}#{}", file.display, request.key.trim_start_matches('#')),
+        id: planned.id,
         file: PathBuf::from(file.display),
-        line: request.url.span.start.line,
-        name: request
-            .name
-            .as_ref()
-            .or(request.title.as_ref())
-            .map(|n| n.value.clone()),
+        line: planned.line,
+        name: planned.name,
         request: None,
         response: None,
         checks: Vec::new(),
@@ -255,6 +261,34 @@ fn empty_result(file: &FileContext<'_>, request: &Request) -> RequestResult {
         error: None,
         exchange: None,
     }
+}
+
+/// How a request appears in `runStarted` and `requestStarted`, with the id of its result.
+pub(super) fn planned_request(display: &str, request: &Request) -> PlannedRequest {
+    PlannedRequest {
+        id: format!("{display}#{}", request.key.trim_start_matches('#')),
+        file: display.to_owned(),
+        line: request.url.span.start.line,
+        name: request
+            .name
+            .as_ref()
+            .or(request.title.as_ref())
+            .map(|n| n.value.clone()),
+    }
+}
+
+pub(super) fn planned_orphan(display: &str, diagnostic: &Diagnostic) -> PlannedRequest {
+    let line = diagnostic.span.start.line;
+    PlannedRequest {
+        id: orphan_id(display, line),
+        file: display.to_owned(),
+        line,
+        name: None,
+    }
+}
+
+fn orphan_id(display: &str, line: usize) -> String {
+    format!("{display}#line:{line}")
 }
 
 /// The parser marks a request `Invalid` because of an error inside its block.

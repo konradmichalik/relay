@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 use relay_core::engine::{Engine, HttpEngine};
 use relay_core::resolve::{Resolved, resolve};
-use relay_core::runner::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, is_writing};
+use relay_core::runner::{
+    DEFAULT_PRODUCTION_PATTERN, ProductionPattern, Selector, is_writing, select,
+};
 use relay_core::syntax::{ParsedFile, Request, RequestStatus, parse_file};
 use relay_core::{Response, Severity, curl};
 
@@ -42,15 +44,6 @@ pub struct SendArgs {
     production_pattern: ProductionPattern,
 }
 
-/// How the target names a request inside its file.
-#[derive(Debug, PartialEq, Eq)]
-enum Selector {
-    Key(String),
-    Line(usize),
-    /// No key: the file must contain exactly one request.
-    Only,
-}
-
 pub fn execute(args: &SendArgs) -> u8 {
     let (path, selector) = parse_target(&args.target);
     let display = path.display().to_string();
@@ -66,7 +59,7 @@ pub fn execute(args: &SendArgs) -> u8 {
     let parsed = parse_file(&path, &text);
     let request = match select(&parsed, &selector) {
         Ok(request) => request,
-        Err((kind, message)) => return fail(kind, &format!("{display}: {message}")),
+        Err(error) => return fail(error.kind, &format!("{display}: {}", error.message)),
     };
     let resolved = match resolve_request(args, &parsed, request, &display) {
         Ok(resolved) => resolved,
@@ -114,83 +107,6 @@ fn parse_target(raw: &str) -> (PathBuf, Selector) {
         }
     }
     (PathBuf::from(raw), Selector::Only)
-}
-
-type SelectError = (&'static str, String);
-
-fn select<'a>(parsed: &'a ParsedFile, selector: &Selector) -> Result<&'a Request, SelectError> {
-    let requests = &parsed.requests;
-    match selector {
-        Selector::Only => match requests.as_slice() {
-            [] => Err(("usage.no_requests", "no requests found".to_owned())),
-            [only] => Ok(only),
-            _ => Err(ambiguous("the file has several requests", requests.iter())),
-        },
-        Selector::Line(line) => requests
-            .iter()
-            .rfind(|r| r.span.start.line <= *line && *line <= r.span.end.line)
-            .ok_or_else(|| unknown(&format!("no request at line {line}"), parsed)),
-        Selector::Key(key) => select_key(parsed, key),
-    }
-}
-
-/// Exact key first (`login`, `login#2`, `#3`), then a position (`3`), then a duplicated name.
-fn select_key<'a>(parsed: &'a ParsedFile, key: &str) -> Result<&'a Request, SelectError> {
-    if let Some(request) = parsed.request(key) {
-        return Ok(request);
-    }
-    if let Ok(position) = key.trim_start_matches('#').parse::<usize>()
-        && let Some(request) = parsed.requests.iter().find(|r| r.position == position)
-    {
-        return Ok(request);
-    }
-    let named: Vec<_> = parsed
-        .requests
-        .iter()
-        .filter(|r| display_name(r) == Some(key))
-        .collect();
-    if named.is_empty() {
-        Err(unknown(&format!("no request `{key}`"), parsed))
-    } else {
-        Err(ambiguous(
-            &format!("several requests are named `{key}`"),
-            named.into_iter(),
-        ))
-    }
-}
-
-fn display_name(request: &Request) -> Option<&str> {
-    request
-        .name
-        .as_ref()
-        .or(request.title.as_ref())
-        .map(|n| n.value.as_str())
-}
-
-fn unknown(message: &str, parsed: &ParsedFile) -> SelectError {
-    (
-        "usage.unknown_request",
-        format!("{message}; {}", candidates(parsed.requests.iter())),
-    )
-}
-
-fn ambiguous<'a>(message: &str, requests: impl Iterator<Item = &'a Request>) -> SelectError {
-    (
-        "usage.ambiguous_request",
-        format!("{message}; {}", candidates(requests)),
-    )
-}
-
-fn candidates<'a>(requests: impl Iterator<Item = &'a Request>) -> String {
-    let mut text = String::from("candidates:");
-    for request in requests {
-        let _ = write!(
-            text,
-            "\n  {} (line {})",
-            request.key, request.span.start.line
-        );
-    }
-    text
 }
 
 /// Env, parse and resolve problems; returns the exit code on failure.
@@ -305,25 +221,6 @@ mod tests {
         assert_eq!(
             parse_target("missing.http#login"),
             (PathBuf::from("missing.http#login"), Selector::Only)
-        );
-    }
-
-    #[test]
-    fn keys_select_by_name_position_or_report_candidates() {
-        let parsed = parse_file(
-            Path::new("api.http"),
-            "### a\nGET http://h/1\n\n###\nGET http://h/2\n\n### a\nGET http://h/3\n",
-        );
-
-        let key = |k: &str| select(&parsed, &Selector::Key(k.to_owned())).map(|r| r.position);
-        assert_eq!(key("a#2"), Ok(3));
-        assert_eq!(key("#2"), Ok(2));
-        assert_eq!(key("2"), Ok(2));
-        assert_eq!(key("a").map_err(|e| e.0), Err("usage.ambiguous_request"));
-        assert_eq!(key("b").map_err(|e| e.0), Err("usage.unknown_request"));
-        assert_eq!(
-            select(&parsed, &Selector::Line(5)).map(|r| r.position),
-            Ok(2)
         );
     }
 }

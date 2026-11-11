@@ -3,9 +3,7 @@ use std::path::{Path, PathBuf};
 use super::RunError;
 use crate::paths::canonical_or_same;
 use crate::syntax::{ParsedFile, parse_file};
-
-/// Folders never searched for request files.
-const IGNORED_DIRS: &[&str] = &["node_modules", "vendor", "target", "var"];
+use crate::workspace::is_ignored_name;
 
 /// Folders holding third-party packages, which get only their own package as trust root.
 const PACKAGE_DIRS: &[&str] = &["node_modules", "vendor"];
@@ -36,7 +34,7 @@ fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), RunError> {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with('.') || IGNORED_DIRS.contains(&name.as_ref()) {
+        if is_ignored_name(&name) {
             continue;
         }
         // `DirEntry::file_type` does not follow symlinks, so a link to an ancestor cannot loop.

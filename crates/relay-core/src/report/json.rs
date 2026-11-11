@@ -21,7 +21,7 @@ pub fn to_json(summary: &RunSummary) -> Value {
             "exitCode": code,
             "counts": counts(summary),
         },
-        "results": summary.results.iter().map(result).collect::<Vec<_>>(),
+        "results": summary.results.iter().map(result_json).collect::<Vec<_>>(),
     })
 }
 
@@ -42,7 +42,8 @@ fn counts(summary: &RunSummary) -> Value {
     })
 }
 
-fn result(result: &RequestResult) -> Value {
+/// One entry of `results`, also the payload of the `requestFinished` event.
+pub(crate) fn result_json(result: &RequestResult) -> Value {
     json!({
         "id": result.id,
         "file": result.file.display().to_string(),
@@ -54,7 +55,7 @@ fn result(result: &RequestResult) -> Value {
             "durationMs": millis(r.duration),
             "sizeBytes": r.size_bytes,
         })),
-        "checks": result.checks.iter().map(check).collect::<Vec<_>>(),
+        "checks": result.checks.iter().map(check_json).collect::<Vec<_>>(),
         "globalsSet": result.globals_set,
         "warnings": result.warnings.iter().map(|w| json!({
             "kind": w.kind,
@@ -65,7 +66,7 @@ fn result(result: &RequestResult) -> Value {
     })
 }
 
-fn check(check: &Check) -> Value {
+pub(crate) fn check_json(check: &Check) -> Value {
     json!({
         "name": check.name,
         "status": match check.status {
@@ -77,6 +78,6 @@ fn check(check: &Check) -> Value {
     })
 }
 
-fn millis(duration: std::time::Duration) -> u64 {
+pub(crate) fn millis(duration: std::time::Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }

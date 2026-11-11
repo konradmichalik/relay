@@ -1,3 +1,4 @@
+use super::events::ReceivedResponse;
 use crate::exchange::{ResolvedRequest, Response};
 use crate::report::{Exchange, LoggedBody};
 use crate::resolve::Masker;
@@ -26,12 +27,7 @@ pub(super) fn capture(
     if level == Capture::None {
         return None;
     }
-    let headers = |headers: &[(String, String)]| {
-        headers
-            .iter()
-            .map(|(name, value)| (name.clone(), masker.apply(value)))
-            .collect()
-    };
+    let headers = |headers: &[(String, String)]| masked_headers(headers, masker);
     let body = |bytes: &[u8]| (level == Capture::Bodies).then(|| logged_body(bytes, masker));
     Some(Exchange {
         request_headers: headers(&sent.headers),
@@ -41,6 +37,30 @@ pub(super) fn capture(
             .filter(|r| !r.body.is_empty())
             .and_then(|r| body(&r.body)),
     })
+}
+
+/// The received response with private values masked, for the `responseReceived` event.
+pub(super) fn received(response: &Response, masker: &Masker) -> ReceivedResponse {
+    ReceivedResponse {
+        status: response.status,
+        duration: response.timings.total,
+        size_bytes: response.body.len(),
+        timings: response.timings.clone(),
+        headers: masked_headers(&response.headers, masker),
+        // Binary bodies stay as received: masking works on text, and a cut-up secret in binary
+        // data is no more readable than the bytes around it.
+        body: std::str::from_utf8(&response.body).map_or_else(
+            |_| response.body.clone(),
+            |text| masker.apply(text).into_bytes(),
+        ),
+    }
+}
+
+fn masked_headers(headers: &[(String, String)], masker: &Masker) -> Vec<(String, String)> {
+    headers
+        .iter()
+        .map(|(name, value)| (name.clone(), masker.apply(value)))
+        .collect()
 }
 
 fn logged_body(bytes: &[u8], masker: &Masker) -> LoggedBody {

@@ -7,6 +7,7 @@ pub mod diagnostic;
 pub mod engine;
 pub mod env;
 pub mod exchange;
+pub mod history;
 pub mod paths;
 pub mod report;
 pub mod resolve;
@@ -14,6 +15,7 @@ pub mod runner;
 pub mod script;
 pub mod span;
 pub mod syntax;
+pub mod workspace;
 
 pub use diagnostic::{Diagnostic, DiagnosticKind, Severity};
 pub use exchange::{RequestOptions, ResolvedRequest, Response, Timings};

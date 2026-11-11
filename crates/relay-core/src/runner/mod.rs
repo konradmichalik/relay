@@ -8,11 +8,14 @@
 
 mod cancel;
 mod capture;
+mod error;
+mod events;
 mod execute;
 mod files;
 mod handlers;
 mod production;
 mod redirect;
+mod select;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,15 +23,18 @@ use std::time::{Instant, SystemTime};
 
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::engine::Engine;
-use crate::env::{EnvError, EnvFiles, EnvSet, load_env};
+use crate::env::{EnvFiles, EnvSet, load_env};
 use crate::report::{Outcome, RequestResult, RunSummary};
 use crate::resolve::{AllowEnv, ResolveContext, Trust};
 use crate::syntax::{ParsedFile, Request, RequestStatus};
 
 pub use cancel::CancelToken;
 pub use capture::{Capture, LOG_BODY_LIMIT};
+pub use error::{RunError, writing_summary};
+pub use events::{EventSink, PlannedRequest, ReceivedResponse, RunEvent};
 pub use files::{collect_http_files, trust_root};
 pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, WRITING_METHODS, is_writing};
+pub use select::{SelectError, Selector, select};
 
 /// Everything a run needs besides the files.
 #[derive(Debug, Clone)]
@@ -72,95 +78,6 @@ impl RunOptions {
     }
 }
 
-/// A problem that ends the run before or between requests.
-#[derive(Debug)]
-pub enum RunError {
-    Env(EnvError),
-    Read {
-        path: PathBuf,
-        source: std::io::Error,
-    },
-    /// The TLS stack or the async runtime could not be set up.
-    Setup(String),
-    /// The given paths contain no request at all.
-    NoRequests {
-        paths: Vec<PathBuf>,
-    },
-    /// Writing requests against a production environment were not confirmed.
-    ProductionConfirmationRequired {
-        environment: String,
-        /// Writing methods in run order, repeated per request.
-        methods: Vec<String>,
-        /// The user was asked and declined, as opposed to no way to ask.
-        declined: bool,
-    },
-}
-
-impl RunError {
-    /// Stable code; the prefix decides the exit code.
-    #[must_use]
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::Env(error) => error.kind().code(),
-            Self::Read { .. } => "usage.unreadable_file",
-            Self::Setup(_) => "transport.setup",
-            Self::NoRequests { .. } => "usage.no_requests",
-            Self::ProductionConfirmationRequired { .. } => "usage.production_confirmation_required",
-        }
-    }
-}
-
-impl std::fmt::Display for RunError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Env(error) => write!(f, "{error}"),
-            Self::Read { path, source } => write!(f, "cannot read {}: {source}", path.display()),
-            Self::Setup(message) => write!(f, "setup failed: {message}"),
-            Self::NoRequests { paths } => {
-                let paths: Vec<_> = paths.iter().map(|p| p.display().to_string()).collect();
-                write!(f, "no requests found in {}", paths.join(", "))
-            }
-            Self::ProductionConfirmationRequired {
-                environment,
-                methods,
-                declined,
-            } => {
-                let what = writing_summary(methods);
-                if *declined {
-                    write!(
-                        f,
-                        "not confirmed; {what} to production environment \"{environment}\" were not sent"
-                    )
-                } else {
-                    write!(
-                        f,
-                        "{what} to production environment \"{environment}\" need confirmation; pass --yes to send them"
-                    )
-                }
-            }
-        }
-    }
-}
-
-impl std::error::Error for RunError {}
-
-/// `2 writing requests (POST, DELETE)`: the count and each method once, in run order.
-#[must_use]
-pub fn writing_summary(methods: &[String]) -> String {
-    let mut distinct: Vec<&str> = Vec::new();
-    for method in methods {
-        if !distinct.contains(&method.as_str()) {
-            distinct.push(method);
-        }
-    }
-    let noun = if methods.len() == 1 {
-        "writing request"
-    } else {
-        "writing requests"
-    };
-    format!("{} {noun} ({})", methods.len(), distinct.join(", "))
-}
-
 /// Files read, parsed and given their context; nothing has been sent yet.
 pub struct Plan {
     files: Vec<PreparedFile>,
@@ -185,6 +102,26 @@ struct PreparedFile {
     parsed: ParsedFile,
     ctx: ResolveContext,
     display: String,
+    /// Index into `parsed.requests` when only that request runs.
+    only: Option<usize>,
+}
+
+impl PreparedFile {
+    /// What this file yields in the run: one selected request, or every step in line order.
+    fn steps(&self) -> Vec<Step<'_>> {
+        match self.only {
+            Some(index) => vec![Step::Request(&self.parsed.requests[index])],
+            None => steps(&self.parsed),
+        }
+    }
+
+    fn planned(&self) -> Vec<PlannedRequest> {
+        let planned = |step: Step<'_>| match step {
+            Step::Request(request) => execute::planned_request(&self.display, request),
+            Step::Orphan(diagnostic) => execute::planned_orphan(&self.display, diagnostic),
+        };
+        self.steps().into_iter().map(planned).collect()
+    }
 }
 
 /// What a file yields, in line order: requests and parse errors outside any request.
@@ -240,6 +177,24 @@ impl<E: Engine> Runner<E> {
         Ok(self.execute(plan).await)
     }
 
+    /// Plans the one request `selector` names in `path`, for the app's Send. It runs with its
+    /// handlers and checks in a fresh session, like a run of a file with only this request.
+    ///
+    /// # Errors
+    ///
+    /// An unreadable file, an env problem, or a selector that names no single request.
+    pub fn plan_request(&self, path: &Path, selector: &Selector) -> Result<Plan, RunError> {
+        let mut file = self.prepare(path)?;
+        let index = select(&file.parsed, selector)
+            .map(|request| request.position - 1)
+            .map_err(|error| RunError::Select {
+                path: path.to_path_buf(),
+                error,
+            })?;
+        file.only = Some(index);
+        Ok(Plan { files: vec![file] })
+    }
+
     /// Reads, parses and builds every file's context, so a usage error ends
     /// the run before any request is sent.
     ///
@@ -256,15 +211,25 @@ impl<E: Engine> Runner<E> {
 
     /// Sends the planned requests in order.
     pub async fn execute(&self, plan: Plan) -> RunSummary {
+        self.execute_with(plan, &mut |_| {}).await
+    }
+
+    /// [`Self::execute`], reporting each step to `events` as it happens.
+    pub async fn execute_with(&self, plan: Plan, events: EventSink<'_>) -> RunSummary {
         let started_at = SystemTime::now();
         let clock = Instant::now();
+        events(RunEvent::RunStarted {
+            requests: plan.files.iter().flat_map(PreparedFile::planned).collect(),
+        });
         let mut session = execute::Session::default();
         let mut results = Vec::new();
         let mut not_run = 0;
         for file in &plan.files {
-            not_run += self.run_file(file, &mut session, &mut results).await;
+            not_run += self
+                .run_file(file, &mut session, &mut results, events)
+                .await;
         }
-        RunSummary {
+        let summary = RunSummary {
             tool_version: env!("CARGO_PKG_VERSION").to_owned(),
             started_at,
             duration: clock.elapsed(),
@@ -273,7 +238,11 @@ impl<E: Engine> Runner<E> {
             results,
             cancelled: self.options.cancel.is_cancelled(),
             not_run,
-        }
+        };
+        events(RunEvent::RunFinished {
+            summary: Box::new(summary.clone()),
+        });
+        summary
     }
 
     fn prepare(&self, path: &Path) -> Result<PreparedFile, RunError> {
@@ -281,6 +250,7 @@ impl<E: Engine> Runner<E> {
             parsed: files::read_and_parse(path)?,
             ctx: self.context(path)?,
             display: files::relative(path, &self.options.workspace_root),
+            only: None,
         })
     }
 
@@ -291,6 +261,7 @@ impl<E: Engine> Runner<E> {
         prepared: &PreparedFile,
         session: &mut execute::Session,
         results: &mut Vec<RequestResult>,
+        events: EventSink<'_>,
     ) -> usize {
         let environment = execute::environment_values(&prepared.ctx.env);
         let file = execute::FileContext {
@@ -302,21 +273,24 @@ impl<E: Engine> Runner<E> {
         };
         let mut ctx = prepared.ctx.clone();
         let mut skipped = 0;
-        for step in steps(&prepared.parsed) {
+        for (step, planned) in prepared.steps().into_iter().zip(prepared.planned()) {
             if self.options.cancel.is_cancelled() || session.bailed {
                 skipped += usize::from(matches!(step, Step::Request(_)));
                 continue;
             }
-            let request = match step {
-                Step::Orphan(diagnostic) => {
-                    results.push(execute::orphan_result(&file, diagnostic));
-                    continue;
+            events(RunEvent::RequestStarted { request: planned });
+            let result = match step {
+                Step::Orphan(diagnostic) => execute::orphan_result(&file, diagnostic),
+                Step::Request(request) => {
+                    ctx.globals.clone_from(&session.globals);
+                    let result =
+                        execute::run_request(&self.engine, &file, request, &ctx, session, events)
+                            .await;
+                    session.bailed = self.options.bail && result.outcome() != Outcome::Passed;
+                    result
                 }
-                Step::Request(request) => request,
             };
-            ctx.globals.clone_from(&session.globals);
-            let result = execute::run_request(&self.engine, &file, request, &ctx, session).await;
-            session.bailed = self.options.bail && result.outcome() != Outcome::Passed;
+            events::emit_finished(events, result.clone());
             results.push(result);
         }
         skipped

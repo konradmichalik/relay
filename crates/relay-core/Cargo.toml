@@ -14,10 +14,13 @@ bytes = "1.12.1"
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
+ignore = "0.4.34"
 md-5 = "0.11.0"
+notify-debouncer-full = { version = "0.7.0", optional = true }
 rquickjs = "0.14.0"
 rustls = "0.23.46"
 rustls-platform-verifier = "0.7.1"
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.1"
 tokio = { version = "1.54.1", features = ["rt", "net", "time", "macros", "io-util"] }
@@ -40,3 +43,7 @@ harness = false
 [[bench]]
 name = "engine"
 harness = false
+
+[features]
+# File watching for the GUI; off by default so the CLI does not compile notify.
+watch = ["dep:notify-debouncer-full"]

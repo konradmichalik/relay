@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use serde::{Deserialize, Serialize};
+
 use crate::span::Span;
 
 /// Outcome of one run, the input for every report format.
@@ -72,7 +74,8 @@ pub struct ResponseInfo {
     pub size_bytes: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Serialized in the shape of the JSON report; the history store keeps checks this way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Check {
     pub name: String,
     pub status: CheckStatus,
@@ -81,7 +84,8 @@ pub struct Check {
     pub line: Option<usize>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum CheckStatus {
     Passed,
     Failed,

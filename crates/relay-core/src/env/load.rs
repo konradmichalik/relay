@@ -8,8 +8,8 @@ use crate::paths::{PathError, canonical_or_same, trusted_path};
 
 use super::{AuthConfig, EnvError, EnvFiles, EnvSet, EnvVariable, ValueSource, Visibility};
 
-const PUBLIC_FILE: &str = "http-client.env.json";
-const PRIVATE_FILE: &str = "http-client.private.env.json";
+pub(crate) const PUBLIC_FILE: &str = "http-client.env.json";
+pub(crate) const PRIVATE_FILE: &str = "http-client.private.env.json";
 
 type Environments = Map<String, Value>;
 

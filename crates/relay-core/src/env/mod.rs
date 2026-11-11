@@ -31,6 +31,7 @@ use serde_json::Value;
 
 pub use error::EnvError;
 pub use load::load_env;
+pub(crate) use load::{PRIVATE_FILE, PUBLIC_FILE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Visibility {

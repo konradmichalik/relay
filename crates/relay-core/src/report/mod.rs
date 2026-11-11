@@ -1,6 +1,6 @@
 //! Run results and their output formats: JSON (`schemaVersion` 1) and `JUnit` XML.
 
-mod json;
+pub(crate) mod json;
 mod junit;
 mod model;
 mod timestamp;
