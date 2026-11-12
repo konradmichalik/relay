@@ -3,6 +3,7 @@
 
 mod body_protocol;
 mod body_store;
+mod cli_install;
 mod commands;
 mod dto;
 mod dto_states;
@@ -51,6 +52,10 @@ fn main() {
             commands::workspace::example_workspace,
             commands::history::save_body,
             launch::take_open_request,
+            commands::terminal::cli_status,
+            commands::terminal::install_cli,
+            commands::terminal::uninstall_cli,
+            commands::terminal::local_ijhttp,
         ])
         .menu(menu::build)
         .on_menu_event(|app, event| {

@@ -226,6 +226,7 @@
       {#if !workspace}
         <Welcome
           recent={app.workspace.recent}
+          terminal={app.terminal}
           onOpen={() => void app.openFolder()}
           onOpenRecent={(root) => void app.openFolder(root)}
           onOpenExample={() => void app.openExample()}
@@ -341,7 +342,7 @@
 
   <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} {cursor} />
   <Toasts toasts={app.toasts} />
-  <Settings settings={app.settings} trust={app.trust} workspaceName={workspace?.name ?? null} />
+  <Settings settings={app.settings} trust={app.trust} terminal={app.terminal} workspaceName={workspace?.name ?? null} />
   <Palette {app} />
 </div>
 

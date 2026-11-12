@@ -3,12 +3,15 @@
 // sending, globals that persist across sends, `@no-log`, history oldest first.
 import type {
   BodySource,
+  CliState,
+  CliStatus,
   CurlImport,
   ExternalChange,
   FileOutline,
   History,
   HistoryEntry,
   HttpFile,
+  IjhttpInfo,
   Ipc,
   OpenedFile,
   PrivateVariable,
@@ -29,6 +32,7 @@ import type {
 import { MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
+import { MOCK_IJHTTP, MockCli } from './mock-terminal';
 import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
 
 const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
@@ -36,6 +40,12 @@ const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
 export interface MockOptions {
   /** Delay before each event of a request, in milliseconds. */
   stepDelayMs?: number;
+  /** Initial state of the fake `/usr/local/bin/relay` (default `notInstalled`). */
+  cliState?: CliState;
+  /** Whether the build carries the CLI (default `true`). */
+  cliBundled?: boolean;
+  /** The local `ijhttp` (default `MOCK_IJHTTP`). */
+  ijhttp?: IjhttpInfo | null;
 }
 
 export async function sha256(text: string): Promise<string> {
@@ -68,10 +78,14 @@ export class MockIpc implements Ipc {
   private readonly openListeners = new Set<(path: string) => void>();
   private productionPattern = MOCK_DEFAULT_PRODUCTION_PATTERN;
   private readonly stepDelayMs: number;
+  private readonly cli: MockCli;
+  private readonly ijhttp: IjhttpInfo | null;
   private runCounter = 0;
 
   constructor(options: MockOptions = {}) {
     this.stepDelayMs = options.stepDelayMs ?? 120;
+    this.cli = new MockCli(options.cliState, options.cliBundled);
+    this.ijhttp = options.ijhttp === undefined ? MOCK_IJHTTP : options.ijhttp;
     for (const [relative, text] of Object.entries(MOCK_FILES)) this.disk.set(`${MOCK_ROOT}/${relative}`, text);
   }
 
@@ -250,6 +264,22 @@ export class MockIpc implements Ipc {
   async onOpenRequest(listener: (path: string) => void): Promise<() => void> {
     this.openListeners.add(listener);
     return () => this.openListeners.delete(listener);
+  }
+
+  async cliStatus(): Promise<CliStatus> {
+    return this.cli.status();
+  }
+
+  async installCli(): Promise<CliStatus> {
+    return this.cli.install();
+  }
+
+  async uninstallCli(): Promise<CliStatus> {
+    return this.cli.uninstall();
+  }
+
+  async localIjhttp(): Promise<IjhttpInfo | null> {
+    return this.ijhttp;
   }
 
   /** Test and demo hook: `relay open <path>` asked the app to open `path`. */

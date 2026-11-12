@@ -5,6 +5,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
+    "beforeBundleCommand": "sh ../scripts/bundle-cli.sh",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },
@@ -34,6 +35,7 @@
     "active": true,
     "targets": ["app", "dmg"],
     "category": "DeveloperTool",
+    "externalBin": ["../../target/sidecar/relay-cli"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "resources": { "resources/example": "example" },
     "macOS": {

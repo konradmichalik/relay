@@ -11,6 +11,7 @@ import { checkNewFileName, openTarget } from './paths';
 import { RunStore } from './runs.svelte';
 import { SettingsStore } from './settings.svelte';
 import { TabsStore } from './tabs.svelte';
+import { TerminalStore } from './terminal.svelte';
 import { Toasts } from './toasts.svelte';
 import { TrustStore } from './trust.svelte';
 import { WorkspaceStore } from './workspace.svelte';
@@ -27,6 +28,7 @@ export class AppState {
   readonly trust: TrustStore;
   readonly settings: SettingsStore;
   readonly palette: PaletteStore;
+  readonly terminal: TerminalStore;
   /** 1-based cursor position reported by the editor of `path`, for the status bar. */
   cursor = $state<{ path: string; line: number; column: number } | null>(null);
   /** Bumped to open the environment list (⌘E); the switcher watches it. */
@@ -43,6 +45,7 @@ export class AppState {
     this.runs = new RunStore(ipc, this.tabs, this.workspace, this.toasts, (kind) => this.trust.offer(kind));
     this.settings = new SettingsStore(ipc, this.workspace);
     this.palette = new PaletteStore(ipc, this.workspace, this.tabs);
+    this.terminal = new TerminalStore(ipc);
   }
 
   async openFolder(root?: string): Promise<void> {

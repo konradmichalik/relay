@@ -6,7 +6,7 @@ import { readFont, readTextSize, saveFont, saveTextSize, type Font, type TextSiz
 import { errorMessage } from './errors';
 import type { WorkspaceStore } from './workspace.svelte';
 
-export type SettingsSection = 'workspace' | 'appearance';
+export type SettingsSection = 'workspace' | 'appearance' | 'terminal';
 
 export class SettingsStore {
   open = $state(false);

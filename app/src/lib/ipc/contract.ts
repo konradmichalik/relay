@@ -322,6 +322,25 @@ export interface PrivateVariable {
 
 export type CurlImport = { ok: true; text: string } | { ok: false; message: string };
 
+/** Who provides `relay` on this Mac (M4-03): this app's link, a link from another copy of the app, Homebrew, anything else. */
+export type CliState = 'installed' | 'stale' | 'homebrew' | 'other' | 'notInstalled';
+
+export interface CliStatus {
+  state: CliState;
+  /** The `relay` the state is about; `null` when not installed. */
+  path: string | null;
+  /** Where "Install" puts the link, `/usr/local/bin/relay`. */
+  linkPath: string;
+  /** This build carries the CLI; `false` in builds made without `scripts/bundle-cli.sh`. */
+  bundled: boolean;
+}
+
+export interface IjhttpInfo {
+  path: string;
+  /** `2025.2 (252.23892.409)`; `null` when `ijhttp --version` failed or timed out. */
+  version: string | null;
+}
+
 export interface Ipc {
   openWorkspace(root: string): Promise<Workspace>;
   /** Native folder picker; `null` when cancelled. */
@@ -378,4 +397,13 @@ export interface Ipc {
   exportJunit(runId: string): Promise<string | null>;
   /** `relay open <path>` / `relay://open?path=…` asked this app to open a folder or file. */
   onOpenRequest(listener: (path: string) => void): Promise<() => void>;
+
+  /** Which `relay` is installed; checks the known locations, not `PATH`. */
+  cliStatus(): Promise<CliStatus>;
+  /** Links `relay` in `/usr/local/bin` to the bundled CLI, asking for administrator rights when needed. */
+  installCli(): Promise<CliStatus>;
+  /** Removes the link, only when it points into this app. */
+  uninstallCli(): Promise<CliStatus>;
+  /** The local `ijhttp` and its version; slow (starts a JVM), so only called by Settings › Terminal. */
+  localIjhttp(): Promise<IjhttpInfo | null>;
 }

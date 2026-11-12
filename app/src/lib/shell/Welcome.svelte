@@ -1,10 +1,14 @@
 <script lang="ts">
-  // First launch (Layouts board): no account, no tour. Open a folder, drop one or pick a recent one.
+  // First launch (Layouts board): no account, no tour. Open a folder, drop one or pick a recent one,
+  // or install the command line tool (concept §6.7, §14).
+  import { onMount } from 'svelte';
   import { t } from '../i18n';
+  import type { TerminalStore } from '../state/terminal.svelte';
   import type { RecentFolder } from '../state/workspace.svelte';
 
   let {
     recent,
+    terminal,
     onOpen,
     onOpenRecent,
     onOpenExample,
@@ -12,6 +16,7 @@
     dropActive = false,
   }: {
     recent: RecentFolder[];
+    terminal: TerminalStore;
     onOpen: () => void;
     onOpenRecent: (root: string) => void;
     onOpenExample: () => void;
@@ -20,6 +25,10 @@
     /** Something is dragged over the window. */
     dropActive?: boolean;
   } = $props();
+
+  onMount(() => {
+    void terminal.load();
+  });
 </script>
 
 <section class="welcome" aria-labelledby="welcome-title">
@@ -53,6 +62,13 @@
     {/if}
     <h2>{t('welcome.terminal')}</h2>
     <div class="cli"><code class="selectable">relay .</code><span>{t('welcome.terminal.hint')}</span></div>
+    {#if terminal.offersInstall}
+      <button type="button" class="install" disabled={terminal.busy} aria-describedby="welcome-install-hint" onclick={() => void terminal.install()}>
+        {t('cli.install')}
+      </button>
+      <p id="welcome-install-hint" class="hint">{t('cli.install.hint', { path: terminal.status?.linkPath ?? '' })}</p>
+    {/if}
+    <p class="result" class:error={terminal.message?.tone === 'error'} role="status">{terminal.message?.text ?? ''}</p>
   </div>
 </section>
 
@@ -218,5 +234,38 @@
     margin-left: auto;
     color: var(--muted);
     font-size: var(--text-s);
+  }
+
+  .install {
+    align-self: flex-start;
+    height: var(--control-height);
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    color: var(--ink);
+    font-size: var(--text-m);
+  }
+
+  .install:disabled {
+    opacity: 0.6;
+  }
+
+  .hint,
+  .result {
+    margin: 0;
+    font-size: var(--text-s);
+  }
+
+  .hint {
+    color: var(--muted);
+  }
+
+  .result {
+    color: var(--ok-text);
+  }
+
+  .result.error {
+    color: var(--risk-text);
   }
 </style>

@@ -57,4 +57,8 @@ export const tauriIpc: Ipc = {
     if (pending !== null) listener(pending);
     return unlisten;
   },
+  cliStatus: () => invoke('cli_status'),
+  installCli: () => invoke('install_cli'),
+  uninstallCli: () => invoke('uninstall_cli'),
+  localIjhttp: () => invoke('local_ijhttp'),
 };

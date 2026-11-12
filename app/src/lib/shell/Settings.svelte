@@ -4,14 +4,22 @@
   import { t, type MessageKey } from '../i18n';
   import type { SettingsSection, SettingsStore } from '../state/settings.svelte';
   import type { TrustStore } from '../state/trust.svelte';
+  import type { TerminalStore } from '../state/terminal.svelte';
   import SettingsAppearance from './SettingsAppearance.svelte';
+  import SettingsTerminal from './SettingsTerminal.svelte';
   import SettingsWorkspace from './SettingsWorkspace.svelte';
 
-  let { settings, trust, workspaceName }: { settings: SettingsStore; trust: TrustStore; workspaceName: string | null } = $props();
+  let {
+    settings,
+    trust,
+    terminal,
+    workspaceName,
+  }: { settings: SettingsStore; trust: TrustStore; terminal: TerminalStore; workspaceName: string | null } = $props();
 
   const SECTIONS: [SettingsSection, MessageKey][] = [
     ['workspace', 'settings.workspace'],
     ['appearance', 'settings.appearance'],
+    ['terminal', 'settings.terminal'],
   ];
 
   let dialog: HTMLDialogElement | undefined = $state();
@@ -51,6 +59,8 @@
       <h3 id="settings-section-title">{t(SECTIONS.find(([id]) => id === settings.section)?.[1] ?? 'settings.workspace')}</h3>
       {#if settings.section === 'workspace'}
         <SettingsWorkspace {settings} {trust} {workspaceName} />
+      {:else if settings.section === 'terminal'}
+        <SettingsTerminal {terminal} />
       {:else}
         <SettingsAppearance {settings} />
       {/if}
