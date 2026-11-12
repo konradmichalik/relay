@@ -25,7 +25,11 @@ pub async fn send(
     let workspace = open_workspace(&state)?;
     let environment = request.environment.clone();
     let cancel = CancelToken::default();
-    let runner = match runner(&workspace, environment.clone(), &cancel) {
+    let options = RunOptions {
+        once_values: request.once_values,
+        ..run_options(&workspace, environment.clone(), &cancel)
+    };
+    let runner = match runner(options) {
         Ok(runner) => runner,
         Err(error) => return Ok(error.into()),
     };
@@ -69,7 +73,7 @@ pub async fn run_paths(
     let workspace = open_workspace(&state)?;
     let environment = request.environment.clone();
     let cancel = CancelToken::default();
-    let runner = match runner(&workspace, environment.clone(), &cancel) {
+    let runner = match runner(run_options(&workspace, environment.clone(), &cancel)) {
         Ok(runner) => runner,
         Err(error) => return Ok(error.into()),
     };
@@ -122,21 +126,14 @@ pub fn open_workspace(state: &AppState) -> Result<Arc<WorkspaceState>, CommandEr
         .ok_or_else(|| CommandError::new("usage.no_workspace", "no workspace is open"))
 }
 
-/// Trusted workspaces may read `$env.*` and files outside the root; untrusted ones keep the
-/// defaults of `relay run` (concept §12.1).
-fn runner(
-    workspace: &WorkspaceState,
-    environment: Option<String>,
-    cancel: &CancelToken,
-) -> Result<Runner<HttpEngine>, StartError> {
+fn runner(options: RunOptions) -> Result<Runner<HttpEngine>, StartError> {
     let engine =
         HttpEngine::new().map_err(|error| StartError::new("transport.setup", error.to_string()))?;
-    Ok(Runner::new(
-        engine,
-        run_options(workspace, environment, cancel),
-    ))
+    Ok(Runner::new(engine, options))
 }
 
+/// Trusted workspaces may read `$env.*` and files outside the root; untrusted ones keep the
+/// defaults of `relay run` (concept §12.1).
 pub fn run_options(
     workspace: &WorkspaceState,
     environment: Option<String>,

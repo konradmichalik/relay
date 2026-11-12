@@ -1,0 +1,5 @@
+# httpbin.org answers with two redirects before the final response; the response panel lists
+# each hop. Add `# @no-redirect` above the request line to see the first redirect itself.
+
+### Follow two redirects
+GET {{baseUrl}}/redirect/2

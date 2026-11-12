@@ -1,0 +1,17 @@
+# A POST request with a JSON body. httpbin.org echoes the body under `json`.
+
+### Create a book
+POST {{baseUrl}}/post
+Content-Type: application/json
+
+{
+  "title": "Dune",
+  "author": "Frank Herbert",
+  "addedBy": "{{user}}"
+}
+
+> {%
+client.test("the body was echoed", () => {
+  client.assert(response.body.json.title === "Dune", "title missing");
+});
+%}

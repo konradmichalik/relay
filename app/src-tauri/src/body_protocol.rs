@@ -79,7 +79,8 @@ pub fn handle<R: Runtime>(
     });
 }
 
-fn lookup(state: &AppState, reference: BodyRef) -> Option<Body> {
+/// The stored body `reference` names, as served; also used to save a body to a file.
+pub fn lookup(state: &AppState, reference: BodyRef) -> Option<Body> {
     match reference {
         BodyRef::Run { run_id, request_id } => {
             lock(&state.bodies).get(&run_id, &request_id).cloned()

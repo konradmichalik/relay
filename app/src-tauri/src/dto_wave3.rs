@@ -61,7 +61,8 @@ impl VariableInfo {
 }
 
 impl VariableSource {
-    /// `None` for `-V`/`-P`, which only the CLI sets.
+    /// `None` for `-V`/`-P`, which only the CLI sets, and for once values, which only a send
+    /// carries.
     fn new(source: &resolve::VariableSource, file: &Path, root: &Path) -> Option<Self> {
         let plain = |kind| Self {
             kind,
@@ -88,7 +89,9 @@ impl VariableSource {
                 plain(VariableSourceKind::Dynamic)
             }
             resolve::VariableSource::OsEnv => plain(VariableSourceKind::ProcessEnv),
-            resolve::VariableSource::Cli | resolve::VariableSource::CliPrivate => return None,
+            resolve::VariableSource::Cli
+            | resolve::VariableSource::CliPrivate
+            | resolve::VariableSource::Once => return None,
         })
     }
 }

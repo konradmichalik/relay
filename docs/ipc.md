@@ -40,6 +40,9 @@ A command that cannot do its work rejects its promise with `{ kind, message }`. 
 | `saveWorkspaceSettings(settings)` | `save_workspace_settings` | `settings: WorkspaceSettings` | nothing | `usage.no_workspace`, `usage.invalid_production_pattern`, `usage.unwritable_file` |
 | `importCurl(command)` | `import_curl` | `command` | `CurlImport` | none |
 | `createFile(relativePath)` | `create_file` | `relativePath` | `HttpFile` | `usage.no_workspace`, `usage.invalid_file_name`, `resolve.path_outside_workspace`, `usage.file_exists`, `usage.unwritable_file` |
+| `savePrivateVariable(variable)` | `save_private_variable` | `variable: PrivateVariable` (`path`, `environment`, `name`, `value`) | `{ file }`, relative to the workspace | `usage.no_workspace`, `resolve.path_outside_workspace`, `usage.unreadable_file`, `usage.invalid_variable_name`, `usage.invalid_env_file`, `usage.unwritable_file` |
+| `exampleWorkspace()` | `example_workspace` | none | absolute path of the example folder | `usage.example_unavailable`, `usage.unwritable_file` |
+| `saveBody(source, suggestedName)` | `save_body` | `source: BodySource`, `suggestedName` | chosen path or `null` when cancelled | `usage.unknown_body`, `usage.unwritable_file` |
 | `onOpenRequest(listener)` | event `open-request` | | unlisten function | |
 
 Notes per command:
@@ -55,6 +58,10 @@ Notes per command:
 - **explainVariable** parses the unsaved `text` as the content of `path` (a file inside the open folder) and explains the `{{…}}` whose span contains the byte `offset` (from the first `{` to right after the last `}`), or returns `null`. It uses the resolver's own lookup (`relay_core::runner::explain_variable`, `relay_core::resolve::explain`): env files found from `path` as a send finds them, the selected `environment`, the window's globals and the workspace's trust. Precedence, highest first: `inline` (`@name = value`), `global`, `privateEnv`, `publicEnv`; the first source that defines the top-level name wins, `overrides` lists the other sources that define it. `value` is `***` with `masked: true` for private env values and `$env.*`; a global or inline value equal to or containing a private value is masked too. `value` is `null` when nothing defines the name (`source: null`), for dynamic variables and `$auth.*` tokens (`source.kind: dynamic`), for an unset `$env.NAME`, and for `$env.NAME` in an untrusted workspace (`blockedByTrust: true`, `source.kind: processEnv`). `file` is relative to the workspace root; `line` is set for `inline` only. While a run holds the session, globals are left out rather than waiting for it.
 - **importCurl** converts with `relay_core::curl` like `relay import curl`: `{ ok: true, text }` with a `### Imported from curl` block, or `{ ok: false, message }` when the text is not a curl command. Flags without a `.http` equivalent are skipped silently (the CLI prints them as notes).
 - **createFile** creates an empty `.http` or `.rest` file below the open folder, with missing folders. `relativePath` must not be absolute or contain `..`, and the nearest existing folder must resolve inside the root (no symlinked folder leading out); an existing file is never overwritten. The watcher then reports `created`.
+- **send** takes optional `onceValues` (name to value) from the missing-variable prompt. They win over every other source, in-place variables included, count as defined for the `resolve.missing_variable` refusal, are masked like private env values in every event, result and history entry, and are never written anywhere.
+- **savePrivateVariable** writes `name: value` into `environment` of the private env file a send of `path` reads (`relay_core::env::private_env_target`): the private file the env lookup finds for `path`, else `http-client.private.env.json` next to the nearest public env file, else one at the workspace root. `path` must be inside the open folder, and so must the target file and its folder; anything else is `resolve.path_outside_workspace`. Other environments and keys keep their order and values; a missing environment is added. The file is written as 2-space JSON with a trailing newline through a temporary file and a rename. An empty name or one containing `{` or `}` is `usage.invalid_variable_name`; a file that is not a JSON object, or an environment that is not an object, is `usage.invalid_env_file` and is left alone. The value never appears in an error or a log. The watcher then emits `envChanged`.
+- **exampleWorkspace** copies the bundled example (`app/src-tauri/resources/example`, synthetic requests against `https://httpbin.org` with a `demo` environment, no private env file) to `<app data>/example` the first time and returns that path; later calls return the existing folder unchanged, so the user's edits survive. The view then opens it with `openWorkspace`.
+- **saveBody** looks up the body as `relay-body` serves it (masked like the events) for `{ runId, requestId }` or `{ historyKey, entryId }`, shows the native save dialog with `suggestedName` and writes the bytes to the chosen path, which may be anywhere. A body no longer kept is `usage.unknown_body`.
 - **onOpenRequest** receives the absolute path from `relay open <path>` and `relay://open?path=…`, emitted by the launch handoff (`src-tauri/src/launch.rs`).
 
 ### Workspace trust and settings
@@ -69,12 +76,13 @@ Trust and settings are stored per workspace in the app data folder, never in the
 
 ## Run events
 
-`send` and `run` resolve with the run id; events then arrive on the channel, possibly before the promise resolves. Order, the same as `relay_core::runner::RunEvent` (asserted in `crates/relay-core/tests/runner_events.rs` and, for the mock, in `app/src/lib/ipc/mock.test.ts`):
+`send` and `run` resolve with the run id; events then arrive on the channel, possibly before the promise resolves. Order, the same as `relay_core::runner::RunEvent` (asserted in `crates/relay-core/tests/runner_events.rs` and `runner_states.rs` and, for the mock, in `app/src/lib/ipc/mock.test.ts`):
 
 ```
 runStarted (requests in run order)
   per request:
     requestStarted
+    requestPhase          one per phase entered on the wire, again for every redirect hop
     responseReceived      only when a response arrived
     checkResult           one per check
     globalSet             one per global name (never the value)
@@ -82,7 +90,11 @@ runStarted (requests in run order)
 runFinished               always last; summary is the JSON report
 ```
 
-A transport error gives `requestStarted`, `requestFinished`. A parse or resolve error gives the same pair, with nothing sent. Requests skipped because of cancel get no events. Response bodies are not part of the events; use `bodyUrl`.
+`requestPhase` carries `id` and `phase`: `dns`, `connect`, `tls` (https only), `first_byte` (request sent, waiting for the answer) or `download` (`relay_core::engine::Phase`). A transport error gives `requestStarted`, the phases reached, `requestFinished`; the result's `error.phase` names the phase it failed in (`transport.*` only, e.g. what hung on a timeout). A `script.*` error from a handler file (`> handler.js`) has `error.location: { file, line }`, the file relative to the workspace and the line in it (`null` when unknown); inline handlers have no `location`.
+
+`responseReceived.response.redirects` lists the redirects followed before the response, in order, each `{ status, url, location }`: `url` answered with `status`, `location` is the absolute URL it pointed to (the next hop's `url`; the last one's is the final URL). Both are masked like `request.url`. It is empty when there were none and with `# @no-redirect`. History entries carry the same `redirects` and `error` (with `phase` and `location`); entries stored before them read as `redirects: []`.
+
+A parse or resolve error gives `requestStarted`, `requestFinished`, with nothing sent. Requests skipped because of cancel get no events. Response bodies are not part of the events; use `bodyUrl`.
 
 ## Response bodies: `relay-body`
 

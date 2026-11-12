@@ -5,7 +5,9 @@ mod body_protocol;
 mod body_store;
 mod commands;
 mod dto;
+mod dto_states;
 mod dto_wave3;
+mod example;
 mod execution;
 mod files;
 mod i18n;
@@ -41,6 +43,9 @@ fn main() {
             commands::settings::set_trust,
             commands::settings::workspace_settings,
             commands::settings::save_workspace_settings,
+            commands::variables::save_private_variable,
+            commands::workspace::example_workspace,
+            commands::history::save_body,
             launch::take_open_request,
         ])
         .menu(menu::build)

@@ -1,0 +1,15 @@
+# A GET request with a response handler. `{{baseUrl}}` and `{{user}}` come from
+# http-client.env.json; pick the `demo` environment before sending.
+
+### Get with a check
+GET {{baseUrl}}/get?user={{user}}
+Accept: application/json
+
+> {%
+client.test("status is 200", () => {
+  client.assert(response.status === 200, "expected 200, got " + response.status);
+});
+client.test("the query arrived", () => {
+  client.assert(response.body.args.user === "relay-demo", "user missing in args");
+});
+%}

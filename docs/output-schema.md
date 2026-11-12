@@ -54,6 +54,8 @@
 | `results[].checks[].line` | Line of the check in the `.http` file, `null` when unknown |
 | `results[].globalsSet` | Names of `client.global` values the handler set; values are not written |
 | `results[].error.kind` | Stable code such as `transport.refused` or `script.exception` |
+| `results[].error.phase` | Only for `transport.*` errors that happened on the wire: the phase the request was in, `dns`, `connect`, `tls`, `first_byte` or `download`, e.g. what hung on a `transport.timeout`. Absent otherwise |
+| `results[].error.location` | Only for `script.*` errors of a handler file (`> handler.js`): `{ "file": "checks/login.js", "line": 4 }`, `file` relative to the workspace and `/`-separated, `line` 1-based in that file or `null` when unknown. Absent for inline handlers and every other error |
 | `results[].warnings` | Problems that did not stop the request, e.g. an in-place variable that became empty because it references an undefined name. Always an array; warnings never change `run.status`, `run.exitCode` or `run.counts` |
 | `results[].warnings[].kind` | Stable code such as `resolve.missing_variable` |
 | `results[].warnings[].line` | Line where the problem was found; for an in-place variable its definition line |

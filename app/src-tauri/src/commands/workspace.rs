@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 
 use relay_core::paths::{PathError, trusted_path};
 use relay_core::workspace::{ExternalChange, read_outline, scan, watch};
-use tauri::{AppHandle, Emitter, State};
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::dto::{
@@ -149,6 +150,31 @@ pub async fn create_file(
         request_count: 0,
         last_run: LastRun::NotRun,
     })
+}
+
+/// Copies the bundled example workspace into the app data folder (once; later calls keep the
+/// user's edits) and returns its absolute path for `openWorkspace`.
+#[tauri::command]
+pub async fn example_workspace(app: AppHandle) -> Result<String, CommandError> {
+    let unavailable = |error: tauri::Error| {
+        CommandError::new(
+            "usage.example_unavailable",
+            format!("no example workspace: {error}"),
+        )
+    };
+    let bundled = app
+        .path()
+        .resolve(crate::example::FOLDER, BaseDirectory::Resource)
+        .map_err(unavailable)?;
+    let data = app.path().app_data_dir().map_err(unavailable)?;
+    crate::example::ensure(&bundled, &data)
+        .map(|path| path.display().to_string())
+        .map_err(|error| {
+            CommandError::new(
+                "usage.unwritable_file",
+                format!("cannot copy the example workspace: {error}"),
+            )
+        })
 }
 
 /// File commands only reach files of the open folder, symlinks resolved: the webview must not

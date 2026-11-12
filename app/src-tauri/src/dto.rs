@@ -1,6 +1,7 @@
 //! Payloads in the shape of `app/src/lib/ipc/contract.ts`. Where relay-core already serializes
 //! the contract shape (history entries, run events) its types are passed through unchanged.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use relay_core::RequestStatus;
@@ -154,6 +155,9 @@ pub struct SendRequest {
     pub text: String,
     pub environment: Option<String>,
     pub confirmed_production: bool,
+    /// Values for missing variables, for this send only; they are never stored.
+    #[serde(default)]
+    pub once_values: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -288,6 +292,20 @@ mod tests {
         assert_eq!(json["requests"][0]["status"], "complete");
         assert_eq!(json["requests"][1]["status"], "incomplete");
         assert_eq!(json["diagnostics"][0]["severity"], "error");
+    }
+
+    #[test]
+    fn send_requests_take_once_values_when_given() {
+        let base = json!({"path": "/w/a.http", "index": 1, "text": "", "environment": null, "confirmedProduction": false});
+        let without: SendRequest = serde_json::from_value(base.clone()).expect("without");
+        let mut given = base;
+        given["onceValues"] = json!({"token": "abc"});
+        let with: SendRequest = serde_json::from_value(given).expect("with");
+        assert!(without.once_values.is_empty());
+        assert_eq!(
+            with.once_values.get("token").map(String::as_str),
+            Some("abc")
+        );
     }
 
     #[test]
