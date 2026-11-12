@@ -63,7 +63,7 @@ describe('Settings', () => {
 describe('EmptyFolder', () => {
   it('asks for a name inline and shows why creating failed', async () => {
     const onCreate = vi.fn(async () => 'The file has to stay inside this folder.');
-    render(EmptyFolder, { onCreate, onCurl: vi.fn(async () => null) });
+    render(EmptyFolder, { onCreate, onCurl: vi.fn(async () => null), onOpenExample: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: 'New file' }));
     const input = screen.getByLabelText('File name') as HTMLInputElement;
     expect(document.activeElement).toBe(input);
@@ -75,7 +75,7 @@ describe('EmptyFolder', () => {
 
   it('passes the pasted command and the name', async () => {
     const onCurl = vi.fn(async () => null);
-    render(EmptyFolder, { onCreate: vi.fn(async () => null), onCurl });
+    render(EmptyFolder, { onCreate: vi.fn(async () => null), onCurl, onOpenExample: vi.fn() });
     await fireEvent.click(screen.getByRole('button', { name: 'Paste cURL' }));
     await fireEvent.input(screen.getByLabelText('cURL command'), { target: { value: 'curl https://example.test' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create request' }));

@@ -1,15 +1,17 @@
 <script lang="ts">
   // Empty folder (concept §6.7, States board): explain the search rules and offer a next step.
-  // "Open example" is left out: no example ships with the app yet.
   import { t } from '../i18n';
   import type { CreateOutcome } from '../state/app.svelte';
 
   let {
     onCreate,
     onCurl,
+    onOpenExample,
   }: {
     onCreate: (name: string) => Promise<CreateOutcome>;
     onCurl: (command: string, name: string) => Promise<CreateOutcome>;
+    /** Opens the bundled example folder instead of this one. */
+    onOpenExample: () => void;
   } = $props();
 
   let mode = $state<'idle' | 'new' | 'curl'>('idle');
@@ -46,6 +48,7 @@
     <div class="actions" role="group" aria-label={t('create.label')}>
       <button type="button" class="primary" onclick={() => start('new')}>{t('create.newFile')}</button>
       <button type="button" onclick={() => start('curl')}>{t('create.pasteCurl')}</button>
+      <button type="button" onclick={onOpenExample}>{t('create.example')}</button>
     </div>
   {:else}
     <form onsubmit={submit}>

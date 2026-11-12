@@ -12,6 +12,8 @@ export interface CharSpan {
   to: number;
   /** Start of the request line. */
   requestFrom: number;
+  /** Set for an `incomplete` block: where its first error starts and on which 1-based line. */
+  blocked?: { pos: number; line: number } | null;
 }
 
 /** Where the Send chip goes: at the end of the `###` line, or on its own line above the request line. */
@@ -59,7 +61,12 @@ export function requestSpans(outline: FileOutline | null, doc: Text): CharSpan[]
     const to = Math.max(from, toChar(request.span.end));
     const lineNumber = Math.min(Math.max(request.line, 1), doc.lines);
     const requestFrom = Math.min(Math.max(doc.line(lineNumber).from, from), to);
-    return { index: request.index, from, to, requestFrom };
+    if (request.status === 'complete') return { index: request.index, from, to, requestFrom };
+    const error = outline.diagnostics.find(
+      (d) => d.severity === 'error' && d.span.start >= request.span.start && d.span.start <= request.span.end,
+    );
+    const blocked = error ? { pos: toChar(error.span.start), line: error.line } : { pos: requestFrom, line: lineNumber };
+    return { index: request.index, from, to, requestFrom, blocked };
   });
 }
 

@@ -7,12 +7,14 @@
     recent,
     onOpen,
     onOpenRecent,
+    onOpenExample,
     dropEnabled = false,
     dropActive = false,
   }: {
     recent: RecentFolder[];
     onOpen: () => void;
     onOpenRecent: (root: string) => void;
+    onOpenExample: () => void;
     /** Only Tauri reports dropped paths; without them the zone is not shown. */
     dropEnabled?: boolean;
     /** Something is dragged over the window. */
@@ -30,6 +32,7 @@
       </div>
     </div>
     <button type="button" class="primary" onclick={onOpen}>{t('welcome.open')} <kbd>⌘O</kbd></button>
+    <button type="button" class="secondary" onclick={onOpenExample}>{t('welcome.example')}</button>
     {#if dropEnabled}
       <!-- Pointer-only shortcut; the button above is the keyboard path. -->
       <p class="drop" class:active={dropActive}>{dropActive ? t('welcome.drop.active') : t('welcome.drop')}</p>
@@ -129,6 +132,15 @@
     color: var(--on-action);
     font-size: var(--text-m);
     font-weight: 600;
+  }
+
+  .secondary {
+    height: var(--control-height);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--content);
+    color: var(--ink);
+    font-size: var(--text-m);
   }
 
   .primary kbd {

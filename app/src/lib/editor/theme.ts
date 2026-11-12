@@ -107,6 +107,14 @@ const theme = EditorView.theme({
   },
   '.rl-send-active kbd': { color: 'color-mix(in srgb, var(--on-action) 80%, var(--action))' },
   '.rl-send:not(.rl-send-active):hover': { color: 'var(--ink)' },
+  // A block with a syntax error: the chip stays visible but never looks like the primary action.
+  '.rl-send.rl-send-blocked, .rl-send.rl-send-blocked:hover': {
+    background: 'transparent',
+    boxShadow: 'inset 0 0 0 1px var(--line)',
+    color: 'var(--muted)',
+    textDecorationLine: 'line-through',
+  },
+  '.rl-send-blocked kbd': { color: 'var(--muted)' },
   '.cm-lintRange-error, .cm-lintRange-warning': {
     backgroundImage: 'none',
     textDecorationLine: 'underline',
