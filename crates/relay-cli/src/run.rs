@@ -18,7 +18,6 @@ use crate::log::LogLevel;
 use crate::output::View;
 use crate::style::Style;
 use crate::{EXIT_USAGE, output, report_file};
-use interrupt::EXIT_INTERRUPTED;
 
 /// Flags shared with `ijhttp` keep its names, so CI scripts can swap the binary.
 // Each bool is an independent command-line switch; grouping them would only obscure clap's mapping.
@@ -224,11 +223,7 @@ fn finish(args: &RunArgs, summary: &RunSummary, style: Style) -> u8 {
     };
     // A closed pipe (`relay run … | head`) is the reader's choice, not an error of the run.
     let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), text.as_bytes());
-    if summary.cancelled {
-        EXIT_INTERRUPTED
-    } else {
-        exit_code(summary)
-    }
+    exit_code(summary)
 }
 
 fn write_report(dir: &Path, format: ReportFormat, summary: &RunSummary) -> std::io::Result<()> {

@@ -20,7 +20,7 @@ mod redirect;
 mod select;
 mod trust;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
@@ -125,14 +125,49 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// Keeps only the requests whose result ids are in `ids`, in plan order.
+    ///
+    /// # Errors
+    ///
+    /// [`RunError::UnknownRequests`] naming the ids the plan does not contain.
+    pub fn restrict(self, ids: &[String]) -> Result<Self, RunError> {
+        let planned: BTreeSet<String> = self
+            .files
+            .iter()
+            .flat_map(PreparedFile::planned)
+            .map(|request| request.id)
+            .collect();
+        let unknown: Vec<String> = ids
+            .iter()
+            .filter(|id| !planned.contains(*id))
+            .cloned()
+            .collect();
+        if !unknown.is_empty() {
+            return Err(RunError::UnknownRequests { ids: unknown });
+        }
+        let keep: BTreeSet<String> = ids.iter().cloned().collect();
+        let files = self
+            .files
+            .into_iter()
+            .map(|file| PreparedFile {
+                keep: Some(keep.clone()),
+                ..file
+            })
+            .collect();
+        Ok(Self { files })
+    }
+
     /// Methods of the requests that write ([`is_writing`]), uppercased, in run order.
     /// Requests that cannot be sent because of syntax errors are left out.
     #[must_use]
     pub fn writing_methods(&self) -> Vec<String> {
         self.files
             .iter()
-            .flat_map(|file| &file.parsed.requests)
-            .filter(|request| request.status == RequestStatus::Ready)
+            .flat_map(PreparedFile::steps)
+            .filter_map(|step| match step {
+                Step::Request(request) if request.status == RequestStatus::Ready => Some(request),
+                _ => None,
+            })
             .map(|request| request.method.value.to_ascii_uppercase())
             .filter(|method| is_writing(method))
             .collect()
@@ -145,23 +180,43 @@ struct PreparedFile {
     display: String,
     /// Index into `parsed.requests` when only that request runs.
     only: Option<usize>,
+    /// Result ids that run when the plan was restricted ([`Plan::restrict`]).
+    keep: Option<BTreeSet<String>>,
 }
 
 impl PreparedFile {
-    /// What this file yields in the run: one selected request, or every step in line order.
-    fn steps(&self) -> Vec<Step<'_>> {
-        match self.only {
+    /// What this file yields in the run with its planned entry: one selected request, or every
+    /// step in line order, less the ones a restriction leaves out.
+    fn entries(&self) -> Vec<(Step<'_>, PlannedRequest)> {
+        let all = match self.only {
             Some(index) => vec![Step::Request(&self.parsed.requests[index])],
             None => steps(&self.parsed),
-        }
+        };
+        all.into_iter()
+            .map(|step| {
+                let planned = match step {
+                    Step::Request(request) => execute::planned_request(&self.display, request),
+                    Step::Orphan(diagnostic) => execute::planned_orphan(&self.display, diagnostic),
+                };
+                (step, planned)
+            })
+            .filter(|(_, planned)| {
+                self.keep
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&planned.id))
+            })
+            .collect()
+    }
+
+    fn steps(&self) -> Vec<Step<'_>> {
+        self.entries().into_iter().map(|(step, _)| step).collect()
     }
 
     fn planned(&self) -> Vec<PlannedRequest> {
-        let planned = |step: Step<'_>| match step {
-            Step::Request(request) => execute::planned_request(&self.display, request),
-            Step::Orphan(diagnostic) => execute::planned_orphan(&self.display, diagnostic),
-        };
-        self.steps().into_iter().map(planned).collect()
+        self.entries()
+            .into_iter()
+            .map(|(_, planned)| planned)
+            .collect()
     }
 }
 
@@ -328,6 +383,7 @@ impl<E: Engine> Runner<E> {
             ctx: self.options.context(path)?,
             display: files::relative(path, &self.options.workspace_root),
             only: None,
+            keep: None,
         })
     }
 
@@ -351,7 +407,7 @@ impl<E: Engine> Runner<E> {
         };
         let mut ctx = prepared.ctx.clone();
         let mut skipped = 0;
-        for (step, planned) in prepared.steps().into_iter().zip(prepared.planned()) {
+        for (step, planned) in prepared.entries() {
             if self.options.cancel.is_cancelled() || session.bailed {
                 skipped += usize::from(matches!(step, Step::Request(_)));
                 continue;

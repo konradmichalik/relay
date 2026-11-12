@@ -41,7 +41,7 @@
 | `run.startedAt` | UTC, RFC 3339, second precision |
 | `run.status` | `passed` when `exitCode` is `0`, otherwise `failed` |
 | `run.workspace` | Repository of the first path, used to show paths; the trust boundary is determined per file (concept §12.1) |
-| `run.exitCode` | Exit code of the CLI, see `docs/implementation.md` §9 |
+| `run.exitCode` | Exit code of the CLI, see `docs/implementation.md` §9; `130` when the run was cancelled (Ctrl+C, cancel in the app), whatever the results so far |
 | `run.counts.passed` | Requests that ran and whose checks all passed |
 | `run.counts.failed` | Requests with a failed check or a `script.*` error |
 | `run.counts.errors` | Requests that ended with a `transport.*`, `parse.*` or `resolve.*` error |

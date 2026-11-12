@@ -5,6 +5,7 @@ mod support;
 
 use relay_core::engine::{CookieJar, Engine, HttpEngine, TransportError};
 use relay_core::exchange::{ResolvedRequest, Response};
+use relay_core::report::to_json;
 use relay_core::runner::{CancelToken, Runner};
 use support::{recorded, start_echo, write};
 
@@ -76,6 +77,9 @@ async fn cancelling_during_a_request_finishes_it_and_skips_the_rest() {
     assert!(summary.cancelled);
     assert_eq!(summary.not_run, 3);
     assert_eq!(recorded(&host).await, 1);
+    let report = to_json(&summary);
+    assert_eq!(report["run"]["exitCode"], 130);
+    assert_eq!(report["run"]["status"], "failed");
 }
 
 #[tokio::test]

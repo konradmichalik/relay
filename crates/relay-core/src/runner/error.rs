@@ -17,6 +17,10 @@ pub enum RunError {
     NoRequests {
         paths: Vec<PathBuf>,
     },
+    /// A restricted run names result ids the plan does not contain.
+    UnknownRequests {
+        ids: Vec<String>,
+    },
     /// A single-request run names no request or several of its file.
     Select {
         path: PathBuf,
@@ -41,6 +45,7 @@ impl RunError {
             Self::Read { .. } => "usage.unreadable_file",
             Self::Setup(_) => "transport.setup",
             Self::NoRequests { .. } => "usage.no_requests",
+            Self::UnknownRequests { .. } => "usage.unknown_request",
             Self::Select { error, .. } => error.kind,
             Self::ProductionConfirmationRequired { .. } => "usage.production_confirmation_required",
         }
@@ -56,6 +61,13 @@ impl std::fmt::Display for RunError {
             Self::NoRequests { paths } => {
                 let paths: Vec<_> = paths.iter().map(|p| p.display().to_string()).collect();
                 write!(f, "no requests found in {}", paths.join(", "))
+            }
+            Self::UnknownRequests { ids } => {
+                write!(
+                    f,
+                    "no such request in the planned files: {}",
+                    ids.join(", ")
+                )
             }
             Self::Select { path, error } => write!(f, "{}: {error}", path.display()),
             Self::ProductionConfirmationRequired {

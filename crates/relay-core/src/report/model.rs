@@ -163,9 +163,16 @@ impl RequestResult {
     }
 }
 
-/// Exit code per `docs/implementation.md` §9: the most severe outcome wins.
+/// Exit code of a cancelled run (`docs/implementation.md` §9).
+const EXIT_INTERRUPTED: u8 = 130;
+
+/// Exit code per `docs/implementation.md` §9: `130` for a cancelled run, otherwise the most
+/// severe outcome wins.
 #[must_use]
 pub fn exit_code(summary: &RunSummary) -> u8 {
+    if summary.cancelled {
+        return EXIT_INTERRUPTED;
+    }
     let worst = summary
         .results
         .iter()
