@@ -2,7 +2,7 @@
 // pattern of the open folder and the text size. Trust lives in `TrustStore`.
 import { t } from '../i18n';
 import type { Ipc } from '../ipc/contract';
-import { readTextSize, saveTextSize, type TextSize } from './appearance';
+import { readFont, readTextSize, saveFont, saveTextSize, type Font, type TextSize } from './appearance';
 import { errorMessage } from './errors';
 import type { WorkspaceStore } from './workspace.svelte';
 
@@ -17,6 +17,7 @@ export class SettingsStore {
   error = $state<string | null>(null);
   saving = $state(false);
   textSize = $state<TextSize>(readTextSize());
+  font = $state<Font>(readFont());
 
   private readonly ipc: Ipc;
   private readonly workspace: WorkspaceStore;
@@ -70,6 +71,11 @@ export class SettingsStore {
     } finally {
       this.saving = false;
     }
+  }
+
+  setFont(font: Font): void {
+    this.font = font;
+    saveFont(font);
   }
 
   setTextSize(size: TextSize): void {

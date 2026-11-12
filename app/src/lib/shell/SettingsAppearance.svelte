@@ -2,7 +2,7 @@
   // Settings › Appearance: text size is a real setting; theme, contrast and motion follow macOS
   // and are only explained, not offered as controls without function.
   import { t, type MessageKey } from '../i18n';
-  import { TEXT_SIZES, type TextSize } from '../state/appearance';
+  import { FONTS, TEXT_SIZES, type Font, type TextSize } from '../state/appearance';
   import type { SettingsStore } from '../state/settings.svelte';
 
   let { settings }: { settings: SettingsStore } = $props();
@@ -12,7 +12,23 @@
     default: 'settings.textSize.default',
     large: 'settings.textSize.large',
   };
+  const FONT_LABELS: Record<Font, MessageKey> = {
+    plex: 'settings.font.plex',
+    system: 'settings.font.system',
+  };
 </script>
+
+<fieldset class="group">
+  <legend>{t('settings.font')}</legend>
+  <div class="row">
+    {#each FONTS as font (font)}
+      <label class="choice">
+        <input type="radio" name="font" value={font} checked={settings.font === font} onchange={() => settings.setFont(font)} />
+        {t(FONT_LABELS[font])}
+      </label>
+    {/each}
+  </div>
+</fieldset>
 
 <fieldset class="group">
   <legend>{t('settings.textSize')}</legend>

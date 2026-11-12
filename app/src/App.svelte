@@ -21,7 +21,7 @@
   import Welcome from './lib/shell/Welcome.svelte';
   import { AppState } from './lib/state/app.svelte';
   import { errorMessage } from './lib/state/errors';
-  import { applyTextSize } from './lib/state/appearance';
+  import { applyFont, applyTextSize } from './lib/state/appearance';
   import { guardKeyAction } from './lib/state/guard';
   import { shortcutFor } from './lib/state/keys';
   import { clampResponse, RESPONSE_MIN,SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
@@ -49,6 +49,7 @@
   let dropActive = $state(false);
 
   applyTextSize(app.settings.textSize);
+  applyFont(app.settings.font);
 
   onMount(() => {
     const unregister = app.registerCommands();

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MOCK_ROOT } from '../ipc/mock-data';
 import { AppState } from './app.svelte';
-import { applyTextSize, readTextSize } from './appearance';
+import { applyFont, applyTextSize, readFont, readTextSize } from './appearance';
 import { fakeIpc, UNTRUSTED } from './fakeIpc';
 import { checkNewFileName, openTarget } from './paths';
 import { showPrompt } from './trust';
@@ -131,6 +131,19 @@ describe('text size', () => {
   it('falls back to the default for a stored value it does not know', () => {
     localStorage.setItem('relay.textSize', '"huge"');
     expect(readTextSize()).toBe('default');
+  });
+
+  it('switches between IBM Plex and the system font and keeps the choice (D8)', async () => {
+    const { app } = await setup();
+    expect(readFont()).toBe('plex');
+    app.settings.setFont('system');
+    expect(readFont()).toBe('system');
+    expect(document.documentElement.dataset.font).toBe('system');
+    expect(new AppState(fakeIpc().ipc).settings.font).toBe('system');
+    applyFont('plex');
+    expect(document.documentElement.dataset.font).toBe('plex');
+    localStorage.setItem('relay.font', '"comic"');
+    expect(readFont()).toBe('plex');
   });
 });
 
