@@ -2,8 +2,8 @@
   import { t } from '../i18n';
   import Actions from './Actions.svelte';
   import { mediaType, type BodyKind, type BodyView } from './contentType';
-  import { jsonTokens } from './jsonDom';
-  import { DISPLAY_LIMIT, HEX_LIMIT, VALIDATE_LIMIT, dataUrl, decodeText, formatJson, formatSize, formatXml, hexDump } from './format';
+  import CodeView from './CodeView.svelte';
+  import { CODE_VIEW_LIMIT, HEX_LIMIT, VALIDATE_LIMIT, dataUrl, decodeText, formatJson, formatSize, formatXml, hexDump } from './format';
 
   let {
     bytes,
@@ -21,12 +21,13 @@
 
   // Each view derives its own output, and Svelte only computes deriveds that are read, so a hidden
   // view never formats anything.
-  const text = $derived(decodeText(bytes));
+  const text = $derived(decodeText(bytes, CODE_VIEW_LIMIT));
   const json = $derived.by(() => {
     const head = decodeText(bytes, VALIDATE_LIMIT);
-    return formatJson(head.value, !head.truncated);
+    const formatted = formatJson(head.value, !head.truncated, CODE_VIEW_LIMIT);
+    return formatted && { value: formatted.value.map((segment) => segment.text).join(''), truncated: formatted.truncated };
   });
-  const xml = $derived(formatXml(text.value));
+  const xml = $derived(formatXml(text.value, CODE_VIEW_LIMIT));
   const hex = $derived(hexDump(bytes));
   const type = $derived(mediaType(contentType) || 'application/octet-stream');
   const image = $derived(dataUrl(bytes, type));
@@ -43,17 +44,17 @@
 </script>
 
 {#if view === 'json' && json}
-  {#if json.truncated}<p class="notice">{cappedNotice(DISPLAY_LIMIT)}</p>{/if}
-  <pre class="code selectable rl-in" {@attach jsonTokens(json.value)}></pre>
+  {#if json.truncated}<p class="notice">{cappedNotice(CODE_VIEW_LIMIT)}</p>{/if}
+  {#key view}<CodeView text={json.value} language="json" />{/key}
 {:else if view === 'json' || view === 'text' || view === 'source'}
   {#if view === 'json'}<p class="notice">{t('response.body.invalidJson')}</p>{/if}
-  {#if text.truncated}<p class="notice">{cappedNotice(DISPLAY_LIMIT)}</p>{/if}
-  <pre class="code selectable wrap rl-in">{text.value}</pre>
+  {#if text.truncated}<p class="notice">{cappedNotice(CODE_VIEW_LIMIT)}</p>{/if}
+  {#key view}<CodeView text={text.value} language="plain" wrap />{/key}
 {:else if view === 'preview' && kind === 'html'}
   <iframe class="preview" sandbox="" title={t('response.body.previewTitle')} srcdoc={html}></iframe>
 {:else if view === 'preview' && kind === 'xml'}
-  {#if xml.truncated}<p class="notice">{cappedNotice(DISPLAY_LIMIT)}</p>{/if}
-  <pre class="code selectable rl-in">{xml.value}</pre>
+  {#if xml.truncated}<p class="notice">{cappedNotice(CODE_VIEW_LIMIT)}</p>{/if}
+  {#key view}<CodeView text={xml.value} language="plain" />{/key}
 {:else if view === 'preview' && kind === 'image'}
   <figure class="image rl-in">
     <img
@@ -84,31 +85,6 @@
     font-size: var(--text-m);
     line-height: 20px;
     color: var(--text);
-  }
-
-  .wrap {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  /* The JSON spans come from jsonDom.ts, outside Svelte's scoping. 20px is the line height above. */
-  .code :global(.json-block) {
-    display: block;
-    content-visibility: auto;
-    contain-intrinsic-size: auto calc(var(--lines) * 20px);
-  }
-
-  .code :global(.key) {
-    color: var(--muted);
-  }
-
-  .code :global(.string) {
-    color: var(--code-string);
-  }
-
-  .code :global(.number),
-  .code :global(.literal) {
-    color: var(--ink);
   }
 
   .notice {

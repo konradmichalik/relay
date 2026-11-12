@@ -1,8 +1,10 @@
 // Turns body bytes into what the views render. Every function stops at a cap so a body of many
 // megabytes never blocks the UI (concept §6.7, large responses: show the first 256 KB).
 
-/** Characters of text, JSON or XML output rendered at most. */
+/** Characters of text, JSON or XML output rendered at most outside the code view (raw tab). */
 export const DISPLAY_LIMIT = 256 * 1024;
+/** Characters the code view (CodeView.svelte) holds; it renders only the visible lines. */
+export const CODE_VIEW_LIMIT = 2 * 1024 * 1024;
 /** Bytes rendered in the hex view at most. */
 export const HEX_LIMIT = 64 * 1024;
 /** Bytes decoded and validated with `JSON.parse` at most; larger bodies are formatted unvalidated. */
