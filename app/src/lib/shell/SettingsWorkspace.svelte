@@ -3,9 +3,23 @@
   // folders, history size and per-environment overrides come with their backend support.
   import { t } from '../i18n';
   import type { SettingsStore } from '../state/settings.svelte';
+  import type { SpecStore } from '../state/spec.svelte';
   import type { TrustStore } from '../state/trust.svelte';
+  import SettingsSpecs from './SettingsSpecs.svelte';
 
-  let { settings, trust, workspaceName }: { settings: SettingsStore; trust: TrustStore; workspaceName: string | null } = $props();
+  let {
+    settings,
+    trust,
+    workspaceName,
+    specs = null,
+    askServer = null,
+  }: {
+    settings: SettingsStore;
+    trust: TrustStore;
+    workspaceName: string | null;
+    specs?: SpecStore | null;
+    askServer?: (() => Promise<void>) | null;
+  } = $props();
 
   let justSaved = $state(false);
   const trusted = $derived(trust.needs?.trusted ?? false);
@@ -63,6 +77,10 @@
       {/if}
     </div>
   </section>
+
+  {#if specs}
+    <SettingsSpecs {specs} {askServer} />
+  {/if}
 {/if}
 
 <style>

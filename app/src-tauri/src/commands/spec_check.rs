@@ -2,9 +2,8 @@
 //! response with the workspace's spec, and "Insert schema check as client.test" writes a
 //! portable check into the request's response handler.
 //!
-//! [`loaded_spec`] is the one place that decides which spec applies. Until the app keeps
-//! loaded specs in its state (M5), it detects and loads the first spec below the workspace on
-//! each call; replace its body with a read of that state.
+//! [`loaded_spec`] is the one place that decides which spec applies: the first spec the app
+//! state has loaded, or, while the first background load after opening runs, a direct load.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -23,6 +22,13 @@ use crate::state::{AppState, WorkspaceState, lock};
 
 /// The spec the workspace's responses are compared with, if it has one that loads.
 pub fn loaded_spec(workspace: &WorkspaceState) -> Option<Arc<Spec>> {
+    let (ready, indexing) = {
+        let specs = lock(&workspace.specs);
+        (specs.first_ready(), specs.indexing)
+    };
+    if ready.is_some() || !indexing {
+        return ready;
+    }
     let trusted = lock(&workspace.config).trusted;
     spec_below(&workspace.root, trusted).map(Arc::new)
 }

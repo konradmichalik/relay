@@ -1,7 +1,7 @@
 // The entries of the command palette (⌘K) and their ranking: requests of the workspace, menu
 // commands and the variables of the active environment, in that group order.
 import type { CommandId } from '../commands';
-import type { FileOutline, HttpFile, VariableInfo } from '../ipc/contract';
+import type { FileOutline, HttpFile, RequestSpecMatch, SpecEndpoint, VariableInfo } from '../ipc/contract';
 import { parseQuery, scoreFields, type PaletteGroup } from './match';
 
 interface ItemBase {
@@ -36,14 +36,21 @@ export interface VariableItem extends ItemBase {
   detail: string;
 }
 
-export type PaletteItem = RequestItem | CommandItem | VariableItem;
+/** An operation of a spec (concept §7.4); `requests` are the requests that match it. */
+export interface EndpointItem extends ItemBase {
+  kind: 'endpoint';
+  endpoint: SpecEndpoint;
+  requests: { path: string; index: number }[];
+}
+
+export type PaletteItem = RequestItem | EndpointItem | CommandItem | VariableItem;
 
 export interface RankedGroup {
   group: PaletteGroup;
   items: PaletteItem[];
 }
 
-const GROUP_ORDER: PaletteGroup[] = ['request', 'command', 'variable'];
+const GROUP_ORDER: PaletteGroup[] = ['request', 'endpoint', 'command', 'variable'];
 // Enough to scroll through; a longer list means the query should be narrower.
 const MAX_PER_GROUP = 50;
 
@@ -63,6 +70,25 @@ export function requestItems(files: readonly HttpFile[], outlineFor: (path: stri
       };
     }),
   );
+}
+
+const sameEndpoint = (a: SpecEndpoint, b: SpecEndpoint) => a.specId === b.specId && a.method === b.method && a.path === b.path;
+
+/** Endpoints of every ready spec, each with the requests matched to it so far. */
+export function endpointItems(endpoints: readonly SpecEndpoint[], matches: Readonly<Record<string, readonly RequestSpecMatch[]>>): EndpointItem[] {
+  return endpoints.map((endpoint) => {
+    const requests = Object.entries(matches).flatMap(([path, list]) =>
+      list.filter((match) => match.kind === 'matched' && sameEndpoint(match.operation, endpoint)).map((match) => ({ path, index: match.index })),
+    );
+    return {
+      kind: 'endpoint',
+      id: `endpoint-${endpoint.specId}-${endpoint.method}-${endpoint.path}`,
+      label: endpoint.path,
+      fields: [`${endpoint.method} ${endpoint.path}`, endpoint.summary ?? '', endpoint.operationId ?? ''],
+      endpoint,
+      requests,
+    };
+  });
 }
 
 export function commandItems(

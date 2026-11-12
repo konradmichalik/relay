@@ -10,6 +10,8 @@ export const WORKSPACE_EVENT = 'workspace-event';
 export const MENU_EVENT = 'menu';
 /** Emitted by the launch handoff (`relay open`, `relay://open`) with the absolute path to open. */
 export const OPEN_REQUEST_EVENT = 'open-request';
+/** Emitted after the specs of the workspace were read again; `SPEC_EVENT` in `src-tauri/src/commands/spec.rs`. */
+export const SPEC_EVENT = 'spec-event';
 const BODY_PROTOCOL = 'relay-body';
 
 function channel(onEvent: (event: RunEvent) => void): Channel<RunEvent> {
@@ -70,4 +72,13 @@ export const tauriIpc: Ipc = {
   installCli: () => invoke('install_cli'),
   uninstallCli: () => invoke('uninstall_cli'),
   localIjhttp: () => invoke('local_ijhttp'),
+  specs: () => invoke('specs'),
+  matchRequests: (query) => invoke('match_requests', { query }),
+  chooseOperation: (choice) => invoke('choose_operation', { choice }),
+  operationDocs: (operation) => invoke('operation_docs', { operation }),
+  addRemoteSpec: (url) => invoke('add_remote_spec', { url }),
+  reloadRemoteSpec: (url) => invoke('reload_remote_spec', { url }),
+  removeRemoteSpec: (url) => invoke('remove_remote_spec', { url }),
+  askServer: (query) => invoke('ask_server', { query }),
+  onSpecEvent: (listener) => listen(SPEC_EVENT, (event) => listener(event.payload as Parameters<typeof listener>[0])),
 };

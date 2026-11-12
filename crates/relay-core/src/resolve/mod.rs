@@ -134,7 +134,7 @@ use crate::span::Span;
 pub use explain::{Explanation, explain, explain_environment};
 pub use mask::{MASK, Masker};
 use request::{Missing, Resolver};
-pub use request::{resolve, resolve_text};
+pub use request::{preview_url, resolve, resolve_text};
 pub(crate) use url::{finalize as finalize_url, form_encode};
 pub use view::{HeaderView, RequestView, view};
 

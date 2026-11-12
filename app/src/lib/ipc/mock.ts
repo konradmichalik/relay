@@ -42,6 +42,8 @@ import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { mockInsertSchemaCheck } from './mock-specCheck';
 import { MOCK_IJHTTP, MockCli } from './mock-terminal';
+import { MockSpecs } from './mock-spec';
+import type { AskServerQuery, AskServerResult, OperationChoice, OperationDocs, OperationRef, RequestSpecMatch, SpecEvent, SpecMatchQuery, SpecOverview, SpecSummary } from './spec-contract';
 import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
 
 const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
@@ -96,6 +98,8 @@ export class MockIpc implements Ipc {
   private readonly cli: MockCli;
   private readonly ijhttp: IjhttpInfo | null;
   private runCounter = 0;
+  /** Specs of the mock workspace, matching and remote specs (`mock-spec.ts`). */
+  readonly specsMock = new MockSpecs(MOCK_ROOT, (path) => this.relative(path));
 
   constructor(options: MockOptions = {}) {
     this.stepDelayMs = options.stepDelayMs ?? 120;
@@ -339,6 +343,42 @@ export class MockIpc implements Ipc {
 
   async uninstallCli(): Promise<CliStatus> {
     return this.cli.uninstall();
+  }
+
+  async specs(): Promise<SpecOverview> {
+    return this.specsMock.overview();
+  }
+
+  async matchRequests(query: SpecMatchQuery): Promise<RequestSpecMatch[]> {
+    return this.specsMock.match(query);
+  }
+
+  async chooseOperation(choice: OperationChoice): Promise<void> {
+    this.specsMock.choose(choice);
+  }
+
+  async operationDocs(operation: OperationRef): Promise<OperationDocs | null> {
+    return this.specsMock.docs(operation);
+  }
+
+  async addRemoteSpec(url: string): Promise<SpecSummary> {
+    return this.specsMock.add(url);
+  }
+
+  async reloadRemoteSpec(url: string): Promise<SpecSummary> {
+    return this.specsMock.reload(url);
+  }
+
+  async removeRemoteSpec(url: string): Promise<void> {
+    this.specsMock.remove(url);
+  }
+
+  async askServer(query: AskServerQuery): Promise<AskServerResult> {
+    return this.specsMock.ask(query);
+  }
+
+  async onSpecEvent(listener: (event: SpecEvent) => void): Promise<() => void> {
+    return this.specsMock.listen(listener);
   }
 
   async localIjhttp(): Promise<IjhttpInfo | null> {

@@ -27,7 +27,7 @@ async function setup() {
 async function openPalette(app: AppState) {
   app.palette.show();
   await app.palette.load();
-  const input = await screen.findByRole('combobox', { name: 'Search requests, commands and variables' });
+  const input = await screen.findByRole('combobox', { name: 'Search requests, endpoints, commands and variables' });
   return input as HTMLInputElement;
 }
 
@@ -35,20 +35,26 @@ const options = () => screen.getAllByRole('option');
 const selected = () => options().find((option) => option.getAttribute('aria-selected') === 'true');
 
 describe('Palette', () => {
-  it('lists requests of every file, commands with shortcuts and masked variables in groups', async () => {
+  it('lists requests of every file, spec endpoints, commands with shortcuts and masked variables in groups', async () => {
     const app = await setup();
     await openPalette(app);
     const groups = screen.getAllByRole('group');
     expect(groups.map((group) => group.getAttribute('aria-labelledby'))).toEqual([
       'palette-group-request',
+      'palette-group-endpoint',
       'palette-group-command',
       'palette-group-variable',
     ]);
     expect(within(groups[0]).getAllByText('shelves/shelves.http').length).toBeGreaterThan(0);
-    const send = within(groups[1]).getByText('Send Request').closest('[role="option"]');
+    // Matched requests are counted; `/session` is ambiguous between the two specs, so it has none.
+    expect(within(groups[1]).getByText('/shelves').closest('[role="option"]')?.textContent).toContain('1 request');
+    expect(within(groups[1]).getByText('/admin/import').closest('[role="option"]')?.textContent).toContain('1 request');
+    expect(within(groups[1]).getByText('/catalog/books/{id}/cover.png').closest('[role="option"]')?.textContent).toContain('1 request');
+    expect(within(groups[1]).getAllByText('/session')[0].closest('[role="option"]')?.textContent).toContain('No request yet, ⌥↵ creates one');
+    const send = within(groups[2]).getByText('Send Request').closest('[role="option"]');
     expect(send?.textContent).toContain('⌘↵');
-    expect(within(groups[1]).queryByText('Jump to…')).toBeNull();
-    const password = within(groups[2]).getByText('password').closest('[role="option"]');
+    expect(within(groups[2]).queryByText('Jump to…')).toBeNull();
+    const password = within(groups[3]).getByText('password').closest('[role="option"]');
     expect(password?.textContent).toContain('***');
     expect(password?.textContent).toContain('private');
     expect(password?.textContent).not.toContain('local-secret');
@@ -101,6 +107,26 @@ describe('Palette', () => {
     await fireEvent.click(options()[0]);
     await waitFor(() => expect(app.tabs.activePath).toBe(`${MOCK_ROOT}/shelves/shelves.http`));
     expect(app.palette.open).toBe(false);
+  });
+
+  it('opens the request of an endpoint with ↵ and appends a new one with ⌥↵', async () => {
+    const app = await setup();
+    await app.tabs.open(`${MOCK_ROOT}/auth.http`, false);
+    let input = await openPalette(app);
+    await fireEvent.input(input, { target: { value: '/login' } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(app.tabs.activePath).toBe(`${MOCK_ROOT}/auth.http`));
+    expect(app.tabs.active?.activeRequest).toBe(2);
+    expect(app.insertRequest).toBeNull();
+
+    input = await openPalette(app);
+    await fireEvent.input(input, { target: { value: '/login' } });
+    await fireEvent.keyDown(input, { key: 'Enter', altKey: true });
+    await waitFor(() => expect(app.insertRequest?.path).toBe(`${MOCK_ROOT}/auth.http`));
+    expect(app.palette.open).toBe(false);
+    expect(app.insertRequest?.text).toBe(
+      '### Log in\nPOST {{host}}/auth/login\nContent-Type: application/json\n\n{\n  "user": "reader",\n  "password": "secret"\n}\n',
+    );
   });
 
   it('closes with ⎋ and returns focus to where it was', async () => {

@@ -6,6 +6,7 @@ mod body_store;
 mod cli_install;
 mod commands;
 mod dto;
+mod dto_spec;
 mod dto_states;
 mod dto_wave3;
 mod example;
@@ -16,6 +17,7 @@ mod launch;
 mod menu;
 mod run_command;
 mod settings;
+mod spec_state;
 mod state;
 mod updates;
 
@@ -68,6 +70,14 @@ fn main() {
             commands::terminal::uninstall_cli,
             commands::terminal::local_ijhttp,
             commands::spec_check::insert_schema_check,
+            commands::spec::specs,
+            commands::spec::match_requests,
+            commands::spec::choose_operation,
+            commands::spec::operation_docs,
+            commands::spec::add_remote_spec,
+            commands::spec::reload_remote_spec,
+            commands::spec::remove_remote_spec,
+            commands::spec::ask_server,
         ])
         .menu(menu::build)
         .on_menu_event(|app, event| menu::handle_event(app, event.id().as_ref()))

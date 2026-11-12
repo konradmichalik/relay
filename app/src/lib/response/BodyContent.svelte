@@ -3,6 +3,7 @@
   import Actions from './Actions.svelte';
   import { mediaType, type BodyKind, type BodyView } from './contentType';
   import CodeView from './CodeView.svelte';
+  import type { BodySchema } from './bodyHover';
   import { CODE_VIEW_LIMIT, HEX_LIMIT, VALIDATE_LIMIT, dataUrl, decodeText, formatJson, formatSize, formatXml, hexDump } from './format';
 
   let {
@@ -11,12 +12,15 @@
     view,
     contentType,
     onView,
+    schema = null,
   }: {
     bytes: Uint8Array;
     kind: BodyKind;
     view: BodyView;
     contentType: string | null;
     onView: (view: BodyView) => void;
+    /** The documented schema of a JSON body, for the hover. */
+    schema?: BodySchema | null;
   } = $props();
 
   // Each view derives its own output, and Svelte only computes deriveds that are read, so a hidden
@@ -45,7 +49,7 @@
 
 {#if view === 'json' && json}
   {#if json.truncated}<p class="notice">{cappedNotice(CODE_VIEW_LIMIT)}</p>{/if}
-  {#key view}<CodeView text={json.value} language="json" />{/key}
+  {#key view}<CodeView text={json.value} language="json" {schema} />{/key}
 {:else if view === 'json' || view === 'text' || view === 'source'}
   {#if view === 'json'}<p class="notice">{t('response.body.invalidJson')}</p>{/if}
   {#if text.truncated}<p class="notice">{cappedNotice(CODE_VIEW_LIMIT)}</p>{/if}

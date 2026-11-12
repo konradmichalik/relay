@@ -29,6 +29,9 @@ pub enum WatchEvent {
     },
     /// An env file was created, changed, removed or renamed.
     EnvChanged(PathBuf),
+    /// Another `.json`, `.yaml` or `.yml` file was created, changed or removed. Spec files and
+    /// the files their `$ref`s name are of this kind; the caller decides whether it cares.
+    DocumentChanged(PathBuf),
     /// The platform dropped events or a folder appeared or vanished: scan again.
     Rescan,
 }
@@ -143,6 +146,9 @@ impl Tracker {
         if is_request_file(path) {
             return self.request_event(path);
         }
+        if is_document(path) && !path.is_dir() {
+            return Some(WatchEvent::DocumentChanged(path.to_path_buf()));
+        }
         // A folder's files are not listed in its event.
         let folder_like = path.is_dir() || (path.extension().is_none() && !path.exists());
         let structural = matches!(
@@ -183,6 +189,17 @@ impl Tracker {
         }
         !is_gitignored(path, path.is_dir())
     }
+}
+
+/// The extensions spec detection looks at (`spec::detect`).
+fn is_document(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ["json", "yaml", "yml"]
+                .iter()
+                .any(|e| ext.eq_ignore_ascii_case(e))
+        })
 }
 
 fn push_new(out: &mut Vec<WatchEvent>, event: WatchEvent) {

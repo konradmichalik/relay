@@ -145,6 +145,17 @@ pub fn resolve_text(
     }
 }
 
+/// The URL of `request` with every reference that resolves substituted and the others left as
+/// written (`{{id}}`), for matching against a spec without sending. Errors are ignored, since a
+/// request that cannot be sent yet still names an operation. Not made absolute or encoded, and
+/// it may hold private values: never show it.
+#[must_use]
+pub fn preview_url(file: &ParsedFile, request: &Request, ctx: &ResolveContext) -> String {
+    let mut resolver = Resolver::new(file, ctx);
+    let refs: Vec<&VariableRef> = request.url.variables.iter().collect();
+    resolver.substitute(&request.url.text, &refs, request.url.span, Missing::Keep)
+}
+
 /// Resolves one request of `file`.
 ///
 /// # Errors

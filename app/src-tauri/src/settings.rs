@@ -2,6 +2,7 @@
 //! (concept §12.1, §6.3) in `workspaces/<root key>.json`, the same hashed key as the history
 //! folder, and the app-wide settings the native side needs in `app.json`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use relay_core::paths::replace_file;
@@ -10,6 +11,7 @@ use relay_core::runner::{ProductionPattern, RunOptions};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::dto_spec::OperationRef;
 use crate::updates::UpdateCheckRecord;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +21,21 @@ pub struct WorkspaceConfig {
     pub trusted: bool,
     /// `None` means the default pattern `prod|production|live`.
     pub production_pattern: Option<String>,
+    /// Specs added by URL (concept §7.2), in the order they were added; the cached copies live
+    /// in `specs/<root key>/`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub remote_specs: Vec<RemoteSpec>,
+    /// The operation chosen for an ambiguous request, by `<relative file>#<key>`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub operation_choices: BTreeMap<String, OperationRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteSpec {
+    pub url: String,
+    /// When the cached copy was fetched, in milliseconds since the epoch.
+    pub loaded_at: Option<u64>,
 }
 
 impl WorkspaceConfig {
@@ -116,6 +133,7 @@ mod tests {
         let config = WorkspaceConfig {
             trusted: true,
             production_pattern: Some("customer-a|prd".to_owned()),
+            ..WorkspaceConfig::default()
         };
 
         save(&path, &config).expect("save");

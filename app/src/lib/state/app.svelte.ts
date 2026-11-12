@@ -1,7 +1,8 @@
 // Composes the stores of one window and wires workspace events and menu commands to them.
 import { dispatch, registerCommand, setCommandGate, type CommandId } from '../commands';
 import { t } from '../i18n';
-import type { ExternalLink, Ipc, VariableInfo, WorkspaceEvent } from '../ipc/contract';
+import type { ExternalLink, Ipc, SpecEndpoint, VariableInfo, WorkspaceEvent } from '../ipc/contract';
+import { baseOf, requestText } from '../spec/requestText';
 import type { PaletteItem } from '../palette/items';
 import { focusWindow } from '../platform';
 import { openResponseSearch } from '../response/search';
@@ -13,6 +14,7 @@ import { PaletteStore } from './palette.svelte';
 import { checkNewFileName, openTarget } from './paths';
 import { RunStore } from './runs.svelte';
 import { SettingsStore } from './settings.svelte';
+import { SpecStore } from './spec.svelte';
 import { isDirty, TabsStore } from './tabs.svelte';
 import { TerminalStore } from './terminal.svelte';
 import { Toasts } from './toasts.svelte';
@@ -32,6 +34,9 @@ export class AppState {
   readonly settings: SettingsStore;
   readonly palette: PaletteStore;
   readonly terminal: TerminalStore;
+  readonly specs: SpecStore;
+  /** "Create request" from the palette: text the editor of `path` appends; a new `seq` appends again. */
+  insertRequest = $state<{ path: string; text: string; seq: number } | null>(null);
   /** 1-based cursor position reported by the editor of `path`, for the status bar. */
   cursor = $state<{ path: string; line: number; column: number } | null>(null);
   /** Bumped to open the environment list (⌘E); the switcher watches it. */
@@ -55,7 +60,8 @@ export class AppState {
       hasUnsaved: () => this.tabs.tabs.some(isDirty),
       historyCleared: () => this.forgetHistory(),
     });
-    this.palette = new PaletteStore(ipc, this.workspace, this.tabs);
+    this.specs = new SpecStore(ipc);
+    this.palette = new PaletteStore(ipc, this.workspace, this.tabs, this.specs);
     this.terminal = new TerminalStore(ipc);
   }
 
@@ -136,6 +142,7 @@ export class AppState {
       this.runs.dismissConfirmation();
       this.layout.load(this.workspace.workspace?.root ?? null);
       this.cursor = null;
+      void this.specs.open();
       await this.trust.open();
     }
   }
@@ -230,7 +237,36 @@ export class AppState {
       case 'variable':
         await this.copyReference(item.label);
         return;
+      case 'endpoint': {
+        const [request] = item.requests;
+        if (request) {
+          await this.tabs.openRequest(request.path, request.index, true);
+          await this.runs.activeRequestChanged(request.path, request.index);
+        } else {
+          await this.createRequest(item.endpoint);
+        }
+        return;
+      }
     }
+  }
+
+  /**
+   * Palette ⌥↵ on an endpoint (concept §7.4): appends ordinary `.http` text for it to the active
+   * file, with the base URL the file already uses.
+   */
+  async createRequest(endpoint: SpecEndpoint): Promise<void> {
+    this.palette.close();
+    const tab = this.tabs.active;
+    if (!tab?.loaded || tab.readOnly) {
+      this.toasts.show({ tone: 'info', title: t('spec.create.noFile'), actions: [] });
+      return;
+    }
+    const docs = await this.specs.loadDocs(endpoint);
+    if (!docs) {
+      this.toasts.show({ tone: 'warn', title: t('spec.create.gone'), actions: [] });
+      return;
+    }
+    this.insertRequest = { path: tab.path, text: requestText(docs, baseOf(tab.text)), seq: (this.insertRequest?.seq ?? 0) + 1 };
   }
 
   /** The reference, not the value: a private value would leave the masked view through the clipboard. */
@@ -258,8 +294,11 @@ export class AppState {
       case 'removed':
         this.workspace.forgetOutline(event.path);
         break;
-      case 'created':
       case 'envChanged':
+        // Env values change resolved URLs, so the block headers are matched again.
+        void this.specs.reload();
+        break;
+      case 'created':
       case 'rescan':
         break;
     }
@@ -271,6 +310,7 @@ export class AppState {
     const stops = await Promise.all([
       this.ipc.onWorkspaceEvent((event) => void this.handleWorkspaceEvent(event)),
       this.ipc.onOpenRequest((path) => void this.handleOpenRequest(path)),
+      this.ipc.onSpecEvent(() => void this.specs.reload()),
     ]);
     return () => stops.forEach((stop) => stop());
   }

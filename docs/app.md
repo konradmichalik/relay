@@ -6,6 +6,7 @@ Table of contents:
 
 - [Opening a folder](#opening-a-folder)
 - [Sending and running](#sending-and-running)
+- [API specs](#api-specs)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Settings](#settings)
 - [Command line tool](#command-line-tool)
@@ -31,6 +32,17 @@ A folder you open is untrusted until you trust it in the banner. Untrusted folde
 - **Run a file or folder** with ⌘⇧R, Test File in the tab bar, or Test in the sidebar context menu. The runner replaces the response panel and shows live progress, results grouped by file, a failures-only filter, Re-run Failed, JUnit export and the equivalent `relay run` command to copy. ⎋ or "‹ Response" goes back.
 - **Production guard:** an environment whose name matches `prod|production|live` (configurable per folder) asks before `POST`, `PUT`, `PATCH` and `DELETE`. Confirm with ⇧⌘↵, cancel with ⎋.
 
+## API specs
+
+relay reads OpenAPI 3.0 and 3.1 and Swagger 2.0 specs as a layer over the `.http` files; nothing is imported and nothing is written into the files except what you choose to insert ([docs/spec.md](spec.md)).
+
+- **Where specs come from:** files in the folder (`openapi.*`, `swagger.*`, `*.openapi.*`, specs below `docs/`, `api/` or `spec/`), re-read when they change; a spec by URL in Settings › Workspace, fetched only when you click Load or Reload and kept in the app data with its date; and Ask the server, which tries `/openapi.json`, `/v3/api-docs`, `/swagger.json` and `/api-docs` on the host of the active file's first request.
+- **Block header:** each request shows the operation it matches with the selected environment ("POST /auth/login · Log in"), "not in spec", or a chooser when several operations match. The choice is remembered per request in the app data.
+- **Docs tab:** summary, description, parameters, request body and documented responses with their schemas (nested objects collapsed) and examples, plus the spec file and line. Before the first send the response panel shows the docs right away.
+- **Body hover:** in a JSON response, hovering a key (or ⌘I with the cursor in it) shows type, required, description and the schema it comes from for that status. Keys the schema does not list get a dotted underline.
+- **Completion:** endpoints on the request line, query parameters and their values, JSON body keys and enum values. The command palette lists the endpoints (`/` filter); ↵ opens a request that matches, ⌥↵ appends a new ordinary request for the endpoint to the active file.
+- **Invalid spec:** the status bar names the file and line; only that spec's features are off.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -40,8 +52,10 @@ A folder you open is untrusted until you trust it in the banner. Untrusted folde
 | ⌘. | Cancel the running file run, otherwise the running send |
 | ⌘⇧R | Test the current file |
 | ⌘E | Switch environment |
-| ⌘K | Command palette: requests, commands and variables (`>` commands, `#` requests, `$` variables) |
-| ⌘I | Value, source and overrides of the variable under the cursor |
+| ⌘K | Command palette: requests, endpoints, commands and variables (`>` commands, `#` requests, `/` endpoints, `$` variables) |
+| ⌥↵ | In the palette, on an endpoint: append a new request for it to the active file |
+| ⌃Space | Complete endpoints, parameters and body keys from the spec |
+| ⌘I | Value, source and overrides of the variable under the cursor; in a JSON response body, the documented field under the cursor |
 | ⌘O | Open a folder (recent folders are in File › Open Recent) |
 | ⌘⇧I | Import a cURL command into a new `.http` file |
 | ⌘S | Save |
@@ -61,7 +75,7 @@ Settings (⌘,) are stored in the app data folder, never in the repository.
 | Section | What is inside |
 |---|---|
 | General | Interface language (switching reloads the window and closes tabs), on launch: start window or last folder, check for updates (off by default; when on, one request to the GitHub releases API at most once a day after launch, Check now on demand) |
-| Workspace | Trust of the open folder, production pattern |
+| Workspace | Trust of the open folder, production pattern, API specs (found in the folder, by URL, Ask the server) |
 | Appearance | Theme (system, light, dark), font (IBM Plex or system), text size |
 | Terminal | CLI install status with install, reinstall and uninstall, how `relay .` and `relay://open` links work, shell completions, a detected local `ijhttp` |
 | Privacy | What relay stores and sends (no telemetry, no network on launch unless the update check is on), clear the response history of the open folder |

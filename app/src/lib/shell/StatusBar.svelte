@@ -1,12 +1,14 @@
 <script lang="ts">
   import { t } from '../i18n';
-  import type { Dialect } from '../ipc/contract';
+  import type { Dialect, SpecSummary } from '../ipc/contract';
   import { fileName } from '../state/files';
 
   let {
     unprotected,
     cursor = null,
     dialect = null,
+    invalidSpecs = [],
+    onSpecs = null,
   }: {
     /** Private env files `.gitignore` does not cover. */
     unprotected: string[];
@@ -14,7 +16,17 @@
     cursor?: { line: number; column: number } | null;
     /** Dialect of the active file; anything but `jetBrains` is named next to the format. */
     dialect?: Dialect | null;
+    /** Specs that could not be read (concept §7.6); their features are off, nothing else is. */
+    invalidSpecs?: SpecSummary[];
+    /** Opens Settings › Workspace, where the specs are listed. */
+    onSpecs?: (() => void) | null;
   } = $props();
+
+  function specLocation(spec: SpecSummary): string {
+    const problem = spec.problems[0];
+    if (!problem) return spec.id;
+    return problem.line === null ? problem.file : `${problem.file}:${problem.line}`;
+  }
 
   const DIALECT_LABELS = {
     restClient: 'status.dialect.restClient',
@@ -39,6 +51,12 @@
       <span class="square" aria-hidden="true"></span>
       {t('status.unprotected', { name: fileName(path) })}
     </span>
+  {/each}
+  {#each invalidSpecs as spec (spec.id)}
+    <button type="button" class="warning spec" title={spec.problems[0]?.message ?? ''} onclick={() => onSpecs?.()}>
+      <span class="square" aria-hidden="true"></span>
+      {t('status.specInvalid', { location: specLocation(spec) })}
+    </button>
   {/each}
   {#if cursor}
     <span class="cursor">{t('status.cursor', { line: String(cursor.line), column: String(cursor.column) })}</span>
@@ -84,6 +102,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--warn-text);
+  }
+
+  .spec {
+    height: 18px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: transparent;
+    font: inherit;
+  }
+
+  .spec:hover {
+    background: var(--selection);
   }
 
   .cursor {

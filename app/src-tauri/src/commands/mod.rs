@@ -5,6 +5,7 @@ pub mod app;
 pub mod history;
 pub mod run;
 pub mod settings;
+pub mod spec;
 pub mod spec_check;
 pub mod terminal;
 pub mod updates;

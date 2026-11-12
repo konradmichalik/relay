@@ -5,6 +5,7 @@
   import type { SettingsSection, SettingsStore } from '../state/settings.svelte';
   import type { TrustStore } from '../state/trust.svelte';
   import type { TerminalStore } from '../state/terminal.svelte';
+  import type { SpecStore } from '../state/spec.svelte';
   import SettingsAbout from './SettingsAbout.svelte';
   import SettingsAppearance from './SettingsAppearance.svelte';
   import SettingsGeneral from './SettingsGeneral.svelte';
@@ -17,7 +18,18 @@
     trust,
     terminal,
     workspaceName,
-  }: { settings: SettingsStore; trust: TrustStore; terminal: TerminalStore; workspaceName: string | null } = $props();
+    specs = null,
+    askServer = null,
+  }: {
+    settings: SettingsStore;
+    trust: TrustStore;
+    terminal: TerminalStore;
+    workspaceName: string | null;
+    /** API specs of the workspace (Settings › Workspace › API specs). */
+    specs?: SpecStore | null;
+    /** "Ask the server" with the active file and environment. */
+    askServer?: (() => Promise<void>) | null;
+  } = $props();
 
   // Concept §6.9 order; Terminal (M4-03) goes between Appearance and Privacy. No Network section:
   // the engine has no timeout, redirect or proxy setting the app could pass yet.
@@ -68,7 +80,7 @@
       {#if settings.section === 'general'}
         <SettingsGeneral {settings} />
       {:else if settings.section === 'workspace'}
-        <SettingsWorkspace {settings} {trust} {workspaceName} />
+        <SettingsWorkspace {settings} {trust} {workspaceName} {specs} {askServer} />
       {:else if settings.section === 'appearance'}
         <SettingsAppearance {settings} />
       {:else if settings.section === 'terminal'}

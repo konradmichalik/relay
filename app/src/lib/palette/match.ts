@@ -1,7 +1,7 @@
 // Matching for the command palette: substring first, letters in order as a fallback. Small on
 // purpose; a workspace has hundreds of entries, not millions.
 
-export type PaletteGroup = 'request' | 'command' | 'variable';
+export type PaletteGroup = 'request' | 'endpoint' | 'command' | 'variable';
 
 export interface ParsedQuery {
   /** `null` searches every group. */
@@ -9,7 +9,7 @@ export interface ParsedQuery {
   text: string;
 }
 
-const PREFIXES: Record<string, PaletteGroup> = { '>': 'command', '#': 'request', $: 'variable' };
+const PREFIXES: Record<string, PaletteGroup> = { '>': 'command', '#': 'request', '/': 'endpoint', $: 'variable' };
 const BOUNDARY = /[\s/._#:?&=-]/;
 
 export function parseQuery(raw: string): ParsedQuery {

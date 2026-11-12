@@ -6,12 +6,15 @@
   import { drawSelection, EditorView, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view';
   import { http } from '@relay/lang-http';
   import { methodColors } from './methods';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { t } from '../i18n';
   import type { EditorProps } from '../views';
   import { cursorPosition, lintDiagnostics, minimalChange, requestSpans, revealPosition } from './blocks';
   import { curlPaste, pasteConverter } from './paste';
-  import { activeRequest, requestBlocks, sendHandler, setRequestSpans } from './requestBlocks';
+  import { activeRequest, requestBlocks, sendHandler, setRequestSpans, setSpecLabels, specLabelHandler } from './requestBlocks';
+  import { specCompletion, specSource } from './specCompletion';
+  import { endpointRef, specLabels } from './specLabels';
+  import type { EditorSpec } from '../views';
   import { relayTheme } from './theme';
   import { variableExplainer, variablePopover } from './variablePopover';
 
@@ -27,7 +30,24 @@
     onCursor,
     explainVariable,
     convertPaste,
+    spec = null,
+    insert = null,
   }: EditorProps = $props();
+
+  // Read at completion and click time, so the latest matches and handlers always win.
+  const liveSpec: EditorSpec = {
+    get matches() {
+      return spec?.matches ?? [];
+    },
+    get endpoints() {
+      return spec?.endpoints ?? [];
+    },
+    docs: (operation) => spec?.docs(operation) ?? Promise.resolve(null),
+    onShowDocs: (index) => spec?.onShowDocs(index),
+    onChoose: (index, operation) => spec?.onChoose(index, operation),
+  };
+  // An insert already handled before this editor existed (another tab) must not be applied again.
+  let insertedSeq: number | undefined = untrack(() => insert?.seq);
 
   let host: HTMLDivElement;
   let view: EditorView | undefined = $state();
@@ -54,6 +74,9 @@
       sendHandler.of((index) => onSend(index)),
       variablePopover(),
       variableExplainer.of((offset, source) => explainVariable?.(offset, source) ?? Promise.resolve(null)),
+      specSource.of(liveSpec),
+      specLabelHandler.of({ show: (index) => liveSpec.onShowDocs(index), choose: (index, value) => liveSpec.onChoose(index, endpointRef(value)) }),
+      specCompletion(),
       curlPaste(),
       pasteConverter.of((pasted) => convertPaste?.(pasted) ?? Promise.resolve(null)),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
@@ -110,7 +133,7 @@
   function applyOutline(target: EditorView): void {
     const spans = requestSpans(outline, target.state.doc);
     target.dispatch(setDiagnostics(target.state, lintDiagnostics(outline, target.state.doc)), {
-      effects: setRequestSpans.of(spans),
+      effects: [setRequestSpans.of(spans), setSpecLabels.of(specLabels(spec?.matches ?? []))],
     });
   }
 
@@ -152,6 +175,29 @@
   $effect(() => {
     void outline;
     if (view) applyOutline(view);
+  });
+
+  $effect(() => {
+    const matches = spec?.matches ?? [];
+    view?.dispatch({ effects: setSpecLabels.of(specLabels(matches)) });
+  });
+
+  // Palette "create request": the text goes to the end of the file, the cursor onto its request line.
+  $effect(() => {
+    const next = insert;
+    if (!view || !next || next.seq === insertedSeq || readOnly) return;
+    insertedSeq = next.seq;
+    const doc = view.state.doc;
+    const separator = doc.length === 0 ? '' : doc.sliceString(doc.length - 1) === '\n' ? '\n' : '\n\n';
+    const from = doc.length + separator.length;
+    const requestLine = next.text.split('\n').findIndex((line) => /^[A-Z]+\s/.test(line));
+    const offset = next.text.split('\n').slice(0, Math.max(0, requestLine)).reduce((sum, line) => sum + line.length + 1, 0);
+    view.dispatch({
+      changes: { from: doc.length, insert: separator + next.text },
+      selection: { anchor: from + offset },
+      effects: EditorView.scrollIntoView(from + offset, { y: 'center' }),
+    });
+    view.focus();
   });
 
   // Waits for an outline that knows the request, so a reveal sent with a file open still lands.

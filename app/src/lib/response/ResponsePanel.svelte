@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { t } from '../i18n';
   import EmptyState from '../shell/EmptyState.svelte';
+  import DocsView from '../spec/DocsView.svelte';
   import type { ResponsePanelProps } from '../views';
   import { formatDuration } from './format';
   import ResponseHeader from './ResponseHeader.svelte';
@@ -23,6 +24,7 @@
     missing,
     lastRun = null,
     onInsertSchemaCheck,
+    spec = null,
   }: ResponsePanelProps = $props();
 
   const total = $derived(history?.entries.length ?? 0);
@@ -121,7 +123,7 @@
 
   {#if shown && (browsing || current.kind === 'done')}
     {#key `${position}:${shown.url}:${shown.bodyUrl}`}
-      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} {onInsertSchemaCheck} />
+      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} {onInsertSchemaCheck} {spec} />
     {/key}
   {:else if current.kind === 'sending'}
     <StatusRow tone={null} label={t(phaseLabel(current.phase))} busy>
@@ -143,6 +145,12 @@
         <MissingVariables names={current.error.missingVariables} {...missing} />
       {/key}
     {/if}
+  {:else if spec}
+    <!-- Before the first send the panel already explains the request from the spec. -->
+    <div class="idle-docs" role="region" aria-label={t('spec.docs.label')}>
+      <p class="idle-hint">{t('response.empty.hint')}</p>
+      <DocsView match={spec.match} docs={spec.docs} onChoose={spec.onChoose} />
+    </div>
   {:else}
     <EmptyState title={t('response.empty.title')} hint={t('response.empty.hint')} />
   {/if}
@@ -156,6 +164,20 @@
     display: flex;
     flex-direction: column;
     background: var(--content);
+  }
+
+  .idle-docs {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .idle-hint {
+    margin: 0;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-s);
+    color: var(--muted);
   }
 
   .visually-hidden {

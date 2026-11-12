@@ -4,14 +4,29 @@
   import { json as jsonLanguage } from '@codemirror/lang-json';
   import { codeFolding, foldGutter, foldKeymap, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
   import { search, searchKeymap } from '@codemirror/search';
-  import { EditorState, type Extension } from '@codemirror/state';
+  import { Compartment, EditorState, type Extension } from '@codemirror/state';
   import { EditorView, keymap } from '@codemirror/view';
   import { defaultKeymap } from '@codemirror/commands';
   import { tags } from '@lezer/highlight';
   import { onMount } from 'svelte';
   import { t } from '../i18n';
+  import { bodyHover, bodySchema, type BodySchema } from './bodyHover';
 
-  let { text, language, wrap = false }: { text: string; language: 'json' | 'plain'; wrap?: boolean } = $props();
+  let {
+    text,
+    language,
+    wrap = false,
+    schema = null,
+  }: {
+    text: string;
+    language: 'json' | 'plain';
+    wrap?: boolean;
+    /** The documented schema of a JSON body: hover and ⌘I describe its keys (concept §7.4). */
+    schema?: BodySchema | null;
+  } = $props();
+
+  // The docs arrive after the body, so the schema is swapped in without rebuilding the view.
+  const documented = new Compartment();
 
   let host: HTMLDivElement;
   let view: EditorView | null = null;
@@ -77,6 +92,20 @@
       fontSize: 'inherit',
     },
     '.cm-button:hover': { color: 'var(--ink)' },
+    '.cm-tooltip': {
+      background: 'var(--content)',
+      border: '1px solid var(--line)',
+      borderRadius: 'var(--radius-m)',
+      color: 'var(--text)',
+      boxShadow: '0 6px 18px rgb(20 23 28 / 14%)',
+    },
+    '.rl-field': { display: 'flex', flexDirection: 'column', gap: '2px', maxWidth: '380px', padding: '8px 10px', font: 'var(--text-m)/1.5 var(--font-ui)' },
+    '.rl-field-name': { font: '600 var(--text-code)/1.5 var(--font-code)', color: 'var(--ink)' },
+    '.rl-field-type': { fontFamily: 'var(--font-code)', fontSize: 'var(--text-s)', color: 'var(--text)' },
+    '.rl-field-text': { color: 'var(--text)' },
+    '.rl-field-source': { fontSize: 'var(--text-s)', color: 'var(--muted)' },
+    // Dotted underline, not colour: undocumented keys stay recognisable in forced colours too.
+    '.rl-undocumented': { textDecoration: 'underline dotted', textUnderlineOffset: '3px', textDecorationColor: 'var(--muted)' },
     '.cm-panel.cm-search [name=close]': { position: 'static', order: '99', padding: '0 4px', color: 'var(--muted)', fontSize: 'var(--text-m)' },
   });
 
@@ -114,6 +143,8 @@
       shared.push(
         jsonLanguage(),
         syntaxHighlighting(highlight),
+        bodyHover(),
+        documented.of(bodySchema.of(schema)),
         codeFolding(),
         foldGutter({
           markerDOM: (open) => {
@@ -132,6 +163,11 @@
     shown = text;
     view = new EditorView({ state: EditorState.create({ doc: text, extensions: extensions() }), parent: host });
     return () => view?.destroy();
+  });
+
+  $effect(() => {
+    const next = schema;
+    if (view && language === 'json') view.dispatch({ effects: documented.reconfigure(bodySchema.of(next)) });
   });
 
   $effect(() => {

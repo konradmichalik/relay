@@ -108,5 +108,5 @@ OpenAPI 3.1 schemas are JSON Schema 2020-12 and pass unchanged, apart from the `
 
 - Indexing a synthetic 5 MB spec takes about 42 ms (JSON) and 100 ms (YAML) in release mode (`docs/benchmarks.md`); matching one request against its 3,000 operations about 22 µs. The index is immutable: reload the file when it changes.
 - Not read: `webhooks`, `callbacks`, `links`, security schemes, `externalValue` of examples, `x-` extensions, `components/pathItems` other than through `$ref`. OpenAPI 3.2 additions (`query` method) are ignored.
-- No remote loading and no "ask the server" probing.
+- The core fetches nothing: remote specs and "ask the server" are app features that run on user action and hand the cached bytes to `load_bytes` ([ipc.md](ipc.md#api-specs-m5)). No validation and no coverage yet (M6).
 - The validator is compiled for every response; specs with very large schemas pay that per request. Request bodies are checked for missing required fields only, not for types.

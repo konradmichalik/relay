@@ -32,7 +32,9 @@
   import { clampResponse, RESPONSE_MIN,SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
   import { runOutcome } from './lib/state/runner';
   import { tabForDigit } from './lib/state/tabs';
-  import type { LastRunLink } from './lib/views';
+  import type { OperationRef } from './lib/ipc/contract';
+  import { matchedOperation } from './lib/state/spec.svelte';
+  import type { EditorSpec, LastRunLink, SpecView } from './lib/views';
 
   const app = new AppState(ipc);
   const nativeMenu = inTauri();
@@ -55,6 +57,75 @@
   const lastRun: LastRunLink | null = $derived(
     runner.run ? { label: runner.run.label, outcome: runOutcome(runner.run), onOpen: () => runner.show() } : null,
   );
+  const specs = app.specs;
+
+  // Block headers follow the text and the environment; the store debounces like the outline.
+  $effect(() => {
+    if (active?.loaded && workspace) {
+      specs.rematch(active.path, active.text, app.workspace.environmentName);
+    }
+  });
+
+  const editorSpec: EditorSpec | null = $derived.by(() => {
+    if (!active || specs.endpoints.length === 0) return null;
+    const path = active.path;
+    return {
+      matches: specs.matches[path] ?? [],
+      endpoints: specs.endpoints,
+      docs: (operation: OperationRef) => specs.loadDocs(operation),
+      onShowDocs: (index: number) => showDocs(path, index),
+      onChoose: (index: number, operation: OperationRef | null) => void chooseOperation(path, index, operation),
+    };
+  });
+
+  // The Docs tab follows the request under the cursor; the body hover follows the shown response.
+  const activeMatch = $derived(active ? specs.matchFor(active.path, active.activeRequest) : null);
+  const responseMatch = $derived.by(() => {
+    if (!active || active.response.kind !== 'done') return activeMatch;
+    const result = active.response.result;
+    return specs.matchByKey(active.path, result.id.slice(result.file.length + 1)) ?? activeMatch;
+  });
+  $effect(() => {
+    for (const operation of [matchedOperation(activeMatch), matchedOperation(responseMatch)]) {
+      if (operation) void specs.loadDocs(operation);
+    }
+  });
+  const specView: SpecView | null = $derived.by(() => {
+    if (!active || !activeMatch) return null;
+    const path = active.path;
+    const index = activeMatch.index;
+    return {
+      match: activeMatch,
+      docs: specs.docsOf(matchedOperation(activeMatch)),
+      bodyDocs: specs.docsOf(matchedOperation(responseMatch)),
+      docsRequest: specs.docsRequest,
+      onChoose: (operation: OperationRef | null) => void chooseOperation(path, index, operation),
+    };
+  });
+
+  /** The header label of a matched request: its docs in the response column. */
+  function showDocs(path: string, index: number): void {
+    void app.runs.activeRequestChanged(path, index);
+    if (!layout.prefs.responseVisible) layout.toggleResponse();
+    if (runner.open) runner.close();
+    specs.showDocs();
+  }
+
+  async function chooseOperation(path: string, index: number, operation: OperationRef | null): Promise<void> {
+    const key = specs.matchFor(path, index)?.key;
+    if (key === undefined) return;
+    try {
+      await specs.choose(path, key, operation);
+    } catch (error) {
+      app.toasts.show({ tone: 'warn', title: t('spec.choose.failed'), message: errorMessage(error), actions: [] });
+    }
+  }
+
+  async function askServer(): Promise<void> {
+    const tab = app.tabs.active;
+    await specs.askServer(tab?.path ?? null, tab?.loaded ? tab.text : null, app.workspace.environmentName);
+  }
+
   let columns: HTMLDivElement | undefined = $state();
   let responsePane: HTMLElement | undefined = $state();
 
@@ -289,6 +360,8 @@
               onCursor={(line, column) => (app.cursor = { path: active.path, line, column })}
               explainVariable={(offset, text) => app.explainVariable(active.path, offset, text)}
               convertPaste={(text) => app.convertPaste(text)}
+              spec={editorSpec}
+              insert={app.insertRequest && app.insertRequest.path === active.path ? app.insertRequest : null}
             />
           {/key}
         {:else if !active}
@@ -353,6 +426,7 @@
             }}
             {lastRun}
             onInsertSchemaCheck={() => void insertSchemaCheck(ipc, app.tabs, app.toasts, active.path)}
+            spec={specView}
           />
         {:else if !app.runs.confirmation}
           <div class="pane-bar">
@@ -366,9 +440,15 @@
     {/if}
   </div>
 
-  <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} {cursor} dialect={active?.outline?.dialect ?? null} />
+  <StatusBar
+    unprotected={workspace?.unprotectedPrivateEnvFiles ?? []}
+    {cursor}
+    dialect={active?.outline?.dialect ?? null}
+    invalidSpecs={workspace ? specs.invalid : []}
+    onSpecs={() => void app.settings.show('workspace')}
+  />
   <Toasts toasts={app.toasts} />
-  <Settings settings={app.settings} trust={app.trust} terminal={app.terminal} workspaceName={workspace?.name ?? null} />
+  <Settings settings={app.settings} trust={app.trust} terminal={app.terminal} workspaceName={workspace?.name ?? null} {specs} {askServer} />
   <Palette {app} />
   <ImportSheet
     open={app.importOpen}

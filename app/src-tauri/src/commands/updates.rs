@@ -14,7 +14,7 @@ fn running_version(app: &AppHandle) -> Version {
     app.package_info().version.clone()
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| {

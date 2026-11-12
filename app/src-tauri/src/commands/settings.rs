@@ -29,10 +29,17 @@ pub async fn trust_needs(state: State<'_, AppState>) -> Result<TrustNeeds, Comma
     })
 }
 
+/// Trust decides whether spec `$ref`s may leave the workspace, so the specs are read again.
 #[tauri::command]
-pub async fn set_trust(state: State<'_, AppState>, trusted: bool) -> Result<(), CommandError> {
+pub async fn set_trust(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    trusted: bool,
+) -> Result<(), CommandError> {
     let workspace = open_workspace(&state)?;
-    store(&workspace, |config| WorkspaceConfig { trusted, ..config })
+    store(&workspace, |config| WorkspaceConfig { trusted, ..config })?;
+    super::spec::reindex(&app, &workspace);
+    Ok(())
 }
 
 #[tauri::command]

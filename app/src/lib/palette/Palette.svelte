@@ -7,7 +7,7 @@
   import { methodColor } from '../response/status';
   import type { AppState } from '../state/app.svelte';
   import { shortcutLabel } from '../state/keys';
-  import { commandItems, rankItems, requestItems, variableItems, type PaletteItem } from './items';
+  import { commandItems, endpointItems, rankItems, requestItems, variableItems, type PaletteItem } from './items';
 
   let { app }: { app: AppState } = $props();
 
@@ -29,6 +29,7 @@
     const commands = COMMAND_IDS.filter((id) => id !== 'view.jumpTo' && hasHandler(id));
     return [
       ...requestItems(files, (path) => app.tabs.get(path)?.outline ?? app.workspace.outlines[path] ?? null),
+      ...endpointItems(app.specs.endpoints, app.specs.matches),
       ...commandItems(commands, (id) => t(`menu.${id}` as MessageKey), shortcutLabel),
       ...variableItems(app.palette.variables, (info) => (info.source ? describeSource(info.source) : '')),
     ];
@@ -83,7 +84,7 @@
       return;
     }
     // A request moves focus into the editor itself; everything else continues where it was.
-    close(item.kind !== 'request');
+    close(item.kind !== 'request' && item.kind !== 'endpoint');
     void app.choosePaletteItem(item);
   }
 
@@ -101,6 +102,12 @@
     };
     if (event.key in moves) {
       active = moves[event.key];
+    } else if (event.key === 'Enter' && event.altKey && !event.isComposing) {
+      // ⌥↵ on an endpoint always creates a request, even when one exists (concept §7.4).
+      const item = flat[current];
+      if (item?.kind !== 'endpoint') return;
+      close(false);
+      void app.createRequest(item.endpoint);
     } else if (event.key === 'Enter' && !event.isComposing) {
       choose(flat[current]);
     } else if (event.key === 'Escape') {
@@ -178,6 +185,18 @@
                 <span class="method" data-method={methodColor(item.method)}>{item.method}</span>
                 <span class="label">{item.label}</span>
                 <span class="detail">{item.detail}</span>
+              {:else if item.kind === 'endpoint'}
+                <span class="method" data-method={methodColor(item.endpoint.method)}>{item.endpoint.method}</span>
+                <span class="label code">{item.label}</span>
+                {#if item.endpoint.summary}<span class="value muted">{item.endpoint.summary}</span>{/if}
+                {#if item.endpoint.deprecated}<span class="tag">{t('spec.deprecated')}</span>{/if}
+                <span class="detail">
+                  {item.requests.length === 0
+                    ? t('palette.endpoint.none')
+                    : item.requests.length === 1
+                      ? t('palette.endpoint.one')
+                      : t('palette.endpoint.many', { count: String(item.requests.length) })}
+                </span>
               {:else if item.kind === 'command'}
                 <span class="label">{item.label}</span>
                 {#if item.shortcut}
@@ -210,6 +229,7 @@
     <footer aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.hint.move')}</span>
       <span><kbd>↵</kbd> {t('palette.hint.choose')}</span>
+      {#if flat[current]?.kind === 'endpoint'}<span><kbd>⌥↵</kbd> {t('palette.hint.create')}</span>{/if}
       <span><kbd>esc</kbd> {t('palette.hint.close')}</span>
       <span class="filters">{t('palette.hint.filters')}</span>
     </footer>

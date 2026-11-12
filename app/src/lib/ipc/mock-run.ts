@@ -60,7 +60,7 @@ function responseFor(method: string, url: string): { status: number; body: MockB
     return { status: 200, body: { contentType: 'image/png', data: MOCK_PNG, base64: true } };
   }
   const status = url.includes('missing') ? 404 : method === 'POST' ? 201 : 200;
-  const payload = url.includes('/auth/login') ? { token: 'mock-token-1' } : { method, url, status };
+  const payload = url.includes('/auth/login') ? { token: 'mock-token-1' } : url.includes('/catalog/books?') ? MOCK_BOOK_PAGE : { method, url, status };
   return { status, body: { contentType: 'application/json', data: JSON.stringify(payload, null, 2), base64: false } };
 }
 
@@ -80,6 +80,17 @@ function redirectsFor(url: string): Redirect[] {
     { status: 301, url: url.replace('/redirect', '/redirected'), location: url.replace('/redirect', '/final') },
   ];
 }
+
+// Matches the documented `BookList` of the mock spec, plus two keys the spec does not list
+// (`isbn`, `nextCursor`), so the body hover has something to mark.
+const MOCK_BOOK_PAGE = {
+  items: [
+    { id: 1, title: 'The Quiet Shelf', author: 'Ada Brenner', year: 1998, genre: 'fiction', tags: ['library', 'night'], isbn: '978-3-16-148410-0' },
+    { id: 2, title: 'Paper Rivers', author: 'Jonas Ilg', year: 2011, genre: 'poetry', tags: [], shelf: null },
+  ],
+  total: 42,
+  nextCursor: 'b2',
+};
 
 const MOCK_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';

@@ -34,6 +34,11 @@ pub async fn open_workspace(
     let scanned = scan(&root);
     let workspace = state.switch_workspace(&scanned.root);
     start_watching(&app, &workspace);
+    // The view calls this again after every file change; the specs load once per workspace and
+    // then follow the watcher.
+    if !lock(&workspace.specs).started {
+        crate::commands::spec::reindex(&app, &workspace);
+    }
     let last_run = lock(&workspace.last_run).clone();
     let files = scanned
         .files
@@ -67,8 +72,15 @@ fn start_watching(app: &AppHandle, workspace: &WorkspaceState) {
         return;
     }
     let app = app.clone();
+    let root = workspace.root.clone();
     let emit = move |event| {
-        if let Err(error) = app.emit_to(MAIN_WINDOW, WORKSPACE_EVENT, WorkspaceEvent::from(event)) {
+        if let relay_core::workspace::WatchEvent::DocumentChanged(path) = &event {
+            crate::commands::spec::document_changed(&app, &app.state::<AppState>(), &root, path);
+        }
+        let Some(event) = WorkspaceEvent::from_watch(event) else {
+            return;
+        };
+        if let Err(error) = app.emit_to(MAIN_WINDOW, WORKSPACE_EVENT, event) {
             eprintln!("relay: workspace event not delivered: {error}");
         }
     };

@@ -394,7 +394,11 @@ export interface IjhttpInfo {
   version: string | null;
 }
 
-export interface Ipc {
+import type { SpecIpc } from './spec-contract';
+
+export type * from './spec-contract';
+
+export interface Ipc extends SpecIpc {
   openWorkspace(root: string): Promise<Workspace>;
   /** Native folder picker; `null` when cancelled. */
   pickFolder(): Promise<string | null>;

@@ -92,3 +92,33 @@ fn reports_changes_and_removals() {
         ]
     );
 }
+
+#[test]
+fn reports_spec_documents_but_not_other_files() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().canonicalize().expect("root");
+    std::fs::create_dir_all(root.join("node_modules")).expect("mkdir");
+    let (tx, rx) = mpsc::channel();
+
+    let watcher = watch(&root, move |event| {
+        let _ = tx.send(event);
+    })
+    .expect("watch");
+    std::thread::sleep(Duration::from_millis(300));
+    std::fs::write(root.join("node_modules/openapi.yaml"), "openapi: 3.1.0\n").expect("write");
+    std::fs::write(root.join("notes.txt"), "x").expect("write");
+    std::fs::write(root.join("openapi.yaml"), "openapi: 3.1.0\n").expect("write");
+    std::fs::write(root.join("book.json"), "{}").expect("write");
+
+    let mut events = collect(&rx, 2);
+    drop(watcher);
+
+    events.sort_by_key(|e| format!("{e:?}"));
+    assert_eq!(
+        events,
+        [
+            WatchEvent::DocumentChanged(root.join("book.json")),
+            WatchEvent::DocumentChanged(root.join("openapi.yaml")),
+        ]
+    );
+}

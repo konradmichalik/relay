@@ -14,6 +14,7 @@ use relay_core::workspace::{ContentHash, Watcher};
 use crate::body_store::BodyStore;
 use crate::dto::LastRun;
 use crate::settings::{self, WorkspaceConfig};
+use crate::spec_state::SpecIndex;
 
 pub struct AppState {
     data_dir: PathBuf,
@@ -41,6 +42,10 @@ pub struct WorkspaceState {
     /// Trust and settings, loaded from `config_path` when the workspace opens.
     pub config: Mutex<WorkspaceConfig>,
     pub config_path: PathBuf,
+    /// Specs of the workspace (M5), loaded off the UI thread by `spec_state::reindex`.
+    pub specs: Mutex<SpecIndex>,
+    /// Cached copies of remote specs: `specs/<root key>/` in the app data folder.
+    pub spec_cache: PathBuf,
 }
 
 /// A poisoned lock only means another command panicked; the data is still usable.
@@ -112,6 +117,8 @@ impl AppState {
             watcher: Mutex::new(None),
             config: Mutex::new(settings::load(&config_path)),
             config_path,
+            specs: Mutex::new(SpecIndex::default()),
+            spec_cache: self.data_dir.join("specs").join(root_key(root)),
         });
         *current = Some(Arc::clone(&state));
         state

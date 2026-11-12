@@ -15,10 +15,70 @@ export const sendHandler = Facet.define<SendHandler, SendHandler | null>({
 /** Replaces the blocks with the spans of a fresh outline. */
 export const setRequestSpans = StateEffect.define<CharSpan[]>();
 
+/** What the block header says about the spec (concept §7.3); built by `specLabels` in `specLabel.ts`. */
+export type SpecLabel =
+  | { kind: 'matched'; text: string; deprecated: boolean }
+  | { kind: 'ambiguous'; options: { value: string; text: string }[] }
+  | { kind: 'notInSpec' };
+
+/** Replaces the spec labels, by `RequestOutline.index`. */
+export const setSpecLabels = StateEffect.define<ReadonlyMap<number, SpecLabel>>();
+
+export interface SpecLabelHandler {
+  /** A matched label was clicked: show the docs of request `index`. */
+  show: (index: number) => void;
+  /** The chooser of an ambiguous request picked `value` (an option value). */
+  choose: (index: number, value: string) => void;
+}
+
+export const specLabelHandler = Facet.define<SpecLabelHandler, SpecLabelHandler | null>({
+  combine: (handlers) => handlers[0] ?? null,
+});
+
 interface Blocks {
   spans: CharSpan[];
   active: CharSpan | null;
+  labels: ReadonlyMap<number, SpecLabel>;
   decorations: DecorationSet;
+}
+
+const NO_LABELS: ReadonlyMap<number, SpecLabel> = new Map();
+
+function labelKey(label: SpecLabel | null): string {
+  if (!label) return '';
+  if (label.kind === 'matched') return `m:${label.text}:${label.deprecated}`;
+  if (label.kind === 'ambiguous') return `a:${label.options.map((option) => option.value).join('|')}`;
+  return 'n';
+}
+
+/** The spec part of a block header; mouse only, like the chip: the Docs tab is the keyboard path. */
+function specLabelDom(view: EditorView, index: number, label: SpecLabel): HTMLElement {
+  if (label.kind === 'notInSpec') {
+    const note = document.createElement('span');
+    note.className = 'rl-spec rl-spec-none';
+    note.textContent = t('spec.notInSpec');
+    return note;
+  }
+  if (label.kind === 'ambiguous') {
+    const select = document.createElement('select');
+    select.className = 'rl-spec rl-spec-ambiguous';
+    select.tabIndex = -1;
+    select.setAttribute('aria-label', t('spec.header.chooseLabel'));
+    const prompt = new Option(t('spec.header.ambiguous', { count: String(label.options.length) }), '', true, true);
+    prompt.disabled = true;
+    select.append(prompt, ...label.options.map((option) => new Option(option.text, option.value)));
+    select.addEventListener('change', () => view.state.facet(specLabelHandler)?.choose(index, select.value));
+    return select;
+  }
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = label.deprecated ? 'rl-spec rl-spec-matched rl-spec-deprecated' : 'rl-spec rl-spec-matched';
+  button.tabIndex = -1;
+  button.textContent = label.text;
+  button.title = label.deprecated ? `${t('spec.header.showDocs')} (${t('spec.deprecated')})` : t('spec.header.showDocs');
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => view.state.facet(specLabelHandler)?.show(index));
+  return button;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -52,6 +112,7 @@ class SendChip extends WidgetType {
     readonly span: CharSpan,
     readonly active: boolean,
     readonly placement: ChipAnchor['placement'],
+    readonly label: SpecLabel | null,
   ) {
     super();
   }
@@ -69,7 +130,8 @@ class SendChip extends WidgetType {
       other.index === this.index &&
       other.active === this.active &&
       other.placement === this.placement &&
-      other.blockedLine === this.blockedLine
+      other.blockedLine === this.blockedLine &&
+      labelKey(other.label) === labelKey(this.label)
     );
   }
 
@@ -99,10 +161,17 @@ class SendChip extends WidgetType {
     // Keep focus and cursor in the text, so the click does not move the active block.
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', () => sendSpan(view, currentSpan(view.state, this.index)));
-    if (this.placement === 'afterSeparator') return button;
+    const parts: HTMLElement[] = this.label ? [specLabelDom(view, this.index, this.label), button] : [button];
+    if (this.placement === 'afterSeparator') {
+      if (!this.label) return button;
+      const head = document.createElement('span');
+      head.className = 'rl-head';
+      head.append(...parts);
+      return head;
+    }
     const line = document.createElement('div');
     line.className = 'rl-send-line';
-    line.append(button);
+    line.append(...parts);
     return line;
   }
 
@@ -118,10 +187,15 @@ function lineClass(number: number, first: number, last: number): string {
   return name;
 }
 
-function buildDecorations(state: EditorState, spans: readonly CharSpan[], active: CharSpan | null): DecorationSet {
+function buildDecorations(
+  state: EditorState,
+  spans: readonly CharSpan[],
+  active: CharSpan | null,
+  labels: ReadonlyMap<number, SpecLabel>,
+): DecorationSet {
   const ranges = spans.map((span) => {
     const anchor = chipAnchor(state.doc, span);
-    const widget = new SendChip(span, span === active, anchor.placement);
+    const widget = new SendChip(span, span === active, anchor.placement, labels.get(span.index) ?? null);
     return anchor.placement === 'afterSeparator'
       ? Decoration.widget({ widget, side: 1 }).range(anchor.pos)
       : Decoration.widget({ widget, side: -1, block: true }).range(anchor.pos);
@@ -137,9 +211,10 @@ function buildDecorations(state: EditorState, spans: readonly CharSpan[], active
 }
 
 const blocksField = StateField.define<Blocks>({
-  create: () => ({ spans: [], active: null, decorations: Decoration.none }),
+  create: () => ({ spans: [], active: null, labels: NO_LABELS, decorations: Decoration.none }),
   update(value, tr) {
     let spans = value.spans;
+    let labels = value.labels;
     if (tr.docChanged) {
       // Edits arrive before the next outline; mapping keeps the blocks roughly in place until then.
       spans = spans.map((span) => ({
@@ -152,10 +227,11 @@ const blocksField = StateField.define<Blocks>({
     }
     for (const effect of tr.effects) {
       if (effect.is(setRequestSpans)) spans = effect.value;
+      if (effect.is(setSpecLabels)) labels = effect.value;
     }
     const active = requestAt(spans, tr.state.selection.main.head);
-    if (spans === value.spans && active?.index === value.active?.index) return value;
-    return { spans, active, decorations: buildDecorations(tr.state, spans, active) };
+    if (spans === value.spans && labels === value.labels && active?.index === value.active?.index) return value;
+    return { spans, active, labels, decorations: buildDecorations(tr.state, spans, active, labels) };
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });
@@ -169,6 +245,11 @@ function sendSpan(view: EditorView, span: CharSpan | null): void {
   const send = view.state.facet(sendHandler);
   if (span?.blocked) showBlocker(view, span);
   else if (span && send) send(span.index);
+}
+
+/** The request blocks now, in editor offsets; for completion. */
+export function requestSpansOf(state: EditorState): readonly CharSpan[] {
+  return state.field(blocksField, false)?.spans ?? [];
 }
 
 /** `RequestOutline.index` of the request under the cursor, `null` outside every block. */

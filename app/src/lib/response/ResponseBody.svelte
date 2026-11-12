@@ -1,10 +1,15 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { t } from '../i18n';
   import type { MessageKey } from '../i18n';
   import BodyContent from './BodyContent.svelte';
   import { bodyKind, headerValue, viewsFor, type BodyView } from './contentType';
   import { DISPLAY_LIMIT, decodeText, formatSize } from './format';
   import { statusLine } from './status';
+  import DocsView from '../spec/DocsView.svelte';
+  import { jsonContent, responseFor } from '../spec/schema';
+  import type { SpecView } from '../views';
+  import type { BodySchema } from './bodyHover';
 
   let {
     status,
@@ -12,6 +17,7 @@
     bodyUrl,
     bodyTruncated,
     onSave = null,
+    spec = null,
   }: {
     status: number;
     headers: [string, string][];
@@ -20,14 +26,23 @@
     bodyTruncated: boolean;
     /** Opens the save dialog; `null` hides the action. */
     onSave?: (() => void) | null;
+    /** Spec docs of the request: adds the Docs tab and the body hover. */
+    spec?: SpecView | null;
   } = $props();
 
-  type Tab = 'body' | 'header' | 'raw';
-  const TABS: { id: Tab; label: MessageKey }[] = [
+  type Tab = 'body' | 'header' | 'raw' | 'docs';
+  const BASE_TABS: { id: Tab; label: MessageKey }[] = [
     { id: 'body', label: 'response.tab.body' },
     { id: 'header', label: 'response.tab.header' },
     { id: 'raw', label: 'response.tab.raw' },
   ];
+  const TABS = $derived<{ id: Tab; label: MessageKey }[]>(spec ? [...BASE_TABS, { id: 'docs', label: 'response.tab.docs' }] : BASE_TABS);
+  // The schema the spec documents for this status, for the hover in the JSON body.
+  const schema = $derived.by<BodySchema | null>(() => {
+    const documented = spec?.bodyDocs ? responseFor(spec.bodyDocs.responses, status) : null;
+    const media = documented ? jsonContent(documented.content) : null;
+    return media?.schema && documented ? { schema: media.schema, name: media.schemaName, status: documented.status } : null;
+  });
   const VIEW_LABELS: Record<BodyView, MessageKey> = {
     json: 'response.view.json',
     text: 'response.view.text',
@@ -38,7 +53,18 @@
   };
 
   const id = $props.id();
-  let tab = $state<Tab>('body');
+  let chosenTab = $state<Tab>('body');
+  // A tab that disappeared (no spec any more) falls back to the body.
+  const tab = $derived(TABS.some((item) => item.id === chosenTab) ? chosenTab : 'body');
+  // Only requests made after this panel appeared switch the tab. The spec can arrive after the
+  // body (matching is debounced), so its first value is the baseline, never a request.
+  let seenDocsRequest: number | null = untrack(() => spec?.docsRequest ?? null);
+  $effect(() => {
+    const request = spec?.docsRequest;
+    if (request === undefined) return;
+    if (seenDocsRequest !== null && request !== seenDocsRequest) chosenTab = 'docs';
+    seenDocsRequest = request;
+  });
   let chosenView = $state<BodyView | null>(null);
   let bytes = $state.raw<Uint8Array | null>(null);
   let loadFailed = $state(false);
@@ -101,7 +127,7 @@
     }
     event.preventDefault();
     const next = TABS[(index + step + TABS.length) % TABS.length];
-    tab = next.id;
+    chosenTab = next.id;
     document.getElementById(`${id}-tab-${next.id}`)?.focus();
   }
 </script>
@@ -117,7 +143,7 @@
         aria-selected={tab === item.id}
         aria-controls="{id}-panel"
         tabindex={tab === item.id ? 0 : -1}
-        onclick={() => (tab = item.id)}
+        onclick={() => (chosenTab = item.id)}
         onkeydown={(event) => onTabKey(event, index)}>{t(item.label)}</button
       >
     {/each}
@@ -141,10 +167,12 @@
 </div>
 
 <div class="panel" role="tabpanel" id="{id}-panel" aria-labelledby="{id}-tab-{tab}" tabindex="0">
-  {#if bodyTruncated && tab !== 'header'}
+  {#if bodyTruncated && tab !== 'header' && tab !== 'docs'}
     <p class="notice">{t('response.body.historyTruncated')}</p>
   {/if}
-  {#if tab === 'header'}
+  {#if tab === 'docs' && spec}
+    <DocsView match={spec.match} docs={spec.docs} onChoose={spec.onChoose} />
+  {:else if tab === 'header'}
     <table class="headers selectable">
       <tbody>
         {#each headers as [name, value], index (index)}
@@ -162,7 +190,7 @@
   {:else if kind === 'empty' || !kind || !view}
     <p class="message">{t('response.body.empty')}</p>
   {:else}
-    <BodyContent {bytes} {kind} {view} {contentType} onView={(next) => (chosenView = next)} />
+    <BodyContent {bytes} {kind} {view} {contentType} {schema} onView={(next) => (chosenView = next)} />
   {/if}
 </div>
 

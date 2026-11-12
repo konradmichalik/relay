@@ -254,11 +254,13 @@ pub enum WorkspaceEvent {
     Rescan,
 }
 
-impl From<workspace::WatchEvent> for WorkspaceEvent {
-    fn from(event: workspace::WatchEvent) -> Self {
+impl WorkspaceEvent {
+    /// The view's shape of a watcher event; `None` for spec documents, which the app handles
+    /// itself (`commands::spec::document_changed`).
+    pub fn from_watch(event: workspace::WatchEvent) -> Option<Self> {
         use workspace::WatchEvent as W;
         let text = |path: &Path| path.display().to_string();
-        match event {
+        Some(match event {
             W::Created(path) => Self::Created { path: text(&path) },
             W::Changed(path) => Self::Changed { path: text(&path) },
             W::Removed(path) => Self::Removed { path: text(&path) },
@@ -268,7 +270,8 @@ impl From<workspace::WatchEvent> for WorkspaceEvent {
             },
             W::EnvChanged(path) => Self::EnvChanged { path: text(&path) },
             W::Rescan => Self::Rescan,
-        }
+            W::DocumentChanged(_) => return None,
+        })
     }
 }
 

@@ -12,17 +12,20 @@
   import { errorLook, hostOf, statusTone } from './status';
   import StatusRow from './StatusRow.svelte';
   import Timing from './Timing.svelte';
+  import type { SpecView } from '../views';
 
   let {
     shown,
     onLatest,
     onSaveBody,
     onInsertSchemaCheck,
+    spec = null,
   }: {
     shown: Shown;
     onLatest: () => void;
     onSaveBody: (source: BodySource, suggestedName: string) => void;
     onInsertSchemaCheck?: () => void;
+    spec?: SpecView | null;
   } = $props();
 
   const id = $props.id();
@@ -121,6 +124,7 @@
     bodyUrl={shown.bodyUrl}
     bodyTruncated={shown.bodyTruncated}
     onSave={save}
+    {spec}
   />
 {:else}
   <div class="spacer"></div>

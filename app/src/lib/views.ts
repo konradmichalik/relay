@@ -1,7 +1,35 @@
 // Props shared between the shell (state, App.svelte) and the editor and response components, so
 // they can be built in parallel. Data shapes come from ipc/contract.ts.
 import type { BodySource, FileOutline, History, PlannedRequest, ReceivedResponse, RequestOutline, RequestResult, StartError, TransportPhase } from './ipc/contract';
+import type { OperationDocs, OperationRef, RequestSpecMatch, SpecEndpoint } from './ipc/spec-contract';
 import type { RunOutcome, RunView } from './state/runner';
+
+/** What the response panel knows from the specs about the request it shows (concept §7.4). */
+export interface SpecView {
+  match: RequestSpecMatch;
+  /** Docs of the matched operation; `null` while loading or without one operation. */
+  docs: OperationDocs | null;
+  /** Docs of the request whose response is shown, for the body hover; it can differ from `match`. */
+  bodyDocs: OperationDocs | null;
+  /** Bumped by the block header label: show the Docs tab. */
+  docsRequest: number;
+  /** The chooser of an ambiguous match; `null` forgets the choice. */
+  onChoose: (operation: OperationRef | null) => void;
+}
+
+/** What the editor shows and offers from the specs: header labels and completion. */
+export interface EditorSpec {
+  /** Matches of this file's requests; empty without specs. */
+  matches: RequestSpecMatch[];
+  /** Every documented endpoint, for completion on the request line. */
+  endpoints: SpecEndpoint[];
+  /** Docs of an operation, for parameter and body completion. */
+  docs: (operation: OperationRef) => Promise<OperationDocs | null>;
+  /** The header label of a matched request was clicked: show its docs. */
+  onShowDocs: (index: number) => void;
+  /** The header chooser of an ambiguous request. */
+  onChoose: (index: number, operation: OperationRef | null) => void;
+}
 
 /** What the response panel shows for the request the user last sent from the active tab. */
 export type ResponseState =
@@ -41,6 +69,10 @@ export interface EditorProps {
   explainVariable?: (offset: number, text: string) => Promise<import('./ipc/contract').VariableInfo | null>;
   /** Pasted text that looks like a cURL command; returns the `.http` text to insert, or `null` to paste as is. */
   convertPaste?: (text: string) => Promise<string | null>;
+  /** Spec matches and completion; absent without specs. */
+  spec?: EditorSpec | null;
+  /** Text to insert at the end of the document (palette "create request"); a new `seq` inserts again. */
+  insert?: { text: string; seq: number } | null;
 }
 
 /** Props of `response/ResponsePanel.svelte`. */
@@ -62,6 +94,8 @@ export interface ResponsePanelProps {
   lastRun?: LastRunLink | null;
   /** "Insert as client.test" of the spec check; absent hides the action. */
   onInsertSchemaCheck?: () => void;
+  /** Spec docs for the request; absent when no spec matches anything. */
+  spec?: SpecView | null;
 }
 
 /** The "Last run" entry in the response header: the runner keeps its last run after "‹ Response". */
