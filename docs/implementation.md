@@ -205,9 +205,9 @@ Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth 
 
 ### M3 · Runner (2 weeks)
 
-- [ ] **M3-01** Runner view per design (live progress, grouped results, "failures only", copyable CLI command incl. trust flags, "‹ Response" / `⎋` back to the response panel).
-- [ ] **M3-02** Run file/folder (⌘⇧R), cancel, re-run failed.
-- [ ] **M3-03** JUnit export from the GUI.
+- [x] **M3-01** Runner view per design (live progress, grouped results, "failures only", copyable CLI command incl. trust flags, "‹ Response" / `⎋` back to the response panel).
+- [x] **M3-02** Run file/folder (⌘⇧R), cancel, re-run failed.
+- [x] **M3-03** JUnit export from the GUI.
 
 ### M4 · Polish & release 0.1 (2–3 weeks)
 
@@ -475,6 +475,8 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 - 2026-11-12 · Method colours · One colour per HTTP method (GET teal, POST orange, PUT blue, PATCH violet, DELETE red, others muted) in the sidebar, the editor and the response header, from `--method-*` tokens with at least 4.5:1 on every surface in all four window variants. · Owner decision; replaces concept §6.4 "methods in three tiers by effect, not one colour per method".
 - 2026-11-12 · Font setting · Settings › Appearance › Font switches between the bundled IBM Plex and the system fonts, stored per app, so D8 can be decided in daily use. Plex has no ⌘ or ↵ glyphs, so shortcut hints use the system font in both settings. · D8 stays open until the owner decides.
 - 2026-11-12 · Response body view · JSON, text, XML and HTML source bodies are shown in a read-only CodeMirror view with folding (JSON), ⌘F search scoped to the view, and the first 2 MB instead of 256 KB; 1 MB of JSON paints in 53 ms. Adds `@codemirror/lang-json` 6.0.2. · Owner request; the concept lists search only for bodies above 5 MB and no folding. JSONPath filtering and streaming large bodies to disk stay open.
+- 2026-11-12 · Runner (M3) · The runner replaces the response panel (D9); "‹ Response" or ⎋ returns and a "Last run" button in the response header reopens it. Re-run failed sends only the failed ids (`RunPaths.requests`), "Stop at first failure" maps to `bail`, the CLI command is built by the backend with only the trust flags the run needs, JUnit export writes the same XML as `relay run --report junit`. The sidebar got a context menu with "Test" for files and folders. · Follows concept §6.3 and §6.7.
+- 2026-11-12 · Cancelled runs · The JSON report now says `exitCode: 130` for a cancelled run (it said `0`); the CLI's process exit code was already 130. The production guard now counts only the requests that will run, so a single send no longer asks for confirmation because of other writing requests in the same file. · Bug fixes found while building M3.
 
 ---
 
