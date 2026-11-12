@@ -45,7 +45,8 @@ const VARIANTS: [string, Tokens][] = [
 const SURFACES = ['content', 'bar', 'surface'];
 // env-production is the filled production chip and title line (concept §6.3).
 const FILLS = ['ok', 'warn', 'risk', 'action', 'env-production'];
-const TEXTS = ['ink', 'text', 'muted', 'ok-text', 'warn-text', 'risk-text'];
+// method-* colour the HTTP method wherever it appears (owner decision, §13 of docs/implementation.md).
+const TEXTS = ['ink', 'text', 'muted', 'ok-text', 'warn-text', 'risk-text', 'method-get', 'method-post', 'method-put', 'method-patch', 'method-delete'];
 
 describe('contrast helper', () => {
   it('matches the WCAG reference values', () => {

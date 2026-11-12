@@ -5,6 +5,7 @@
   import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state';
   import { drawSelection, EditorView, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view';
   import { http } from '@relay/lang-http';
+  import { methodColors } from './methods';
   import { onMount } from 'svelte';
   import { t } from '../i18n';
   import type { EditorProps } from '../views';
@@ -48,6 +49,7 @@
       drawSelection(),
       http(),
       relayTheme(),
+      methodColors(),
       requestBlocks(),
       sendHandler.of((index) => onSend(index)),
       variablePopover(),

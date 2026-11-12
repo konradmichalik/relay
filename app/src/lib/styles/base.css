@@ -60,3 +60,28 @@ kbd,
 code {
   font-family: var(--font-code);
 }
+
+/* One colour per HTTP method wherever a method is shown (`methodColor` in response/status.ts). */
+[data-method='get'] {
+  color: var(--method-get);
+}
+
+[data-method='post'] {
+  color: var(--method-post);
+}
+
+[data-method='put'] {
+  color: var(--method-put);
+}
+
+[data-method='patch'] {
+  color: var(--method-patch);
+}
+
+[data-method='delete'] {
+  color: var(--method-delete);
+}
+
+[data-method='other'] {
+  color: var(--muted);
+}

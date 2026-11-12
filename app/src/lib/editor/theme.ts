@@ -7,10 +7,8 @@ import { httpTags } from '@relay/lang-http';
 import { tags } from '@lezer/highlight';
 
 const highlightStyle = HighlightStyle.define([
-  // Three tiers by effect (concept §6.4): reading stays quiet, writing is ink, destructive is risk.
-  { tag: httpTags.readMethod, color: 'var(--text)', fontWeight: '600' },
-  { tag: httpTags.writeMethod, color: 'var(--ink)', fontWeight: '600' },
-  { tag: httpTags.destructiveMethod, color: 'var(--risk-text)', fontWeight: '600' },
+  // No colour here: methods.ts sets `data-method`, coloured per method in base.css.
+  { tag: [httpTags.readMethod, httpTags.writeMethod, httpTags.destructiveMethod], fontWeight: '600' },
   { tag: tags.special(tags.variableName), color: 'var(--variable)' },
   { tag: [tags.contentSeparator, tags.heading], color: 'var(--ink)', fontWeight: '600' },
   {

@@ -3,7 +3,7 @@
   import type { FileOutline, HttpFile, RequestOutline } from '../ipc/contract';
   import { buildTree, requestPath, type TreeNode } from '../state/files';
   import { GLYPHS, type LastRun } from '../state/glyphs';
-  import { isWritingMethod } from '../state/guard';
+  import { methodColor } from '../response/status';
 
   let {
     files,
@@ -49,12 +49,7 @@
     collapsedFolders = { ...collapsedFolders, [path]: !collapsedFolders[path] };
   }
 
-  function methodTier(method: string): 'read' | 'write' | 'destroy' {
-    if (method.toUpperCase() === 'DELETE') {
-      return 'destroy';
-    }
-    return isWritingMethod(method) ? 'write' : 'read';
-  }
+
 
   function requestLabel(request: RequestOutline): string {
     return request.name ?? requestPath(request.url);
@@ -114,7 +109,7 @@
                 onclick={() => onOpenRequest(node.path, request.index, false)}
                 ondblclick={() => onOpenRequest(node.path, request.index, true)}
               >
-                <span class="method" data-tier={methodTier(request.method)}>{request.method}</span>
+                <span class="method" data-method={methodColor(request.method)}>{request.method}</span>
                 <span class="name">{requestLabel(request)}</span>
               </button>
             </li>
@@ -271,21 +266,6 @@
     width: 44px;
     font-family: var(--font-code);
     font-size: var(--text-s);
-  }
-
-  /* Methods in three tiers by effect (concept §6.4): reading, writing, destructive. */
-  .method[data-tier='read'] {
-    color: var(--muted);
-  }
-
-  .method[data-tier='write'] {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .method[data-tier='destroy'] {
-    color: var(--risk-text);
-    font-weight: 500;
   }
 
   .hint {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { displayedPosition, nextPosition, previousPosition } from './shown';
 import { suggestedFileName } from './contentType';
-import { errorLook, isLocalHost, methodTier, statusLine, statusTone } from './status';
+import { errorLook, isLocalHost, methodColor, statusLine, statusTone } from './status';
 
 describe('history navigation', () => {
   it('starts at the live response m / m and steps back', () => {
@@ -39,10 +39,9 @@ describe('status and errors', () => {
     expect(statusLine(299)).toBe('299');
   });
 
-  it('puts methods in three tiers', () => {
-    expect(methodTier('get')).toBe('read');
-    expect(methodTier('PATCH')).toBe('write');
-    expect(methodTier('DELETE')).toBe('destroy');
+  it('gives each common method its own colour', () => {
+    expect(['get', 'POST', 'PUT', 'PATCH', 'DELETE'].map(methodColor)).toEqual(['get', 'post', 'put', 'patch', 'delete']);
+    expect(['HEAD', 'OPTIONS', 'PROPFIND'].map(methodColor)).toEqual(['other', 'other', 'other']);
   });
 
   it('knows the core error kinds', () => {

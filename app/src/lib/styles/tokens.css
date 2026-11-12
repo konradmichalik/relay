@@ -20,6 +20,12 @@
   --warn-text: #8f4b00;
   --risk: #e5484d;
   --risk-text: #b42318;
+  /* One colour per HTTP method (owner decision, docs/implementation.md §13); DELETE matches risk-text. */
+  --method-get: #0e6f84;
+  --method-post: #9a4f06;
+  --method-put: #2a56b8;
+  --method-patch: #7238a8;
+  --method-delete: #b42318;
   /* Environment chips (Foundations board): local is grey, the filled production chip is dark red in both modes. */
   --env-neutral: #a3aab4;
   --env-production: #b42318;
@@ -75,6 +81,11 @@
     --ok-text: #3dd68c;
     --warn-text: #f0a84b;
     --risk-text: #ff7b7f;
+    --method-get: #56c4d8;
+    --method-post: #f0a35e;
+    --method-put: #8eacf5;
+    --method-patch: #c59df2;
+    --method-delete: #ff7b7f;
   }
 }
 
@@ -93,6 +104,12 @@
     --line: #6b7380;
     --muted: #c5cad2;
   }
+}
+
+/* Settings › Appearance › Font (D8): the macOS system fonts instead of the bundled IBM Plex. */
+:root[data-font='system'] {
+  --font-ui: system-ui, -apple-system, sans-serif;
+  --font-code: ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 /* Motion is opt-in (concept §6.5): without this preference nothing moves. */

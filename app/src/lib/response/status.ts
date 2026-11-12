@@ -2,7 +2,7 @@ import type { MessageKey } from '../i18n';
 import type { TransportPhase } from '../ipc/contract';
 
 export type Tone = 'ok' | 'warn' | 'risk' | 'neutral';
-export type MethodTier = 'read' | 'write' | 'destroy';
+export type MethodColor = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'other';
 
 const REASONS: Record<number, string> = {
   100: 'Continue',
@@ -52,13 +52,15 @@ export function statusTone(status: number): Tone {
   return status >= 400 ? 'risk' : 'neutral';
 }
 
-/** Concept §6.4: methods in three tiers by effect, not one colour per method. */
-export function methodTier(method: string): MethodTier {
-  const upper = method.toUpperCase();
-  if (upper === 'DELETE') {
-    return 'destroy';
-  }
-  return ['POST', 'PUT', 'PATCH'].includes(upper) ? 'write' : 'read';
+const METHOD_COLORS: readonly string[] = ['get', 'post', 'put', 'patch', 'delete'];
+
+/**
+ * The `--method-*` colour of a method, used wherever a method is shown (`data-method` in base.css).
+ * One colour per method is an owner decision over concept §6.4's three tiers (docs/implementation.md §13).
+ */
+export function methodColor(method: string): MethodColor {
+  const lower = method.toLowerCase();
+  return METHOD_COLORS.includes(lower) ? (lower as MethodColor) : 'other';
 }
 
 export interface ErrorLook {

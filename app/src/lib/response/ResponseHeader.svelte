@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from '../i18n';
-  import { methodTier } from './status';
+  import { methodColor } from './status';
 
   let {
     method,
@@ -28,7 +28,7 @@
 
 <div class="header">
   {#if method}
-    <span class="method {methodTier(method)}">{method.toUpperCase()}</span>
+    <span class="method" data-method={methodColor(method)}>{method.toUpperCase()}</span>
   {/if}
   <span class="url selectable" title={url ?? undefined}><span class="origin">{parts.origin}</span>{parts.rest}</span>
   {#if position !== null}
@@ -53,25 +53,14 @@
     min-width: 0;
   }
 
+  /* The colour comes from `data-method` (base.css); the tint follows it. */
   .method {
     flex: 0 0 auto;
     padding: 1px 5px;
-    border: 1px solid var(--line);
     border-radius: var(--radius-s);
+    background: color-mix(in srgb, currentColor 10%, transparent);
     font-size: var(--text-s);
     font-weight: 600;
-    color: var(--ink);
-  }
-
-  .method.write {
-    border-color: transparent;
-    background: var(--line);
-  }
-
-  .method.destroy {
-    border-color: transparent;
-    background: color-mix(in srgb, var(--risk) 14%, transparent);
-    color: var(--risk-text);
   }
 
   .url {
