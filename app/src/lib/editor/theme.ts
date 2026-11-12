@@ -80,26 +80,33 @@ const theme = EditorView.theme({
     boxShadow: 'inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line)',
   },
   '.rl-block-first.rl-block-last': { boxShadow: 'inset 0 0 0 1px var(--line)' },
-  '.rl-send-line': { padding: '2px 8px', lineHeight: '20px' },
+  // The extra right padding lines a chip on its own line up with the floating ones.
+  '.rl-send-line': { padding: '2px 16px 2px 8px', lineHeight: '20px', textAlign: 'right' },
+  // Right-aligned, so the chip sits in the same place in every block, clear of the request name.
   '.rl-send': {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '5px',
+    float: 'right',
     height: '20px',
+    // Centres the 20px chip on the 24px code line.
+    marginTop: '2px',
     marginLeft: '12px',
+    marginRight: '4px',
     padding: '0 7px',
     border: 'none',
     borderRadius: 'var(--radius-s)',
     background: 'transparent',
     boxShadow: 'inset 0 0 0 1px var(--line)',
     color: 'var(--muted)',
-    font: '600 var(--text-s)/1.8 var(--font-ui)',
+    font: '600 var(--text-s)/1 var(--font-ui)',
     verticalAlign: 'middle',
     whiteSpace: 'nowrap',
     cursor: 'default',
   },
-  '.rl-send-line .rl-send': { marginLeft: '0' },
-  '.rl-send kbd': { fontFamily: 'var(--font-code)', fontWeight: '400' },
+  '.rl-send-line .rl-send': { float: 'none', marginTop: '0', marginLeft: '0' },
+  // Plex has no ⌘ or ↵; the system font draws both on the same baseline as the label.
+  '.rl-send kbd': { fontFamily: 'system-ui, -apple-system, sans-serif', fontWeight: '400', lineHeight: '1' },
   '.rl-send-active': {
     background: 'var(--action)',
     boxShadow: 'none',
