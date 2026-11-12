@@ -1,6 +1,30 @@
-// Text size and font (Settings › Appearance): root variables switch the type tokens; stored per app,
-// never per workspace. Theme and contrast follow the system and need no setting yet.
+// Theme, text size and font (Settings › Appearance): root attributes and variables switch the
+// tokens; stored per app, never per workspace. Contrast and motion follow the system.
 import { readJson, writeJson } from './storage';
+
+export const THEMES = ['system', 'light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
+
+const THEME_KEY = 'relay.theme';
+
+const isTheme = (value: unknown): value is Theme => (THEMES as readonly unknown[]).includes(value);
+
+export const readTheme = (): Theme => readJson<Theme>(THEME_KEY, 'system', isTheme);
+
+/** `data-theme` on the root picks the token set in tokens.css; without it the system decides. */
+export function applyTheme(theme: Theme, root: HTMLElement | undefined = globalThis.document?.documentElement): void {
+  if (!root) return;
+  if (theme === 'system') {
+    delete root.dataset.theme;
+  } else {
+    root.dataset.theme = theme;
+  }
+}
+
+export function saveTheme(theme: Theme): void {
+  writeJson(THEME_KEY, theme);
+  applyTheme(theme);
+}
 
 export const TEXT_SIZES = ['small', 'default', 'large'] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

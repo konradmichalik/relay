@@ -1,16 +1,13 @@
 // The open workspace: file list, environments, recent folders, the selected environment per
 // workspace, last-run glyphs and the outlines the sidebar shows for files that are not open.
 import { t } from '../i18n';
-import type { Environment, FileOutline, HttpFile, Ipc, RequestResult, Workspace } from '../ipc/contract';
+import type { Environment, FileOutline, HttpFile, Ipc, RecentFolder, RequestResult, Workspace } from '../ipc/contract';
 import { reconcileEnvironment } from './environment';
 import { clearFiles, fileGlyph, recordResult, type LastRun, type RunResults } from './glyphs';
 import { isRecord, readJson, writeJson } from './storage';
 import type { Toasts } from './toasts.svelte';
 
-export interface RecentFolder {
-  root: string;
-  name: string;
-}
+export type { RecentFolder };
 
 const RECENT_KEY = 'relay.recent';
 const RECENT_MAX = 8;
@@ -59,8 +56,7 @@ export class WorkspaceStore {
       this.results = new Map();
       const stored = readJson<string | null>(envKey(workspace.root), null, isNullableString);
       this.environmentName = reconcileEnvironment(stored, workspace.environments);
-      this.recent = addRecent(this.recent, { root: workspace.root, name: workspace.name });
-      writeJson(RECENT_KEY, this.recent);
+      this.setRecent(addRecent(this.recent, { root: workspace.root, name: workspace.name }));
       return true;
     } catch (error) {
       this.toasts.show({ tone: 'warn', title: t('workspace.openFailed'), message: String(error), actions: [] });
@@ -68,6 +64,26 @@ export class WorkspaceStore {
     } finally {
       this.loading = false;
     }
+  }
+
+  /** File › Open Recent › Clear Menu. */
+  clearRecent(): void {
+    this.setRecent([]);
+  }
+
+  /** Mirrors the list into File › Open Recent; a menu that lags behind is no reason to fail. */
+  async syncRecentMenu(): Promise<void> {
+    try {
+      await this.ipc.setRecentFolders(this.recent);
+    } catch {
+      // The welcome screen still lists the folders.
+    }
+  }
+
+  private setRecent(recent: RecentFolder[]): void {
+    this.recent = recent;
+    writeJson(RECENT_KEY, recent);
+    void this.syncRecentMenu();
   }
 
   /** Re-reads the file list and environments after files were created, removed or renamed. */

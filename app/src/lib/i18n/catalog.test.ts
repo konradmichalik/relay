@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import de from './de.json';
 import en from './en.json';
-import { pickLocale } from './index';
+import { pickLocale, resolveLocale } from './index';
 
 const placeholders = (message: string): string[] => (message.match(/\{\w+\}/g) ?? []).sort();
 
@@ -22,6 +22,17 @@ describe('message catalog', () => {
     for (const [key, message] of Object.entries(en)) {
       expect(placeholders(de[key as keyof typeof de]), key).toEqual(placeholders(message));
     }
+  });
+});
+
+describe('resolveLocale', () => {
+  it('uses the chosen language over the system', () => {
+    expect(resolveLocale('de', ['en-US'])).toBe('de');
+    expect(resolveLocale('en', ['de-DE'])).toBe('en');
+  });
+
+  it('follows the system for "system"', () => {
+    expect(resolveLocale('system', ['fr-FR', 'de-AT'])).toBe('de');
   });
 });
 

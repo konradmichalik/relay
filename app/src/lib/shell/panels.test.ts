@@ -33,7 +33,7 @@ describe('Settings', () => {
     });
     const app = new AppState(ipc);
     await app.openFolder(MOCK_ROOT);
-    await app.settings.show();
+    await app.settings.show('workspace');
     render(Settings, { settings: app.settings, trust: app.trust, terminal: app.terminal, workspaceName: 'bookshelf' });
     const input = screen.getByLabelText('Treat as production') as HTMLInputElement;
     expect(input.value).toBe('prod|production|live');
@@ -49,7 +49,7 @@ describe('Settings', () => {
     const app = new AppState(ipc);
     await app.openFolder(MOCK_ROOT);
     await app.trust.trust();
-    await app.settings.show();
+    await app.settings.show('workspace');
     render(Settings, { settings: app.settings, trust: app.trust, terminal: app.terminal, workspaceName: 'bookshelf' });
     await fireEvent.click(screen.getByRole('button', { name: 'Revoke trust' }));
     await waitFor(() => expect(app.trust.needs?.trusted).toBe(false));

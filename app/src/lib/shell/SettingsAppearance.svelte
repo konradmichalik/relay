@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Settings › Appearance: text size is a real setting; theme, contrast and motion follow macOS
-  // and are only explained, not offered as controls without function.
+  // Settings › Appearance: theme, font and text size are real settings; contrast and motion follow
+  // macOS and are only explained, not offered as controls without function.
   import { t, type MessageKey } from '../i18n';
-  import { FONTS, TEXT_SIZES, type Font, type TextSize } from '../state/appearance';
+  import { FONTS, TEXT_SIZES, THEMES, type Font, type TextSize, type Theme } from '../state/appearance';
   import type { SettingsStore } from '../state/settings.svelte';
 
   let { settings }: { settings: SettingsStore } = $props();
@@ -16,7 +16,24 @@
     plex: 'settings.font.plex',
     system: 'settings.font.system',
   };
+  const THEME_LABELS: Record<Theme, MessageKey> = {
+    system: 'settings.theme.system',
+    light: 'settings.theme.light',
+    dark: 'settings.theme.dark',
+  };
 </script>
+
+<fieldset class="group">
+  <legend>{t('settings.theme')}</legend>
+  <div class="row">
+    {#each THEMES as theme (theme)}
+      <label class="choice">
+        <input type="radio" name="theme" value={theme} checked={settings.theme === theme} onchange={() => settings.setTheme(theme)} />
+        {t(THEME_LABELS[theme])}
+      </label>
+    {/each}
+  </div>
+</fieldset>
 
 <fieldset class="group">
   <legend>{t('settings.font')}</legend>
@@ -43,8 +60,6 @@
 </fieldset>
 
 <dl class="group">
-  <dt>{t('settings.theme')}</dt>
-  <dd>{t('settings.theme.system')}</dd>
   <dt>{t('settings.contrast')}</dt>
   <dd>{t('settings.contrast.system')}</dd>
   <dt>{t('settings.motion')}</dt>

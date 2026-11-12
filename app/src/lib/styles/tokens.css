@@ -60,8 +60,13 @@
   --duration-slow: 280ms;
 }
 
+/*
+ * Settings › Appearance › Theme sets `data-theme` on the root (state/appearance.ts); without it the
+ * system decides. A media query cannot be combined with a selector, so the dark tokens appear
+ * twice; tokens.test.ts keeps both copies equal.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
 
     --surface: #111317;
@@ -89,6 +94,31 @@
   }
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface: #111317;
+  --bar: #16191e;
+  --content: #1b1f24;
+  --env-production: #d0342c;
+  --raised: #20252b;
+  --line: #2a2f36;
+  --ink: #eceef1;
+  --text: #c5cad2;
+  --muted: #8d95a1;
+  --action: #3d5fe8;
+  --variable: #9db1ff;
+  --code-string: #e3a07b;
+  --ok-text: #3dd68c;
+  --warn-text: #f0a84b;
+  --risk-text: #ff7b7f;
+  --method-get: #56c4d8;
+  --method-post: #f0a35e;
+  --method-put: #8eacf5;
+  --method-patch: #c59df2;
+  --method-delete: #ff7b7f;
+}
+
 /* "Increase contrast" (Settings board): darker lines and secondary text, thicker focus ring. */
 @media (prefers-contrast: more) {
   :root {
@@ -100,7 +130,14 @@
 
 /* Dark counterpart, not on the board: lines lighten until they reach 3:1 on `content`. */
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    --line: #6b7380;
+    --muted: #c5cad2;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme='dark'] {
     --line: #6b7380;
     --muted: #c5cad2;
   }

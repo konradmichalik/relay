@@ -1,16 +1,19 @@
 // Composes the stores of one window and wires workspace events and menu commands to them.
 import { dispatch, registerCommand, type CommandId } from '../commands';
 import { t } from '../i18n';
-import type { Ipc, VariableInfo, WorkspaceEvent } from '../ipc/contract';
+import type { ExternalLink, Ipc, VariableInfo, WorkspaceEvent } from '../ipc/contract';
 import type { PaletteItem } from '../palette/items';
 import { focusWindow } from '../platform';
+import { openResponseSearch } from '../response/search';
+import { nextPosition, previousPosition } from '../response/shown';
 import { errorMessage } from './errors';
+import { rememberReloadRoot, startFolder, takeReloadRoot } from './launch';
 import { LayoutStore } from './layout.svelte';
 import { PaletteStore } from './palette.svelte';
 import { checkNewFileName, openTarget } from './paths';
 import { RunStore } from './runs.svelte';
 import { SettingsStore } from './settings.svelte';
-import { TabsStore } from './tabs.svelte';
+import { isDirty, TabsStore } from './tabs.svelte';
 import { TerminalStore } from './terminal.svelte';
 import { Toasts } from './toasts.svelte';
 import { TrustStore } from './trust.svelte';
@@ -35,17 +38,82 @@ export class AppState {
   environmentRequest = $state(0);
   /** Bumped to open the "all tabs" menu (⌘⇧A). */
   allTabsRequest = $state(0);
+  /** The Import sheet (⌘⇧I, sidebar button). */
+  importOpen = $state(false);
   private readonly ipc: Ipc;
+  private readonly reloadWindow: () => void;
 
-  constructor(ipc: Ipc) {
+  constructor(ipc: Ipc, reloadWindow: () => void = () => globalThis.location?.reload()) {
     this.ipc = ipc;
+    this.reloadWindow = reloadWindow;
     this.workspace = new WorkspaceStore(ipc, this.toasts);
     this.tabs = new TabsStore(ipc, this.toasts, this.workspace);
     this.trust = new TrustStore(ipc, this.toasts);
     this.runs = new RunStore(ipc, this.tabs, this.workspace, this.toasts, (kind) => this.trust.offer(kind));
-    this.settings = new SettingsStore(ipc, this.workspace);
+    this.settings = new SettingsStore(ipc, this.workspace, {
+      reload: () => this.reload(),
+      hasUnsaved: () => this.tabs.tabs.some(isDirty),
+      historyCleared: () => this.forgetHistory(),
+    });
     this.palette = new PaletteStore(ipc, this.workspace, this.tabs);
     this.terminal = new TerminalStore(ipc);
+  }
+
+  /**
+   * Window start, after `listen`: the menu's language and recent folders, then the folder a
+   * language reload or Settings › General › On launch asks for. A `relay open` path taken while
+   * subscribing is already opening and wins.
+   */
+  async start(): Promise<void> {
+    void this.settings.syncLanguage();
+    void this.workspace.syncRecentMenu();
+    const root = startFolder(takeReloadRoot(), this.settings.launch, this.workspace.recent);
+    if (root !== null && this.workspace.workspace === null && !this.workspace.loading) {
+      await this.openFolder(root);
+    }
+  }
+
+  /** A language change reloads the window; the open folder comes back, the tabs do not. */
+  private reload(): void {
+    rememberReloadRoot(this.workspace.workspace?.root ?? null);
+    this.reloadWindow();
+  }
+
+  /** Settings › Privacy cleared the stored responses; open tabs show only their live response. */
+  private forgetHistory(): void {
+    for (const tab of this.tabs.tabs) {
+      if (tab.history) {
+        this.tabs.update(tab.path, { history: { ...tab.history, entries: [] }, position: null });
+      }
+    }
+  }
+
+  /** View › Older / Newer Response, the menu twins of `[` and `]` in the response panel. */
+  stepHistory(direction: -1 | 1): void {
+    const tab = this.tabs.active;
+    if (!tab?.history) {
+      return;
+    }
+    const total = tab.history.entries.length;
+    const hasLive = tab.response.kind === 'done';
+    const target = direction < 0 ? previousPosition(tab.position, total, hasLive) : nextPosition(tab.position, total, hasLive);
+    if (target !== undefined) {
+      this.tabs.update(tab.path, { position: target });
+    }
+  }
+
+  /** Run › Cancel (⌘.): the running file run first, otherwise the send of the active tab. */
+  cancel(): void {
+    const runner = this.runs.runner;
+    void (runner.testing ? runner.cancel() : this.runs.cancel());
+  }
+
+  showImport(): void {
+    if (this.workspace.workspace) {
+      this.importOpen = true;
+    } else {
+      this.toasts.show({ tone: 'info', title: t('import.noWorkspace'), actions: [] });
+    }
   }
 
   async openFolder(root?: string): Promise<void> {
@@ -56,6 +124,14 @@ export class AppState {
       this.layout.load(this.workspace.workspace?.root ?? null);
       this.cursor = null;
       await this.trust.open();
+    }
+  }
+
+  /** Help menu: a link that cannot open says so, since the menu has no place for the error. */
+  async openLink(link: ExternalLink): Promise<void> {
+    await this.settings.openLink(link);
+    if (this.settings.linkError !== null) {
+      this.toasts.show({ tone: 'warn', title: t('settings.about.linkFailed'), message: this.settings.linkError, actions: [] });
     }
   }
 
@@ -188,17 +264,37 @@ export class AppState {
 
   /** Handlers for the native menu ids; returns a function that removes them all. */
   registerCommands(): () => void {
+    const runner = this.runs.runner;
+    // view.jumpTo belongs to the command palette (M4-02), which registers it itself.
     const handlers: [CommandId, () => void][] = [
+      ['app.about', () => void this.settings.show('about')],
+      ['app.settings', () => void this.settings.show()],
       ['file.openFolder', () => void this.openFolder()],
+      ['file.clearRecent', () => this.workspace.clearRecent()],
+      ['file.import', () => this.showImport()],
+      ['file.save', () => void this.tabs.save()],
       ['file.closeTab', () => this.tabs.close()],
       ['file.reopenClosedTab', () => void this.tabs.reopen()],
+      ['edit.findInResponse', () => void openResponseSearch()],
       ['view.toggleSidebar', () => this.layout.toggleSidebar()],
       ['view.toggleResponse', () => this.layout.toggleResponse()],
+      ['view.allTabs', () => this.allTabsRequest++],
+      ['view.historyPrevious', () => this.stepHistory(-1)],
+      ['view.historyNext', () => this.stepHistory(1)],
       ['run.send', () => void this.runs.send()],
       ['run.testFile', () => void this.runs.testFile()],
+      ['run.cancel', () => this.cancel()],
+      ['run.runAgain', () => void runner.runAgain()],
+      ['run.rerunFailed', () => void runner.rerunFailed()],
+      ['run.exportJunit', () => void runner.exportJunit()],
+      ['run.showLastRun', () => runner.show()],
+      ['run.backToResponse', () => runner.close()],
       ['run.switchEnvironment', () => this.environmentRequest++],
       ['app.settings', () => void this.settings.show()],
       ['view.jumpTo', () => this.palette.show()],
+      ['help.docs', () => void this.openLink('docs')],
+      ['help.changelog', () => void this.openLink('changelog')],
+      ['help.issues', () => void this.openLink('issues')],
     ];
     const removers = handlers.map(([id, handler]) => registerCommand(id, handler));
     return () => removers.forEach((remove) => remove());

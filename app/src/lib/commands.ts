@@ -2,18 +2,33 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 // Ids of the custom native menu items, kept in sync with `src-tauri/src/menu.rs`.
 export const COMMAND_IDS = [
+  'app.about',
   'app.settings',
   'file.openFolder',
+  'file.clearRecent',
+  'file.import',
+  'file.save',
   'file.closeTab',
   'file.reopenClosedTab',
-  'file.import',
+  'edit.findInResponse',
   'view.toggleSidebar',
   'view.toggleResponse',
   'view.jumpTo',
+  'view.allTabs',
+  'view.historyPrevious',
+  'view.historyNext',
   'run.send',
   'run.testFile',
+  'run.cancel',
+  'run.runAgain',
+  'run.rerunFailed',
+  'run.exportJunit',
+  'run.showLastRun',
+  'run.backToResponse',
   'run.switchEnvironment',
   'help.docs',
+  'help.changelog',
+  'help.issues',
 ] as const;
 
 export type CommandId = (typeof COMMAND_IDS)[number];

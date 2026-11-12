@@ -5,7 +5,10 @@
   import type { SettingsSection, SettingsStore } from '../state/settings.svelte';
   import type { TrustStore } from '../state/trust.svelte';
   import type { TerminalStore } from '../state/terminal.svelte';
+  import SettingsAbout from './SettingsAbout.svelte';
   import SettingsAppearance from './SettingsAppearance.svelte';
+  import SettingsGeneral from './SettingsGeneral.svelte';
+  import SettingsPrivacy from './SettingsPrivacy.svelte';
   import SettingsTerminal from './SettingsTerminal.svelte';
   import SettingsWorkspace from './SettingsWorkspace.svelte';
 
@@ -16,10 +19,15 @@
     workspaceName,
   }: { settings: SettingsStore; trust: TrustStore; terminal: TerminalStore; workspaceName: string | null } = $props();
 
+  // Concept §6.9 order; Terminal (M4-03) goes between Appearance and Privacy. No Network section:
+  // the engine has no timeout, redirect or proxy setting the app could pass yet.
   const SECTIONS: [SettingsSection, MessageKey][] = [
+    ['general', 'settings.general'],
     ['workspace', 'settings.workspace'],
     ['appearance', 'settings.appearance'],
     ['terminal', 'settings.terminal'],
+    ['privacy', 'settings.privacy'],
+    ['about', 'settings.about'],
   ];
 
   let dialog: HTMLDialogElement | undefined = $state();
@@ -56,13 +64,19 @@
       {/each}
     </nav>
     <section class="pane" aria-labelledby="settings-section-title">
-      <h3 id="settings-section-title">{t(SECTIONS.find(([id]) => id === settings.section)?.[1] ?? 'settings.workspace')}</h3>
-      {#if settings.section === 'workspace'}
+      <h3 id="settings-section-title">{t(SECTIONS.find(([id]) => id === settings.section)?.[1] ?? 'settings.general')}</h3>
+      {#if settings.section === 'general'}
+        <SettingsGeneral {settings} />
+      {:else if settings.section === 'workspace'}
         <SettingsWorkspace {settings} {trust} {workspaceName} />
+      {:else if settings.section === 'appearance'}
+        <SettingsAppearance {settings} />
       {:else if settings.section === 'terminal'}
         <SettingsTerminal {terminal} />
+      {:else if settings.section === 'privacy'}
+        <SettingsPrivacy {settings} {workspaceName} />
       {:else}
-        <SettingsAppearance {settings} />
+        <SettingsAbout {settings} />
       {/if}
     </section>
   </div>

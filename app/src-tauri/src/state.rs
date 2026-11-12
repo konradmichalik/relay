@@ -87,6 +87,10 @@ impl AppState {
         }
     }
 
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
     pub fn workspace(&self) -> Option<Arc<WorkspaceState>> {
         lock(&self.workspace).clone()
     }

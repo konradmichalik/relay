@@ -1,5 +1,6 @@
 // Synthetic workspace for the in-memory IPC mock (browser dev server and tests). Invented domain,
 // like `fixtures/`; no file here may come from a client project.
+import type { AppInfo } from './contract';
 
 export const MOCK_ROOT = '/mock/bookshelf';
 
@@ -100,3 +101,17 @@ export const MOCK_ENVIRONMENTS: Record<string, Record<string, string>> = Object.
 export const MOCK_DEFAULT_PRODUCTION_PATTERN = 'prod|production|live';
 
 export const MOCK_UNPROTECTED_PRIVATE_ENV_FILES = [`${MOCK_ROOT}/shelves/http-client.private.env.json`];
+
+/** What `app_info` reports in the app; the links are the ones `src-tauri/src/commands/app.rs` opens. */
+export const MOCK_APP_INFO: AppInfo = {
+  version: '0.1.0',
+  build: 'browser mock',
+  conformanceBaseline: '2025.2',
+  links: {
+    repository: 'https://github.com/konradmichalik/relay',
+    docs: 'https://github.com/konradmichalik/relay/tree/main/docs',
+    changelog: 'https://github.com/konradmichalik/relay/releases',
+    issues: 'https://github.com/konradmichalik/relay/issues',
+    license: 'https://github.com/konradmichalik/relay/blob/main/LICENSE',
+  },
+};

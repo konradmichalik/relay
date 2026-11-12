@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use crate::settings::Language;
+
 const EN: &str = include_str!("../../src/lib/i18n/en.json");
 const DE: &str = include_str!("../../src/lib/i18n/de.json");
 
@@ -33,8 +35,13 @@ where
 pub struct Catalog(HashMap<String, String>);
 
 impl Catalog {
-    pub fn from_system() -> Self {
-        Self::for_locale(pick_locale(sys_locale::get_locales()))
+    /// The language chosen in Settings › General, or the system's when none is chosen.
+    pub fn for_language(language: Language) -> Self {
+        Self::for_locale(match language {
+            Language::System => pick_locale(sys_locale::get_locales()),
+            Language::En => Locale::En,
+            Language::De => Locale::De,
+        })
     }
 
     fn for_locale(locale: Locale) -> Self {
@@ -73,5 +80,14 @@ mod tests {
         assert_eq!(en.get("menu.file"), "File");
         assert_eq!(de.get("menu.file"), "Ablage");
         assert_eq!(de.get("menu.unknown"), "menu.unknown");
+    }
+
+    #[test]
+    fn a_chosen_language_overrides_the_system() {
+        assert_eq!(
+            Catalog::for_language(Language::De).get("menu.file"),
+            "Ablage"
+        );
+        assert_eq!(Catalog::for_language(Language::En).get("menu.file"), "File");
     }
 }

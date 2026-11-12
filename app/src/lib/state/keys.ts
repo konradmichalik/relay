@@ -13,11 +13,7 @@ export interface ShortcutEvent {
   altKey: boolean;
 }
 
-export type Shortcut =
-  | { kind: 'command'; id: CommandId }
-  | { kind: 'save' }
-  | { kind: 'tab'; digit: number }
-  | { kind: 'allTabs' };
+export type Shortcut = { kind: 'command'; id: CommandId } | { kind: 'tab'; digit: number };
 
 interface MenuShortcut {
   code: string;
@@ -27,17 +23,21 @@ interface MenuShortcut {
 }
 
 // Mirrors the accelerators in `src-tauri/src/menu.rs`.
-const MENU_SHORTCUTS: MenuShortcut[] = [
+export const MENU_SHORTCUTS: readonly MenuShortcut[] = [
   { code: 'Comma', shift: false, alt: false, id: 'app.settings' },
   { code: 'KeyO', shift: false, alt: false, id: 'file.openFolder' },
   { code: 'KeyI', shift: true, alt: false, id: 'file.import' },
+  { code: 'KeyS', shift: false, alt: false, id: 'file.save' },
   { code: 'KeyW', shift: false, alt: false, id: 'file.closeTab' },
   { code: 'KeyT', shift: true, alt: false, id: 'file.reopenClosedTab' },
+  { code: 'KeyF', shift: true, alt: false, id: 'edit.findInResponse' },
   { code: 'KeyB', shift: false, alt: false, id: 'view.toggleSidebar' },
   { code: 'KeyR', shift: false, alt: true, id: 'view.toggleResponse' },
   { code: 'KeyK', shift: false, alt: false, id: 'view.jumpTo' },
+  { code: 'KeyA', shift: true, alt: false, id: 'view.allTabs' },
   { code: 'Enter', shift: false, alt: false, id: 'run.send' },
   { code: 'KeyR', shift: true, alt: false, id: 'run.testFile' },
+  { code: 'Period', shift: false, alt: false, id: 'run.cancel' },
   { code: 'KeyE', shift: false, alt: false, id: 'run.switchEnvironment' },
 ];
 
@@ -46,12 +46,7 @@ export function shortcutFor(event: ShortcutEvent, nativeMenu: boolean): Shortcut
     return null;
   }
   const { code, shiftKey: shift, altKey: alt } = event;
-  if (code === 'KeyS' && !shift && !alt) {
-    return { kind: 'save' };
-  }
-  if (code === 'KeyA' && shift && !alt) {
-    return { kind: 'allTabs' };
-  }
+  // ⌘1 to ⌘9 have no menu item: macOS menus do not list one entry per tab.
   const digit = /^Digit([1-9])$/.exec(code);
   if (digit && !shift && !alt) {
     return { kind: 'tab', digit: Number(digit[1]) };
@@ -63,7 +58,7 @@ export function shortcutFor(event: ShortcutEvent, nativeMenu: boolean): Shortcut
   return match ? { kind: 'command', id: match.id } : null;
 }
 
-const KEY_GLYPHS: Record<string, string> = { Enter: '↵', Comma: ',' };
+const KEY_GLYPHS: Record<string, string> = { Enter: '↵', Comma: ',', Period: '.' };
 
 /** The menu accelerator of `id` as macOS prints it (`⌥⇧⌘` order), or `null` without one. */
 export function shortcutLabel(id: CommandId): string | null {

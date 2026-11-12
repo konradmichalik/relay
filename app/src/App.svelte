@@ -9,7 +9,7 @@
   import ResponsePanel from './lib/response/ResponsePanel.svelte';
   import LastRunButton from './lib/runner/LastRunButton.svelte';
   import RunnerPanel from './lib/runner/RunnerPanel.svelte';
-  import { listenForDrops } from './lib/platform';
+  import { listenForDrops, setWindowTheme } from './lib/platform';
   import EmptyFolder from './lib/shell/EmptyFolder.svelte';
   import EmptyState from './lib/shell/EmptyState.svelte';
   import ProductionConfirm from './lib/shell/ProductionConfirm.svelte';
@@ -19,12 +19,13 @@
   import StatusBar from './lib/shell/StatusBar.svelte';
   import Tabs from './lib/shell/Tabs.svelte';
   import TitleBar from './lib/shell/TitleBar.svelte';
+  import ImportSheet from './lib/shell/ImportSheet.svelte';
   import Toasts from './lib/shell/Toasts.svelte';
   import TrustBanner from './lib/shell/TrustBanner.svelte';
   import Welcome from './lib/shell/Welcome.svelte';
   import { AppState } from './lib/state/app.svelte';
   import { errorMessage } from './lib/state/errors';
-  import { applyFont, applyTextSize } from './lib/state/appearance';
+  import { applyFont, applyTextSize, applyTheme } from './lib/state/appearance';
   import { guardKeyAction } from './lib/state/guard';
   import { shortcutFor } from './lib/state/keys';
   import { clampResponse, RESPONSE_MIN,SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
@@ -67,10 +68,15 @@
 
   applyTextSize(app.settings.textSize);
   applyFont(app.settings.font);
+  applyTheme(app.settings.theme);
 
   onMount(() => {
     const unregister = app.registerCommands();
     const unlisten = app.listen();
+    void unlisten.then(() => app.start());
+    if (app.settings.theme !== 'system') {
+      void setWindowTheme(app.settings.theme);
+    }
     const stopDrops = listenForDrops((event) => {
       dropActive = event.type === 'enter';
       if (event.type === 'drop' && event.paths.length > 0) {
@@ -108,8 +114,9 @@
 
   /** Bubble phase: keys the editor or a control already handled arrive with `defaultPrevented`. */
   function onKey(event: KeyboardEvent): void {
-    // The settings sheet and the palette are modal: ⎋ closes them, and no shortcut acts behind them.
-    if (event.defaultPrevented || app.settings.open || app.palette.open) {
+    // The settings, import and palette sheets are modal: ⎋ closes them, and no shortcut acts
+    // behind them.
+    if (event.defaultPrevented || app.settings.open || app.importOpen || app.palette.open) {
       return;
     }
     if (event.key === 'Escape' && layout.narrow && layout.overlayOpen) {
@@ -132,10 +139,6 @@
     event.preventDefault();
     if (shortcut.kind === 'command') {
       dispatch(shortcut.id);
-    } else if (shortcut.kind === 'save') {
-      void app.tabs.save();
-    } else if (shortcut.kind === 'allTabs') {
-      app.allTabsRequest++;
     } else {
       const index = tabForDigit(app.tabs.tabs.length, shortcut.digit);
       if (index !== null) {
@@ -344,6 +347,15 @@
   <Toasts toasts={app.toasts} />
   <Settings settings={app.settings} trust={app.trust} terminal={app.terminal} workspaceName={workspace?.name ?? null} />
   <Palette {app} />
+  <ImportSheet
+    open={app.importOpen}
+    onClose={() => (app.importOpen = false)}
+    onImport={async (command, name) => {
+      const outcome = await app.createFromCurl(command, name);
+      if (outcome === null) app.importOpen = false;
+      return outcome;
+    }}
+  />
 </div>
 
 <style>

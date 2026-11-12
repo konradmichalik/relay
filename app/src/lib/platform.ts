@@ -15,6 +15,22 @@ export async function focusWindow(): Promise<void> {
   }
 }
 
+/**
+ * Settings › Appearance › Theme for the native parts of the window (title bar, scroll bars,
+ * dialogs); `null` follows the system. Needs `core:window:allow-set-theme`.
+ */
+export async function setWindowTheme(theme: 'light' | 'dark' | null): Promise<void> {
+  if (!inTauri()) {
+    return;
+  }
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().setTheme(theme);
+  } catch {
+    // The webview tokens already follow the setting; the native chrome is a refinement.
+  }
+}
+
 export type DropEvent = { type: 'enter' } | { type: 'leave' } | { type: 'drop'; paths: string[] };
 
 /**

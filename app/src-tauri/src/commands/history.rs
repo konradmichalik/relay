@@ -65,6 +65,22 @@ pub fn stored_body(state: &AppState, source: BodySource) -> Result<Vec<u8>, Comm
         .ok_or_else(|| CommandError::new("usage.unknown_body", "the body is no longer stored"))
 }
 
+/// Settings › Privacy: removes the stored responses of every request of the open folder.
+#[tauri::command]
+pub async fn clear_history(state: State<'_, AppState>) -> Result<(), CommandError> {
+    clear(&state)
+}
+
+pub fn clear(state: &AppState) -> Result<(), CommandError> {
+    let workspace = state
+        .workspace()
+        .ok_or_else(|| CommandError::new("usage.no_workspace", "no workspace is open"))?;
+    workspace
+        .history
+        .clear_all()
+        .map_err(|error| CommandError::new("history.unwritable", error.to_string()))
+}
+
 /// The core lists newest first (position 1); the view counts the newest as `m / m`.
 pub fn oldest_first(key: String, listed: Vec<relay_core::history::Listed>) -> History {
     let mut entries: Vec<_> = listed.into_iter().map(|listed| listed.entry).collect();
@@ -109,6 +125,30 @@ mod tests {
 
         let urls: Vec<_> = history.entries.iter().map(|e| e.url.as_str()).collect();
         assert_eq!(urls, ["http://h/1", "http://h/2", "http://h/3"]);
+    }
+
+    #[test]
+    fn clearing_removes_only_the_open_workspace_history() {
+        let data = tempfile::tempdir().expect("data");
+        let state = AppState::new(data.path().to_path_buf());
+        assert_eq!(
+            clear(&state).expect_err("no folder").kind,
+            "usage.no_workspace"
+        );
+        let other = state.switch_workspace(std::path::Path::new("/work/other"));
+        other
+            .history
+            .append("a.http#x", &record("http://h/other"))
+            .expect("append");
+        let open = state.switch_workspace(std::path::Path::new("/work/open"));
+        open.history
+            .append("a.http#x", &record("http://h/open"))
+            .expect("append");
+
+        clear(&state).expect("cleared");
+
+        assert!(open.history.list("a.http#x").expect("list").is_empty());
+        assert_eq!(other.history.list("a.http#x").expect("list").len(), 1);
     }
 
     #[test]

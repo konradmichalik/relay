@@ -311,6 +311,32 @@ export interface WorkspaceSettings {
   productionPattern: string;
 }
 
+/** Interface language of Settings › General; `system` follows the system's preferred languages. */
+export type Language = 'system' | 'en' | 'de';
+
+/** App-wide settings the native side needs (the menu is built before the webview loads). */
+export interface AppSettings {
+  language: Language;
+}
+
+/** The pages the app opens in the browser; the webview names one, never a URL. */
+export type ExternalLink = 'repository' | 'docs' | 'changelog' | 'issues' | 'license';
+
+export interface AppInfo {
+  version: string;
+  /** Build profile and platform, e.g. `release, macos-aarch64`. */
+  build: string;
+  /** The `ijhttp` version this release was verified against. */
+  conformanceBaseline: string;
+  links: Record<ExternalLink, string>;
+}
+
+/** An entry of File › Open Recent, newest first. */
+export interface RecentFolder {
+  root: string;
+  name: string;
+}
+
 /** A value to write into the private env file (missing-variable action, concept §6.7). */
 export interface PrivateVariable {
   /** The `.http` file the variable is missing in; the private env file next to the nearest public one is used. */
@@ -374,6 +400,16 @@ export interface Ipc {
   workspaceSettings(): Promise<WorkspaceSettings>;
   /** Rejects with `usage.invalid_production_pattern` for an empty or invalid pattern. */
   saveWorkspaceSettings(settings: WorkspaceSettings): Promise<void>;
+  /** Removes the stored responses of every request of the open folder (Settings › Privacy). */
+  clearHistory(): Promise<void>;
+  appSettings(): Promise<AppSettings>;
+  /** Stores app-wide settings and rebuilds the native menu in the chosen language. */
+  saveAppSettings(settings: AppSettings): Promise<void>;
+  appInfo(): Promise<AppInfo>;
+  /** Opens one of the project's pages in the default browser. */
+  openLink(link: ExternalLink): Promise<void>;
+  /** Fills File › Open Recent; choosing an entry arrives as an `onOpenRequest` with its root. */
+  setRecentFolders(folders: RecentFolder[]): Promise<void>;
   /** Turns a pasted `curl …` command into `.http` request text (`relay import` logic). */
   importCurl(command: string): Promise<CurlImport>;
   /** Creates an empty `.http` file inside the open folder; rejects when it exists or is outside. */

@@ -2,11 +2,14 @@
 // Tauri client's behaviour: the same event order, the production guard, missing variables before
 // sending, globals that persist across sends, `@no-log`, history oldest first.
 import type {
+  AppInfo,
+  AppSettings,
   BodySource,
   CliState,
   CliStatus,
   CurlImport,
   ExternalChange,
+  ExternalLink,
   FileOutline,
   History,
   HistoryEntry,
@@ -15,6 +18,7 @@ import type {
   Ipc,
   OpenedFile,
   PrivateVariable,
+  RecentFolder,
   RequestResult,
   RunEvent,
   RunPaths,
@@ -29,7 +33,7 @@ import type {
   WorkspaceEvent,
   WorkspaceSettings,
 } from './contract';
-import { MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
+import { MOCK_APP_INFO, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { MOCK_IJHTTP, MockCli } from './mock-terminal';
@@ -77,6 +81,9 @@ export class MockIpc implements Ipc {
   private readonly lastRun = new Map<string, 'passed' | 'failed'>();
   private readonly openListeners = new Set<(path: string) => void>();
   private productionPattern = MOCK_DEFAULT_PRODUCTION_PATTERN;
+  private storedAppSettings: AppSettings = { language: 'system' };
+  /** What File › Open Recent would show; there is no native menu in the browser. */
+  recentMenu: RecentFolder[] = [];
   private readonly stepDelayMs: number;
   private readonly cli: MockCli;
   private readonly ijhttp: IjhttpInfo | null;
@@ -233,6 +240,31 @@ export class MockIpc implements Ipc {
     const parsed = parsePattern(settings.productionPattern);
     if (typeof parsed !== 'function') throw parsed;
     this.productionPattern = settings.productionPattern;
+  }
+
+  async clearHistory(): Promise<void> {
+    this.historyEntries.clear();
+    this.historyBodies.clear();
+  }
+
+  async appSettings(): Promise<AppSettings> {
+    return { ...this.storedAppSettings };
+  }
+
+  async saveAppSettings(settings: AppSettings): Promise<void> {
+    this.storedAppSettings = { ...settings };
+  }
+
+  async appInfo(): Promise<AppInfo> {
+    return structuredClone(MOCK_APP_INFO);
+  }
+
+  async openLink(link: ExternalLink): Promise<void> {
+    globalThis.window?.open(MOCK_APP_INFO.links[link], '_blank', 'noopener,noreferrer');
+  }
+
+  async setRecentFolders(folders: RecentFolder[]): Promise<void> {
+    this.recentMenu = folders.map((folder) => ({ ...folder }));
   }
 
   async importCurl(command: string): Promise<CurlImport> {

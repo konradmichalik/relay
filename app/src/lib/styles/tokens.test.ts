@@ -9,14 +9,18 @@ const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
 
 type Tokens = Record<string, string>;
 
-/** The `--name: #hex` declarations of the first `:root` block after `header`. */
-function rootBlock(header: string): Tokens {
+/** The `--name: #hex` declarations of the first `selector {` block after `header`. */
+function rootBlock(header: string, selector = ':root'): Tokens {
   const start = css.indexOf(header);
   if (start < 0) throw new Error(`no block ${header}`);
-  const open = css.indexOf(':root {', start);
+  const open = css.indexOf(`${selector} {`, start);
+  if (open < 0) throw new Error(`no ${selector} after ${header}`);
   const body = css.slice(open, css.indexOf('}', open));
   return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map(([, name, hex]) => [name, hex]));
 }
+
+const SYSTEM_DARK = ":root:not([data-theme='light'])";
+const FORCED_DARK = ":root[data-theme='dark']";
 
 function luminance(hex: string): number {
   const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -30,11 +34,22 @@ function contrast(a: string, b: string): number {
 }
 
 const light = rootBlock('/* "Graphite');
-const dark = { ...light, ...rootBlock('@media (prefers-color-scheme: dark)') };
+const dark = { ...light, ...rootBlock('@media (prefers-color-scheme: dark)', SYSTEM_DARK) };
 const more = rootBlock('@media (prefers-contrast: more) {');
 const lightMore = { ...light, ...more };
 // Both media blocks match in dark mode with increased contrast; the dark one comes last.
-const darkMore = { ...dark, ...more, ...rootBlock('@media (prefers-contrast: more) and (prefers-color-scheme: dark)') };
+const darkMore = { ...dark, ...more, ...rootBlock('@media (prefers-contrast: more) and (prefers-color-scheme: dark)', SYSTEM_DARK) };
+
+describe('theme setting', () => {
+  it('forces the same dark tokens the system dark mode uses', () => {
+    expect(rootBlock(`${FORCED_DARK} {`, FORCED_DARK)).toEqual(rootBlock('@media (prefers-color-scheme: dark)', SYSTEM_DARK));
+  });
+
+  it('forces the same increased-contrast dark tokens', () => {
+    const forced = rootBlock(`@media (prefers-contrast: more) {\n  ${FORCED_DARK}`, FORCED_DARK);
+    expect(forced).toEqual(rootBlock('@media (prefers-contrast: more) and (prefers-color-scheme: dark)', SYSTEM_DARK));
+  });
+});
 
 const VARIANTS: [string, Tokens][] = [
   ['light', light],

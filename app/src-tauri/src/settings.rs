@@ -1,11 +1,13 @@
-//! Per-workspace trust and settings (concept §12.1, §6.3), kept in the app data folder, never in
-//! the repository: `workspaces/<root key>.json`, the same hashed key as the history folder.
+//! Settings kept in the app data folder, never in a repository: per-workspace trust and settings
+//! (concept §12.1, §6.3) in `workspaces/<root key>.json`, the same hashed key as the history
+//! folder, and the app-wide settings the native side needs in `app.json`.
 
 use std::path::{Path, PathBuf};
 
 use relay_core::paths::replace_file;
 use relay_core::resolve::AllowEnv;
 use relay_core::runner::{ProductionPattern, RunOptions};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,19 +41,40 @@ impl WorkspaceConfig {
     }
 }
 
+/// Interface language (Settings › General). The native menu is built before the webview loads, so
+/// the choice is stored here and not only in the webview's storage.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Language {
+    #[default]
+    System,
+    En,
+    De,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppSettings {
+    pub language: Language,
+}
+
 pub fn config_path(data_dir: &Path, root_key: &str) -> PathBuf {
     data_dir.join("workspaces").join(format!("{root_key}.json"))
 }
 
-/// A missing or unreadable file means an untrusted workspace with default settings.
-pub fn load(path: &Path) -> WorkspaceConfig {
+pub fn app_settings_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("app.json")
+}
+
+/// A missing or unreadable file means the defaults: an untrusted workspace, the system language.
+pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
     std::fs::read(path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
 
-pub fn save(path: &Path, config: &WorkspaceConfig) -> std::io::Result<()> {
+pub fn save<T: Serialize>(path: &Path, config: &T) -> std::io::Result<()> {
     let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file path");
     let dir = path.parent().ok_or_else(invalid)?;
     let name = path
@@ -71,7 +94,7 @@ mod tests {
     fn a_saved_config_loads_back_and_a_missing_one_is_untrusted() {
         let data = tempfile::tempdir().expect("data");
         let path = config_path(data.path(), "0123456789abcdef");
-        assert_eq!(load(&path), WorkspaceConfig::default());
+        assert_eq!(load::<WorkspaceConfig>(&path), WorkspaceConfig::default());
         let config = WorkspaceConfig {
             trusted: true,
             production_pattern: Some("customer-a|prd".to_owned()),
@@ -79,7 +102,7 @@ mod tests {
 
         save(&path, &config).expect("save");
 
-        assert_eq!(load(&path), config);
+        assert_eq!(load::<WorkspaceConfig>(&path), config);
         assert!(path.ends_with("workspaces/0123456789abcdef.json"));
     }
 
@@ -90,7 +113,26 @@ mod tests {
         std::fs::create_dir_all(path.parent().expect("dir")).expect("mkdir");
         std::fs::write(&path, "{not json").expect("write");
 
-        assert_eq!(load(&path), WorkspaceConfig::default());
+        assert_eq!(load::<WorkspaceConfig>(&path), WorkspaceConfig::default());
+    }
+
+    #[test]
+    fn app_settings_round_trip_and_default_to_the_system_language() {
+        let data = tempfile::tempdir().expect("data");
+        let path = app_settings_path(data.path());
+        assert_eq!(load::<AppSettings>(&path).language, Language::System);
+
+        save(
+            &path,
+            &AppSettings {
+                language: Language::De,
+            },
+        )
+        .expect("save");
+
+        assert_eq!(load::<AppSettings>(&path).language, Language::De);
+        let json = std::fs::read_to_string(&path).expect("read");
+        assert!(json.contains("\"language\": \"de\""), "{json}");
     }
 
     #[test]

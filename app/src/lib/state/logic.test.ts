@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Check, HttpFile, RequestResult } from '../ipc/contract';
 import { environmentTone, reconcileEnvironment } from './environment';
@@ -5,7 +7,7 @@ import { buildTree, externalAction, requestPath } from './files';
 import { clearFiles, fileGlyph, recordResult } from './glyphs';
 import { guardKeyAction, isWritingMethod, needsConfirmation } from './guard';
 import { requestId } from './history';
-import { shortcutFor, shortcutLabel, type ShortcutEvent } from './keys';
+import { MENU_SHORTCUTS, shortcutFor, shortcutLabel, type ShortcutEvent } from './keys';
 import { clampResponse, isNarrow } from './layout';
 
 const key = (k: string, mods: Partial<ShortcutEvent> = {}): ShortcutEvent => ({
@@ -153,10 +155,8 @@ describe('webview shortcuts', () => {
     expect(shortcutFor(key('r', { metaKey: true, shiftKey: true }), false)).toEqual({ kind: 'command', id: 'run.testFile' });
   });
 
-  it('always maps save, tab digits and the tab list', () => {
-    expect(shortcutFor(key('s', { metaKey: true }), true)).toEqual({ kind: 'save' });
+  it('always maps tab digits, which have no menu item', () => {
     expect(shortcutFor({ ...key('3', { metaKey: true }), code: 'Digit3' }, true)).toEqual({ kind: 'tab', digit: 3 });
-    expect(shortcutFor(key('a', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'allTabs' });
     expect(shortcutFor(key('s'), true)).toBeNull();
   });
 
@@ -170,9 +170,57 @@ describe('webview shortcuts', () => {
     expect(shortcutLabel('run.send')).toBe('⌘↵');
     expect(shortcutLabel('app.settings')).toBe('⌘,');
     expect(shortcutLabel('file.import')).toBe('⇧⌘I');
+    expect(shortcutLabel('run.cancel')).toBe('⌘.');
+    for (const { id } of MENU_SHORTCUTS) {
+      expect(shortcutLabel(id), id).toMatch(/^⌥?⇧?⌘.$/u);
+    }
     expect(shortcutLabel('help.docs')).toBeNull();
   });
+
+  it('leaves save, the tab list, import, cancel and find to the native menu', () => {
+    const cases: [ShortcutEvent, string][] = [
+      [key('s', { metaKey: true }), 'file.save'],
+      [key('a', { metaKey: true, shiftKey: true }), 'view.allTabs'],
+      [key('I', { code: 'KeyI', metaKey: true, shiftKey: true }), 'file.import'],
+      [key('.', { code: 'Period', metaKey: true }), 'run.cancel'],
+      [key('F', { code: 'KeyF', metaKey: true, shiftKey: true }), 'edit.findInResponse'],
+    ];
+    for (const [event, id] of cases) {
+      expect(shortcutFor(event, false), id).toEqual({ kind: 'command', id });
+      expect(shortcutFor(event, true), id).toBeNull();
+    }
+  });
+
+  it('keeps ⌘I for the variable under the cursor and ⌘F for the focused view', () => {
+    expect(shortcutFor(key('i', { metaKey: true }), false)).toBeNull();
+    expect(shortcutFor(key('f', { metaKey: true }), false)).toBeNull();
+  });
+
+  it('mirrors every accelerator of menu.rs', () => {
+    expect(menuAccelerators()).toEqual(
+      MENU_SHORTCUTS.map(({ id, code, shift, alt }) => ({ id, code, shift, alt })).sort((a, b) => a.id.localeCompare(b.id)),
+    );
+  });
 });
+
+const MENU_RS = readFileSync(new URL('../../../src-tauri/src/menu.rs', import.meta.url), 'utf8');
+const KEY_CODES: Record<string, string> = { ',': 'Comma', '.': 'Period', Enter: 'Enter' };
+
+/** `command(app, catalog, "id", Some("CmdOrCtrl+…"))` items of the native menu as shortcuts. */
+function menuAccelerators(): { id: string; code: string; shift: boolean; alt: boolean }[] {
+  return [...MENU_RS.matchAll(/command\(\s*app,\s*catalog,\s*"([\w.]+)",\s*Some\("([^"]+)"\)/g)]
+    .map(([, id, accelerator]) => {
+      const parts = accelerator.split('+');
+      const last = parts[parts.length - 1];
+      return {
+        id,
+        code: KEY_CODES[last] ?? `Key${last.toUpperCase()}`,
+        shift: parts.includes('Shift'),
+        alt: parts.includes('Alt'),
+      };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
 
 describe('requestPath', () => {
   it('leaves out a host variable or scheme and host (concept §6.7: METHOD path)', () => {
