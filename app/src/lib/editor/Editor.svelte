@@ -9,7 +9,7 @@
   import { onMount, untrack } from 'svelte';
   import { t } from '../i18n';
   import type { EditorProps } from '../views';
-  import { cursorPosition, lintDiagnostics, minimalChange, requestSpans, revealPosition } from './blocks';
+  import { cursorPosition, linePosition, lintDiagnostics, minimalChange, requestSpans, revealPosition } from './blocks';
   import { curlPaste, pasteConverter } from './paste';
   import { activeRequest, requestBlocks, sendHandler, setRequestSpans, setSpecLabels, specLabelHandler } from './requestBlocks';
   import { specCompletion, specSource } from './specCompletion';
@@ -215,7 +215,10 @@
   $effect(() => {
     const target = reveal;
     if (!view || !target || target.seq === revealedSeq) return;
-    const pos = revealPosition(requestSpans(outline, view.state.doc), target.index);
+    const pos =
+      target.line === undefined
+        ? revealPosition(requestSpans(outline, view.state.doc), target.index)
+        : linePosition(view.state.doc, target.line, outline !== null);
     if (pos === null) return;
     revealedSeq = target.seq;
     revealAt(view, pos);

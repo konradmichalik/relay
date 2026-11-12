@@ -50,7 +50,7 @@ export class TabsStore {
   tabs = $state<Tab[]>([]);
   activePath = $state<string | null>(null);
   /** Bumped to ask the editor to move the cursor to a request (sidebar click). */
-  reveal = $state<{ path: string; index: number; seq: number } | null>(null);
+  reveal = $state<{ path: string; index: number; seq: number; line?: number } | null>(null);
   active: Tab | null = $derived(this.tabs.find((tab) => tab.path === this.activePath) ?? null);
 
   #closed: string[] = [];
@@ -92,6 +92,12 @@ export class TabsStore {
     await this.open(path, preview);
     this.update(path, { activeRequest: index });
     this.reveal = { path, index, seq: (this.reveal?.seq ?? 0) + 1 };
+  }
+
+  /** Opens `path` with the cursor at the start of 1-based `line` (a variable's definition). */
+  async openLine(path: string, line: number): Promise<void> {
+    await this.open(path, false);
+    this.reveal = { path, index: -1, line, seq: (this.reveal?.seq ?? 0) + 1 };
   }
 
   async #load(path: string): Promise<void> {

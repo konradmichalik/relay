@@ -55,6 +55,11 @@ impl Session {
     pub fn globals(&self) -> &BTreeMap<String, Value> {
         &self.globals
     }
+
+    /// Forgets every `client.global` value; global headers, cookies and tokens stay.
+    pub fn clear_globals(&mut self) {
+        self.globals.clear();
+    }
 }
 
 /// Effective environment values: private wins over public, as in variable lookup.

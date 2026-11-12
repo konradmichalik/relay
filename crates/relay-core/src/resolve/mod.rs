@@ -131,7 +131,8 @@ use crate::env::{EnvSet, ValueSource};
 use crate::exchange::{RequestOptions, ResolvedRequest};
 use crate::span::Span;
 
-pub use explain::{Explanation, explain, explain_environment};
+pub use explain::{Explanation, explain, explain_environment, explain_names, reveal};
+pub(crate) use expr::parse_root;
 pub use mask::{MASK, Masker};
 use request::{Missing, Resolver};
 pub use request::{preview_url, resolve, resolve_text};

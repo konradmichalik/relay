@@ -15,6 +15,7 @@ export const COMMAND_IDS = [
   'view.toggleResponse',
   'view.jumpTo',
   'view.allTabs',
+  'view.variables',
   'view.historyPrevious',
   'view.historyNext',
   'run.send',

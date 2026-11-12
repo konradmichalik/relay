@@ -9,5 +9,6 @@ pub mod spec;
 pub mod spec_check;
 pub mod terminal;
 pub mod updates;
+pub mod variable_overview;
 pub mod variables;
 pub mod workspace;

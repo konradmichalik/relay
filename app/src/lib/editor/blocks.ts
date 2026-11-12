@@ -147,3 +147,8 @@ export function cursorPosition(doc: Text, pos: number): { line: number; column: 
 export function revealPosition(spans: readonly CharSpan[], index: number): number | null {
   return spans.find((span) => span.index === index)?.requestFrom ?? null;
 }
+
+/** Start of 1-based `line`, clamped to the last line; `null` until the file's text is loaded. */
+export function linePosition(doc: Text, line: number, loaded: boolean): number | null {
+  return loaded ? doc.line(Math.max(1, Math.min(line, doc.lines))).from : null;
+}

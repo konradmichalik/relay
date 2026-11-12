@@ -35,6 +35,7 @@ export const MENU_SHORTCUTS: readonly MenuShortcut[] = [
   { code: 'KeyR', shift: false, alt: true, id: 'view.toggleResponse' },
   { code: 'KeyK', shift: false, alt: false, id: 'view.jumpTo' },
   { code: 'KeyA', shift: true, alt: false, id: 'view.allTabs' },
+  { code: 'KeyE', shift: true, alt: false, id: 'view.variables' },
   { code: 'Enter', shift: false, alt: false, id: 'run.send' },
   { code: 'KeyR', shift: true, alt: false, id: 'run.testFile' },
   { code: 'Period', shift: false, alt: false, id: 'run.cancel' },

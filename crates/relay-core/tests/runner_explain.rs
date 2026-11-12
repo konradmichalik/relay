@@ -95,6 +95,8 @@ async fn globals_of_the_session_are_readable_and_explained() {
     assert_eq!(session.globals().get("token"), Some(&json!("t-1")));
     assert_eq!(info.value.as_deref(), Some("t-1"));
     assert_eq!(info.source, Some(VariableSource::Global));
+    session.clear_globals();
+    assert!(session.globals().is_empty());
 }
 
 #[test]

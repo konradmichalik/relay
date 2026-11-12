@@ -107,17 +107,42 @@ pub fn explain_environment(file: &ParsedFile, ctx: &ResolveContext) -> Vec<Expla
         .keys()
         .chain(ctx.env.private.keys())
         .collect();
-    // There is no reference in the text; the span would only label diagnostics, none are shown.
+    explain_names(file, ctx, names.into_iter().cloned())
+}
+
+/// Each of `names` explained as if `{{name}}` were written in `file`, in the given order.
+pub fn explain_names(
+    file: &ParsedFile,
+    ctx: &ResolveContext,
+    names: impl IntoIterator<Item = String>,
+) -> Vec<Explanation> {
+    names
+        .into_iter()
+        .map(|name| explain_name(file, ctx, name, no_span()))
+        .collect()
+}
+
+/// The unmasked value `{{name}}` in `file` resolves to, for an explicit reveal of that one
+/// value; `None` when nothing defines it and for `$` names (dynamic, `$env`, tokens).
+#[must_use]
+pub fn reveal(file: &ParsedFile, ctx: &ResolveContext, name: &str) -> Option<String> {
+    if name.starts_with('$') && !name.starts_with("$.") {
+        return None;
+    }
+    Scope::new(file, ctx)
+        .lookup(name, no_span(), true)
+        .ok()
+        .map(|found| found.value)
+}
+
+/// There is no reference in the text; the span would only label diagnostics, none are shown.
+fn no_span() -> Span {
     let start = Position {
         offset: 0,
         line: 1,
         column: 1,
     };
-    let span = Span { start, end: start };
-    names
-        .into_iter()
-        .map(|name| explain_name(file, ctx, name.clone(), span))
-        .collect()
+    Span { start, end: start }
 }
 
 fn explain_ref(file: &ParsedFile, ctx: &ResolveContext, reference: &VariableRef) -> Explanation {

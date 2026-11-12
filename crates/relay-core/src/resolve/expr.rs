@@ -14,6 +14,11 @@ pub(super) struct Expr {
     pub steps: Vec<Step>,
 }
 
+/// The top-level name of a `{{…}}` expression (`user` for `user.id`), `None` when invalid.
+pub(crate) fn parse_root(name: &str) -> Option<String> {
+    parse(name).map(|expr| expr.root)
+}
+
 /// `None` when the name is not a valid expression.
 pub(super) fn parse(name: &str) -> Option<Expr> {
     let name = name.strip_prefix("$.").unwrap_or(name);

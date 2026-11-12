@@ -61,8 +61,8 @@ export interface EditorProps {
   onSend: (index: number) => void;
   /** The cursor moved into another request block (or out of all of them). */
   onActiveRequest?: (index: number | null) => void;
-  /** Move the cursor to the start of request `index`; a new `seq` repeats the same index. */
-  reveal?: { index: number; seq: number } | null;
+  /** Move the cursor to the start of request `index`, or of 1-based `line` when set; a new `seq` repeats it. */
+  reveal?: { index: number; seq: number; line?: number } | null;
   /** 1-based cursor position for the status bar. */
   onCursor?: (line: number, column: number) => void;
   /** Hover and ⌘I on `{{name}}`; byte offset into the current text. */

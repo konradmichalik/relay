@@ -311,6 +311,23 @@ export interface VariableListQuery {
   environment: string | null;
 }
 
+/** Variables screen: the active file (its unsaved text) or `null` for the workspace root. */
+export interface VariableOverviewQuery {
+  path: string | null;
+  text: string | null;
+  environment: string | null;
+}
+
+export interface VariableRevealQuery extends VariableOverviewQuery {
+  name: string;
+}
+
+/** One row of the variables screen; `source: null` with `used: true` is a missing variable. */
+export interface VariableEntry extends VariableInfo {
+  /** The active file references `{{name}}` or a path below it. */
+  used: boolean;
+}
+
 /** What workspace trust would unlock for the open folder (M2-15 prompt). */
 export interface TrustNeeds {
   trusted: boolean;
@@ -450,6 +467,12 @@ export interface Ipc extends SpecIpc {
   explainVariable(query: VariableQuery): Promise<VariableInfo | null>;
   /** Every variable of the selected environment, explained and masked like `explainVariable`. */
   listVariables(query: VariableListQuery): Promise<VariableInfo[]>;
+  /** Every name the active file can see in the environment, sorted, masked; env sources carry their line. */
+  variableOverview(query: VariableOverviewQuery): Promise<VariableEntry[]>;
+  /** The unmasked value of one variable, only on the user's explicit reveal; `null` when undefined. */
+  revealVariable(query: VariableRevealQuery): Promise<string | null>;
+  /** Forgets the window's `client.global` values. */
+  clearGlobals(): Promise<void>;
   /** Trust of the open folder and what it would unlock. */
   trustNeeds(): Promise<TrustNeeds>;
   /** Grants or revokes trust for the open folder; stored per workspace in app data. */

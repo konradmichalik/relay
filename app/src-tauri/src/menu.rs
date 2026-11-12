@@ -237,6 +237,12 @@ fn view_menu<R: Runtime>(app: &AppHandle<R>, catalog: &Catalog) -> tauri::Result
             "view.allTabs",
             Some("CmdOrCtrl+Shift+A"),
         )?)
+        .item(&command(
+            app,
+            catalog,
+            "view.variables",
+            Some("CmdOrCtrl+Shift+E"),
+        )?)
         .separator()
         .item(&command(app, catalog, "view.historyPrevious", None)?)
         .item(&command(app, catalog, "view.historyNext", None)?)

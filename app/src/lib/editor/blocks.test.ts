@@ -9,6 +9,7 @@ import {
   lintDiagnostics,
   minimalChange,
   requestAt,
+  linePosition,
   requestSpans,
   revealPosition,
   visibleLines,
@@ -135,5 +136,13 @@ describe('revealPosition', () => {
     expect(revealPosition(spans, 0)).toBe(source.indexOf('POST'));
     expect(revealPosition(spans, 1)).toBe(me);
     expect(revealPosition(spans, 7)).toBeNull();
+  });
+});
+
+describe('linePosition', () => {
+  it('is the start of a 1-based line once the text is loaded, clamped to the last line', () => {
+    expect(linePosition(doc, 4, true)).toBe(source.indexOf('POST'));
+    expect(linePosition(doc, 99, true)).toBe(source.length);
+    expect(linePosition(doc, 4, false)).toBeNull();
   });
 });

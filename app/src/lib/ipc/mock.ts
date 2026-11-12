@@ -46,6 +46,8 @@ import { MOCK_IJHTTP, MockCli } from './mock-terminal';
 import { MockSpecs } from './mock-spec';
 import type { AskServerQuery, AskServerResult, OperationChoice, OperationDocs, OperationRef, RequestSpecMatch, SpecCoverage, SpecCoverageQuery, SpecEvent, SpecMatchQuery, SpecOverview, SpecSummary } from './spec-contract';
 import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
+import type { VariableEntry, VariableOverviewQuery, VariableRevealQuery } from './contract';
+import { type OverviewInput, mockOverview, mockReveal } from './mock-variables';
 
 const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -248,6 +250,26 @@ export class MockIpc implements Ipc {
     const explain = (name: string) =>
       explainMock({ text: `{{${name}}}`, offset: 2, environment, file, globals: this.session.globals, trusted: this.session.trusted });
     return names.map(explain).filter((info) => info !== null);
+  }
+
+  async variableOverview(query: VariableOverviewQuery): Promise<VariableEntry[]> {
+    return mockOverview(this.overviewInput(query));
+  }
+
+  async revealVariable(query: VariableRevealQuery): Promise<string | null> {
+    return mockReveal(this.overviewInput(query), query.name);
+  }
+
+  async clearGlobals(): Promise<void> {
+    this.session.globals.clear();
+  }
+
+  private overviewInput(query: VariableOverviewQuery): OverviewInput {
+    const { environment } = query;
+    const file = query.path === null ? '' : this.relative(query.path);
+    const text = query.path === null ? '' : (query.text ?? '');
+    const saved = environment === null ? {} : (this.savedPrivate.get(environment) ?? {});
+    return { text, file, environment, globals: this.session.globals, trusted: this.session.trusted, saved };
   }
 
   async trustNeeds(): Promise<TrustNeeds> {

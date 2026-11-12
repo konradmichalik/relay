@@ -22,6 +22,7 @@
   import ImportSheet from './lib/shell/ImportSheet.svelte';
   import Toasts from './lib/shell/Toasts.svelte';
   import TrustBanner from './lib/shell/TrustBanner.svelte';
+  import VariablesPanel from './lib/variables/VariablesPanel.svelte';
   import Welcome from './lib/shell/Welcome.svelte';
   import { AppState } from './lib/state/app.svelte';
   import { insertSchemaCheck } from './lib/state/schemaCheck';
@@ -108,6 +109,7 @@
     void app.runs.activeRequestChanged(path, index);
     if (!layout.prefs.responseVisible) layout.toggleResponse();
     if (runner.open) runner.close();
+    app.variables.close();
     specs.showDocs();
   }
 
@@ -213,6 +215,10 @@
       layout.overlayOpen = false;
       return;
     }
+    if (event.key === 'Escape' && app.variables.open) {
+      closeVariables();
+      return;
+    }
     if (event.key === 'Escape' && runner.open) {
       closeRunner();
       return;
@@ -241,6 +247,17 @@
   function closeRunner(): void {
     runner.close();
     void tick().then(() => responsePane?.querySelector<HTMLElement>('.last-run')?.focus());
+  }
+
+  // The response column shows one thing at a time: a run that starts takes it from the variables.
+  $effect(() => {
+    if (runner.open) untrack(() => app.variables.close());
+  });
+
+  /** The back button goes away with the screen, so focus returns to the editor. */
+  function closeVariables(): void {
+    app.variables.close();
+    void tick().then(() => document.querySelector<HTMLElement>('.editor .cm-content')?.focus());
   }
 
   function columnsLeft(): number {
@@ -395,7 +412,9 @@
             onCancel={() => app.runs.dismissConfirmation()}
           />
         {/if}
-        {#if runner.open && runner.run}
+        {#if app.variables.open}
+          <VariablesPanel {app} onBack={closeVariables} />
+        {:else if runner.open && runner.run}
           <RunnerPanel
             run={runner.run}
             bail={runner.bail}

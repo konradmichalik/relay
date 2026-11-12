@@ -13,7 +13,7 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
 
 - `crates/relay-core/src/`: one module per stage, in the order a request passes them
   - `syntax/`: lossless parser, `parse_file` never fails, diagnostics with spans
-  - `env/`: env file lookup and loading, writing a private value (`write.rs`, the app's missing-variable action)
+  - `env/`: env file lookup and loading, key line numbers (`lines.rs`), writing a private value (`write.rs`, the app's missing-variable action)
   - `resolve/`: variable resolution with provenance, URL encoding, trust checks, secret masking (`mask.rs`); module docs list the `ijhttp` rules it follows
   - `auth/`: OAuth 2.0 token pre-pass (Mock, Client Credentials, Password) that runs before `resolve`
   - `engine/`: HTTP/1.1 on hyper with platform TLS, phase timings, cookie jar, Basic/Digest, proxy
@@ -28,7 +28,7 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
 - `crates/relay-cli/`: the `relay` binary (clap); `relay run` in `src/run.rs` (guard, Ctrl+C), `send`/`check`/`import`/`spec coverage` in `src/commands/`, output in `output.rs`, `style.rs` (colours), `network.rs` (shared network flags), `log.rs` (`-L`), `snippet.rs` (miette)
 - `app/`: Tauri 2 + Svelte 5 app (npm)
   - `src/lib/ipc/`: `contract.ts` (the IPC types, documented in `docs/ipc.md`), `client.ts` (Tauri), `mock.ts` (browser and tests, chosen in `index.ts`)
-  - `src/lib/state/` (stores and pure logic), `shell/` (title bar, sidebar, tabs, environments), `editor/` (CodeMirror), `response/` (response panel), `runner/` (runner view, state in `state/runner*.ts`), `spec/` (docs tab, schema tree, completion and request-text helpers for API specs), `palette/` (⌘K palette, state in `state/palette.svelte.ts`); shared props in `views.ts`; `state/keys.ts` mirrors the accelerators of `menu.rs` (a test keeps them equal)
+  - `src/lib/state/` (stores and pure logic), `shell/` (title bar, sidebar, tabs, environments), `editor/` (CodeMirror), `response/` (response panel), `runner/` (runner view, state in `state/runner*.ts`), `spec/` (docs tab, schema tree, completion and request-text helpers for API specs), `palette/` (⌘K palette, state in `state/palette.svelte.ts`), `variables/` (variables screen, state in `state/variables*.ts`); shared props in `views.ts`; `state/keys.ts` mirrors the accelerators of `menu.rs` (a test keeps them equal)
   - `src/lib/i18n/` message catalogs (en, de; a test fails on missing keys), `src/lib/styles/` design tokens
   - `src-tauri/`: crate `relay-app`, commands in `src/commands/`, `relay-body://` in `body_protocol.rs`, the `relay run` equivalent of a GUI run in `run_command.rs`, `relay://open` in `launch.rs`, trust, per-workspace and app settings (`app.json`) in `settings.rs`, menu with Open Recent in `menu.rs`, Settings › Network in `network.rs`, About and links in `commands/app.rs`, CLI install and detection in `cli_install.rs`, loaded API specs in `spec_state.rs` (`commands/spec.rs`, the spec check seam in `commands/spec_check.rs`), the bundled example workspace in `example.rs` (`resources/example/`); file commands reach only the open folder
   - The bundle carries the CLI as `Contents/MacOS/relay-cli` (Tauri `externalBin`): `scripts/bundle-cli.sh` builds it into `target/sidecar/` as the `beforeBundleCommand`; without it `build.rs` writes an empty stub so cargo builds and tests keep working, and the app treats the stub as "not bundled"

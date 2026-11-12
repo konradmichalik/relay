@@ -31,6 +31,7 @@ A folder you open is untrusted until you trust it in the banner. Untrusted folde
 - **History:** `[` and `]` in the response panel step through the stored responses of the request (the last 50, private values masked, `# @no-log` requests not stored).
 - **Run a file or folder** with ⌘⇧R, Test File in the tab bar, or Test in the sidebar context menu. The runner replaces the response panel and shows live progress, results grouped by file, a failures-only filter (kept, like Stop at first failure, until the window closes), Re-run Failed, JUnit export and the equivalent `relay run` command to copy. ⎋ or "‹ Response" goes back.
 - **Variables:** hovering `{{name}}` (or ⌘I) shows its value, source and what it overrides. A name the request's pre-request handler sets shows "Set by the pre-request handler"; its value is known only when the request is sent.
+- **Variables screen:** View › Variables (⌘⇧E, or "Variables" in the command palette) replaces the response panel, like the runner, and lists every name the active file can see in the selected environment: public and private env file, in-place `@name = value` lines, runtime globals of this window and names the file's pre-request handlers set. Each row shows the effective value, the source that decides it with file and line, and the sources it overrides. Names the file uses but nothing defines come first, marked "missing", with a field to save a value into the private env file. Private values show as `***`; Reveal shows one value until you hide it, reload or close the screen. An in-place variable's location opens the file at that line; env file locations show as `path:line` with a copy button, since the editor opens only `.http` files. The environment switches in place, the list filters by search (name, visible value, file), "Missing only" or the deciding source, and Clear session globals forgets the `client.global` values. Values given with Use once are never kept and do not appear. ⎋ or "‹ Response" goes back.
 - **Production guard:** an environment whose name matches `prod|production|live` (configurable per folder) asks before `POST`, `PUT`, `PATCH` and `DELETE`. Confirm with ⇧⌘↵, cancel with ⎋.
 
 ## API specs
@@ -65,6 +66,7 @@ relay reads OpenAPI 3.0 and 3.1 and Swagger 2.0 specs as a layer over the `.http
 | ⌘W / ⌘⇧T | Close tab / reopen closed tab |
 | ⌘1 to ⌘9 | Switch to tab 1 to 9 |
 | ⌘⇧A | Show all tabs |
+| ⌘⇧E | Show or hide the variables screen |
 | ⌘B / ⌘⌥R | Toggle sidebar / toggle response panel |
 | ⌘F / ⌘⇧F | Search in the focused editor or body view / find in the response |
 | `[` / `]` | Older / newer response |

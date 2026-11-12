@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use relay_core::env::Visibility;
+use relay_core::env::{EnvLines, ValueSource, Visibility};
 use relay_core::resolve::{self, Explanation};
 use serde::{Deserialize, Serialize};
 
@@ -56,10 +56,14 @@ pub struct VariableInfo {
 
 impl VariableInfo {
     /// `file` is the `.http` file the explanation was made for; paths become relative to `root`.
-    pub fn new(explanation: Explanation, file: &Path, root: &Path) -> Self {
-        let source = |s: &resolve::VariableSource| VariableSource::new(s, file, root);
+    /// Env sources get the line of the top-level name from `lines`.
+    pub fn new(explanation: Explanation, file: &Path, root: &Path, lines: &mut EnvLines) -> Self {
+        let name = top_level(&explanation.name);
+        let mut source = |s: &resolve::VariableSource| {
+            VariableSource::new(s, file, root, |env| lines.line(env, name))
+        };
         Self {
-            source: explanation.source.as_ref().and_then(source),
+            source: explanation.source.as_ref().and_then(&mut source),
             overrides: explanation.overrides.iter().filter_map(source).collect(),
             name: explanation.name,
             value: explanation.value,
@@ -72,7 +76,12 @@ impl VariableInfo {
 impl VariableSource {
     /// `None` for `-V`/`-P`, which only the CLI sets, and for once values, which only a send
     /// carries.
-    fn new(source: &resolve::VariableSource, file: &Path, root: &Path) -> Option<Self> {
+    fn new(
+        source: &resolve::VariableSource,
+        file: &Path,
+        root: &Path,
+        env_line: impl FnOnce(&ValueSource) -> Option<usize>,
+    ) -> Option<Self> {
         let plain = |kind| Self {
             kind,
             file: None,
@@ -88,6 +97,7 @@ impl VariableSource {
             resolve::VariableSource::Env(value) => Self {
                 file: Some(relative(&value.file, root)),
                 environment: Some(value.environment.clone()),
+                line: env_line(value),
                 ..plain(match value.visibility {
                     Visibility::Public => VariableSourceKind::PublicEnv,
                     Visibility::Private => VariableSourceKind::PrivateEnv,
@@ -104,6 +114,38 @@ impl VariableSource {
             | resolve::VariableSource::Once => return None,
         })
     }
+}
+
+/// `user` for `user.id`, `$.user[0]` and `user`: env files key their values by it.
+fn top_level(name: &str) -> &str {
+    let name = name.strip_prefix("$.").unwrap_or(name);
+    name.split(['.', '[']).next().unwrap_or(name)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VariableOverviewQuery {
+    /// The active `.http` file; `None` for the workspace root (env files and globals only).
+    pub path: Option<String>,
+    /// Its unsaved text; ignored without `path`.
+    pub text: Option<String>,
+    pub environment: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VariableRevealQuery {
+    pub path: Option<String>,
+    pub text: Option<String>,
+    pub environment: Option<String>,
+    pub name: String,
+}
+
+/// One row of the variables screen: the explanation plus whether the active file uses it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VariableEntry {
+    #[serde(flatten)]
+    pub info: VariableInfo,
+    pub used: bool,
 }
 
 /// `/`-separated below `root`, the path as given otherwise.
@@ -161,6 +203,7 @@ mod tests {
             },
             Path::new("/w/api.http"),
             root,
+            &mut EnvLines::default(),
         );
 
         let json = serde_json::to_value(&info).expect("json");
@@ -191,6 +234,7 @@ mod tests {
             },
             Path::new("/w/api.http"),
             Path::new("/w"),
+            &mut EnvLines::default(),
         );
 
         let json = serde_json::to_value(&info).expect("json");

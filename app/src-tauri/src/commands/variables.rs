@@ -1,5 +1,5 @@
 use relay_core::curl::{parse_curl, to_http};
-use relay_core::env::{private_env_target, save_private_value};
+use relay_core::env::{EnvLines, private_env_target, save_private_value};
 use relay_core::runner::{CancelToken, explain_variable as explain, list_variables as list};
 use tauri::State;
 
@@ -36,7 +36,8 @@ pub fn explain_in(
         .unwrap_or_default();
     let explanation = explain(&options, &globals, &path, &query.text, query.offset)
         .map_err(|error| CommandError::new(error.kind(), error.to_string()))?;
-    Ok(explanation.map(|info| VariableInfo::new(info, &path, &workspace.root)))
+    Ok(explanation
+        .map(|info| VariableInfo::new(info, &path, &workspace.root, &mut EnvLines::default())))
 }
 
 /// Writes `name: value` into `environment` of the private env file a send of `path` reads
@@ -103,9 +104,10 @@ pub fn list_in(
         .unwrap_or_default();
     let listed = list(&options, &globals, &path)
         .map_err(|error| CommandError::new(error.kind(), error.to_string()))?;
+    let mut lines = EnvLines::default();
     Ok(listed
         .into_iter()
-        .map(|info| VariableInfo::new(info, &path, &workspace.root))
+        .map(|info| VariableInfo::new(info, &path, &workspace.root, &mut lines))
         .collect())
 }
 

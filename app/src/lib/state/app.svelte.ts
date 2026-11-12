@@ -19,6 +19,7 @@ import { isDirty, TabsStore } from './tabs.svelte';
 import { TerminalStore } from './terminal.svelte';
 import { Toasts } from './toasts.svelte';
 import { TrustStore } from './trust.svelte';
+import { VariablesStore } from './variables.svelte';
 import { WorkspaceStore } from './workspace.svelte';
 
 /** `null` when the file was created and opened, otherwise the message to show next to the form. */
@@ -35,6 +36,7 @@ export class AppState {
   readonly palette: PaletteStore;
   readonly terminal: TerminalStore;
   readonly specs: SpecStore;
+  readonly variables: VariablesStore;
   /** "Create request" from the palette: text the editor of `path` appends; a new `seq` appends again. */
   insertRequest = $state<{ path: string; text: string; seq: number } | null>(null);
   /** 1-based cursor position reported by the editor of `path`, for the status bar. */
@@ -63,6 +65,7 @@ export class AppState {
     this.specs = new SpecStore(ipc);
     this.palette = new PaletteStore(ipc, this.workspace, this.tabs, this.specs);
     this.terminal = new TerminalStore(ipc);
+    this.variables = new VariablesStore(ipc, this.tabs, this.workspace, this.toasts);
   }
 
   /**
@@ -297,6 +300,7 @@ export class AppState {
       case 'envChanged':
         // Env values change resolved URLs, so the block headers are matched again.
         void this.specs.reload();
+        void this.variables.reload();
         break;
       case 'created':
       case 'rescan':
@@ -316,6 +320,14 @@ export class AppState {
   }
 
   /** Handlers for the native menu ids; returns a function that removes them all. */
+  /** ⌘⇧E: the variables screen takes the response column, so the runner steps aside (D9). */
+  toggleVariables(): void {
+    this.variables.toggle();
+    if (!this.variables.open) return;
+    this.runs.runner.close();
+    if (!this.layout.prefs.responseVisible) this.layout.toggleResponse();
+  }
+
   registerCommands(): () => void {
     const runner = this.runs.runner;
     // view.jumpTo belongs to the command palette (M4-02), which registers it itself.
@@ -332,6 +344,7 @@ export class AppState {
       ['view.toggleSidebar', () => this.layout.toggleSidebar()],
       ['view.toggleResponse', () => this.layout.toggleResponse()],
       ['view.allTabs', () => this.allTabsRequest++],
+      ['view.variables', () => this.toggleVariables()],
       ['view.historyPrevious', () => this.stepHistory(-1)],
       ['view.historyNext', () => this.stepHistory(1)],
       ['run.send', () => void this.runs.send()],
