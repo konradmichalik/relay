@@ -29,8 +29,8 @@
 | D5 | Script engine: QuickJS via `rquickjs` | Final for M0, re-evaluated if the API inventory reveals gaps | Same engine in CLI and GUI; needs an async event loop (timers, `sleep`), a bundled DOM for XML bodies and a Rust-backed Crypto API |
 | D6 | HTTP: `hyper` (via `hyper-util`) with a custom connector from M0 | Final | `@no-auto-encoding` needs the request target sent as written, which `reqwest`/`url::Url` cannot do; phase timings need connector hooks. Redirects, cookies (`cookie_store`), decompression and proxy are implemented in the core. Header-name case on HTTP/1 is preserved where hyper allows it, otherwise normalised in conformance |
 | D7 | Pre-request handlers in v0.2 | Final unless the M0 fixture inventory shows otherwise | Parser recognises them from day one, execution later |
-| D8 | Font (Plex vs. SF) | Open, decided in M2 | Prototype ships Plex bundled; SF variant behind a setting |
-| D9 | Runner placement (replace response panel vs. tab) | Open, decided in M2 | Default: replace response panel |
+| D8 | Font (Plex vs. SF) | Open, compared in daily use | Plex bundled and the default; Settings › Appearance › Font switches to the system fonts (SF Pro, SF Mono) |
+| D9 | Runner placement (replace response panel vs. tab) | Decided 2026-11-12: replace the response panel | Confirm after the first runs in M3; a tab can be added later |
 | D10 | Release tooling for the CLI: `cargo-dist` (binaries, checksums, Homebrew formula) | Provisional | Revisit if signing integration with the app bundle needs a custom pipeline |
 | D11 | TLS: rustls with `rustls-platform-verifier` | Final | macOS trust store incl. mkcert roots (DDEV); system store on Linux CI; no bundled `webpki-roots` |
 | D12 | Workspace trust (concept §12.1) | Final | File references confined to the workspace root; `$env.*` and outside paths need trust (GUI) or flags (CLI) |
@@ -197,7 +197,7 @@ Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth 
 - [x] **M2-10 States for MVP features.** All applicable rows of concept §6.7 (empty folder, no selection, sending/cancel, refused, timeout, TLS, large body, binary/image, HTML, redirects, syntax error, script error, external conflict, untrusted workspace).
 - [x] **M2-11 Window variants.** Light/dark tokens with signal colours at ≥ 3:1 against all surfaces, narrow layout (< 1100 px), increased contrast, reduced motion, text size.
 - [x] **M2-12 cURL paste.** Paste cURL into editor → converted request.
-- [ ] **M2-13 Decide D8 and D9** with the running prototype; record results.
+- [ ] **M2-13 Decide D8 and D9** with the running prototype; record results. *(D9 decided: replace the response panel; D8 open, both fonts selectable in the settings)*
 - [x] **M2-14 Performance check** *(see docs/benchmarks.md; idle memory meets the target at the median, the WebKit GPU process spikes above it)* against concept §10; record numbers. Memory is the sum of the app process and its WebKit processes, measured with `footprint`.
 - [x] **M2-15 Workspace trust UI.** Prompt listing blocked `$env.*` names and outside paths, "Trust this folder", revoke in settings, trust stored per workspace in app data.
 
@@ -472,6 +472,9 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 - 2026-11-11 · Missing variables · One password field per missing name with "Use once" and "Save to private env file". Once values win over every source for that send only, are masked as secrets and never stored. Saving writes into the private file the env lookup already uses for that `.http` file, so the next send reads it; only when there is none is a file created next to the nearest public env file or at the workspace root. · The concept names the two actions, not their form.
 - 2026-11-11 · Example workspace · "Open example" copies a bundled synthetic workspace (requests against `https://httpbin.org`) into app data once and opens it; user edits are kept. Requests go out only when the user sends one. · Example target to confirm before 0.1.
 - 2026-11-11 · Screen reader announcements · The response status row is no longer an `aria-live` region (the 100 ms timer was announced); one hidden live region announces the start of a send and its outcome, not every phase. · Follows concept §6.7 "status changes announced via `aria-live`".
+- 2026-11-12 · Method colours · One colour per HTTP method (GET teal, POST orange, PUT blue, PATCH violet, DELETE red, others muted) in the sidebar, the editor and the response header, from `--method-*` tokens with at least 4.5:1 on every surface in all four window variants. · Owner decision; replaces concept §6.4 "methods in three tiers by effect, not one colour per method".
+- 2026-11-12 · Font setting · Settings › Appearance › Font switches between the bundled IBM Plex and the system fonts, stored per app, so D8 can be decided in daily use. Plex has no ⌘ or ↵ glyphs, so shortcut hints use the system font in both settings. · D8 stays open until the owner decides.
+- 2026-11-12 · Response body view · JSON, text, XML and HTML source bodies are shown in a read-only CodeMirror view with folding (JSON), ⌘F search scoped to the view, and the first 2 MB instead of 256 KB; 1 MB of JSON paints in 53 ms. Adds `@codemirror/lang-json` 6.0.2. · Owner request; the concept lists search only for bodies above 5 MB and no folding. JSONPath filtering and streaming large bodies to disk stay open.
 
 ---
 
