@@ -215,3 +215,132 @@ fn hints_render_as_snippets_in_rich_style() {
     assert!(text.contains("dialect.rest_client.guid"), "{text}");
     assert!(text.contains("{{$uuid}}"), "{text}");
 }
+
+#[test]
+fn a_hint_on_an_error_line_is_the_help_of_that_error() {
+    let ws = Workspace::new("GET {{host}}/{{$guid}}\n");
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(3), "{text}");
+    assert!(
+        text.contains("api.http:1 error resolve.unsupported_variable"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "\n  help dialect.rest_client.guid: `{{$guid}}` is VS Code REST Client syntax"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("hint dialect.rest_client.guid"), "{text}");
+    assert!(text.contains("1 request, 1 error, 0 warnings\n"), "{text}");
+}
+
+#[test]
+fn rich_errors_carry_the_hint_as_help() {
+    let ws = Workspace::new("GET {{host}}/{{$guid}}\n");
+
+    let out = ws.relay(&["--color", "always", "check", "api.http", "--env", "local"]);
+
+    let text = stdout(&out);
+    assert!(text.contains("resolve.unsupported_variable"), "{text}");
+    assert!(text.contains("help:"), "{text}");
+    assert_eq!(
+        text.matches("dialect.rest_client.guid").count(),
+        1,
+        "{text}"
+    );
+}
+
+const SECRET: &str = "synthetic-secret-4711";
+
+#[test]
+fn rest_client_settings_get_a_note_without_their_values() {
+    let ws = Workspace::new("### Ping\nGET {{host}}/ping\n");
+    std::fs::create_dir(ws.path().join(".vscode")).expect("dir");
+    std::fs::write(
+        ws.path().join(".vscode/settings.json"),
+        format!(
+            "{{\n  // comment\n  \"rest-client.environmentVariables\": {{\"local\": {{\"token\": \"{SECRET}\"}}}},\n}}\n"
+        ),
+    )
+    .expect("settings");
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    let note = text
+        .lines()
+        .find(|line| line.contains("note dialect.rest_client.env_file"))
+        .unwrap_or_else(|| panic!("no note in {text}"));
+    assert!(note.starts_with(".vscode/settings.json: "), "{note}");
+    assert!(note.contains("http-client.env.json"), "{note}");
+    assert!(note.contains("http-client.private.env.json"), "{note}");
+    assert!(!text.contains(SECRET), "{text}");
+    assert!(!text.contains("token"), "{text}");
+}
+
+#[test]
+fn settings_without_rest_client_environments_get_no_note() {
+    let ws = Workspace::new("### Ping\nGET {{host}}/ping\n");
+    std::fs::create_dir(ws.path().join(".vscode")).expect("dir");
+    std::fs::write(
+        ws.path().join(".vscode/settings.json"),
+        "{\"editor.tabSize\": 2}\n",
+    )
+    .expect("settings");
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    assert!(!stdout(&out).contains(" note "), "{}", stdout(&out));
+}
+
+#[test]
+fn httpyac_configs_get_a_note_each() {
+    let ws = Workspace::new("### Ping\nGET {{host}}/ping\n");
+    for name in ["httpyac.config.js", ".httpyac.json", ".httpyac.js"] {
+        std::fs::write(
+            ws.path().join(name),
+            format!("module.exports = {{ token: '{SECRET}' }};\n"),
+        )
+        .expect("config");
+    }
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    let text = stdout(&out);
+    for name in ["httpyac.config.js", ".httpyac.json", ".httpyac.js"] {
+        let note = format!("{name}: note dialect.httpyac.env_file");
+        assert!(
+            text.lines().any(|line| line.starts_with(&note)),
+            "{name}: {text}"
+        );
+    }
+    assert!(!text.contains(SECRET), "{text}");
+}
+
+#[test]
+fn a_dotenv_file_gets_a_note_only_when_a_request_reads_it() {
+    let ws = Workspace::new("### Ping\nGET {{host}}/ping\n");
+    std::fs::write(ws.path().join(".env"), format!("TOKEN={SECRET}\n")).expect("dotenv");
+
+    let plain = ws.relay(&["check", "api.http", "--env", "local"]);
+    std::fs::write(
+        ws.path().join("api.http"),
+        "### Ping\nGET {{host}}/ping?k={{$dotenv TOKEN}}\n",
+    )
+    .expect("http");
+    let reading = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    assert!(!stdout(&plain).contains(".env:"), "{}", stdout(&plain));
+    let text = stdout(&reading);
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with(".env: note dialect.rest_client.dotenv_file")),
+        "{text}"
+    );
+    assert!(!text.contains(SECRET), "{text}");
+}

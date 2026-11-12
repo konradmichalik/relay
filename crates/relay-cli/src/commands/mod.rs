@@ -13,9 +13,11 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 use relay_core::Diagnostic;
 use relay_core::Severity;
+use relay_core::dialect::{Dialect, analyze};
 use relay_core::env::{EnvError, EnvFiles, load_env};
 use relay_core::resolve::{AllowEnv, ResolveContext, Trust};
 use relay_core::runner::trust_root;
+use relay_core::syntax::ParsedFile;
 
 use crate::EXIT_USAGE;
 
@@ -117,6 +119,21 @@ pub fn format_diagnostic(display: &str, diagnostic: &Diagnostic) -> String {
         diagnostic.kind.code(),
         diagnostic.message
     )
+}
+
+/// `api.http: looks like httpYac, 3 hints, run `relay check api.http` for details`, `None` for
+/// `JetBrains` files. `run` and `send` print it in human output only; `check` lists the hints.
+pub fn dialect_summary(display: &str, parsed: &ParsedFile) -> Option<String> {
+    let report = analyze(parsed);
+    if report.dialect == Dialect::JetBrains {
+        return None;
+    }
+    let count = report.hints.len();
+    let noun = if count == 1 { "hint" } else { "hints" };
+    Some(format!(
+        "{display}: looks like {}, {count} {noun}, run `relay check {display}` for details",
+        report.dialect.label()
+    ))
 }
 
 fn severity_label(severity: Severity) -> &'static str {

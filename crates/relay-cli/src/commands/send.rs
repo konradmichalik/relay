@@ -4,6 +4,9 @@
 //! `--as-curl`). Response handlers are not run: `send` shows a response, it
 //! does not test it, and `client.global` values would not outlive the process
 //! anyway.
+//!
+//! A file that looks written for VS Code REST Client or httpYac gets one line on stderr naming
+//! the dialect and the number of hints; `relay check` lists them.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -18,7 +21,7 @@ use relay_core::runner::{
 use relay_core::syntax::{ParsedFile, Request, RequestStatus, parse_file};
 use relay_core::{Response, Severity, curl};
 
-use super::{EnvArgs, fail, format_diagnostic};
+use super::{EnvArgs, dialect_summary, fail, format_diagnostic};
 use crate::run::guard;
 
 #[derive(Args)]
@@ -59,6 +62,9 @@ pub fn execute(args: &SendArgs) -> u8 {
         }
     };
     let parsed = parse_file(&path, &text);
+    if let Some(line) = dialect_summary(&display, &parsed) {
+        eprintln!("{line}");
+    }
     let request = match select(&parsed, &selector) {
         Ok(request) => request,
         Err(error) => return fail(error.kind, &format!("{display}: {}", error.message)),

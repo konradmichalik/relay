@@ -15,13 +15,17 @@
 //!
 //! Files that look written for VS Code REST Client or httpYac get a line naming the dialect and
 //! the portability hints of [`relay_core::dialect`]. Hints are warnings or hints, never errors,
-//! so they do not change the exit code.
+//! so they do not change the exit code. A hint on the span of another diagnostic is printed as
+//! that diagnostic's help instead of on its own. Environment files of those tools get a note
+//! naming the `JetBrains` env files; their values are never read.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Args;
-use relay_core::dialect::{Dialect, DialectReport, analyze};
+use relay_core::dialect::{
+    Dialect, DialectHint, DialectReport, Explained, analyze, explain, foreign_env_files,
+};
 use relay_core::paths::{PathError, trusted_path};
 use relay_core::resolve::{ResolveContext, resolve};
 use relay_core::runner::collect_http_files;
@@ -76,22 +80,28 @@ pub fn execute(args: &CheckArgs, style: Style) -> u8 {
     let mut provided = BTreeSet::new();
     let mut tally = Tally::default();
     let mut out = String::new();
+    let mut roots = BTreeSet::new();
+    let mut dotenv_dirs = BTreeSet::new();
     for file in &prepared {
         let dialect = analyze(&file.parsed);
         out.push_str(&dialect_line(file, &dialect, style));
-        let mut diagnostics = lint_file(file, &mut provided, spec.as_deref());
-        diagnostics.extend(dialect.hints);
-        diagnostics.sort_by_key(|d| d.span.start.offset);
-        for diagnostic in diagnostics {
-            match diagnostic.severity {
+        roots.insert(file.ctx.trust.workspace_root.clone());
+        if reads_dotenv(&dialect) {
+            let dir = file.parsed.path.parent().unwrap_or(Path::new("."));
+            dotenv_dirs.insert(dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf()));
+        }
+        let diagnostics = lint_file(file, &mut provided, spec.as_deref());
+        for explained in explain(diagnostics, dialect.hints) {
+            match explained.diagnostic.severity {
                 Severity::Error => tally.errors += 1,
                 Severity::Warning => tally.warnings += 1,
                 Severity::Hint => tally.hints += 1,
             }
-            out.push_str(&render(file, &diagnostic, style));
+            out.push_str(&render(file, &explained, style));
         }
         tally.requests += file.parsed.requests.len();
     }
+    out.push_str(&env_file_notes(&roots, &dotenv_dirs, style));
     if tally.requests == 0 && tally.errors == 0 {
         let paths: Vec<_> = args.paths.iter().map(|p| p.display().to_string()).collect();
         return fail(
@@ -308,10 +318,16 @@ fn read_handler(file: &Prepared, relative: &str) -> Result<String, (DiagnosticKi
     })
 }
 
-/// One line `file:line severity kind message`, or a source snippet in rich style.
-fn render(file: &Prepared, diagnostic: &Diagnostic, style: Style) -> String {
+/// One line `file:line severity kind message` and an indented `help kind: message` line for a
+/// folded hint, or a source snippet in rich style.
+fn render(file: &Prepared, explained: &Explained, style: Style) -> String {
+    let diagnostic = &explained.diagnostic;
+    let hint = explained.hint.as_ref();
     if !style.rich {
-        return format!("{}\n", format_diagnostic(&file.display, diagnostic));
+        let help = hint.map_or_else(String::new, |hint| {
+            format!("  help {}: {}\n", hint.kind.code(), hint.message)
+        });
+        return format!("{}\n{help}", format_diagnostic(&file.display, diagnostic));
     }
     snippet::render(
         &Located {
@@ -321,9 +337,37 @@ fn render(file: &Prepared, diagnostic: &Diagnostic, style: Style) -> String {
             kind: diagnostic.kind.code(),
             message: &diagnostic.message,
             severity: diagnostic.severity,
+            help: hint.map(|hint| format!("{} ({})", hint.message, hint.kind.code())),
         },
         style,
     )
+}
+
+fn reads_dotenv(report: &DialectReport) -> bool {
+    report
+        .hints
+        .iter()
+        .any(|d| d.kind == DiagnosticKind::Dialect(DialectHint::RestClientDotenv))
+}
+
+/// `.vscode/settings.json: note dialect.rest_client.env_file …`, one line per file found.
+fn env_file_notes(
+    roots: &BTreeSet<PathBuf>,
+    dotenv_dirs: &BTreeSet<PathBuf>,
+    style: Style,
+) -> String {
+    let cwd = std::env::current_dir().and_then(std::fs::canonicalize).ok();
+    let mut out = String::new();
+    for found in &foreign_env_files(roots, dotenv_dirs) {
+        let path = cwd
+            .as_deref()
+            .and_then(|cwd| found.path.strip_prefix(cwd).ok())
+            .unwrap_or(&found.path);
+        let line = format!("{}: note {} {}", path.display(), found.code, found.message);
+        out.push_str(&style.dim(&line));
+        out.push('\n');
+    }
+    out
 }
 
 /// `api.http: looks like httpYac (lines 3, 9)`, nothing for `JetBrains` files.

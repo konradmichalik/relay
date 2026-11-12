@@ -278,3 +278,17 @@ fn a_failing_pre_request_handler_sends_nothing() {
         stderr(&out)
     );
 }
+
+#[test]
+fn files_of_other_tools_get_one_dialect_line_on_stderr() {
+    let ws = Workspace::new("### Ping\n# @sleep 10\nGET {{host}}/ping\n");
+
+    let out = ws.relay(&["send", "api.http", "--env", "local"]);
+
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        stderr(&out),
+        "api.http: looks like httpYac, 1 hint, run `relay check api.http` for details\n"
+    );
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("looks like"));
+}

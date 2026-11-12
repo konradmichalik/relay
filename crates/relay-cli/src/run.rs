@@ -15,7 +15,9 @@ use relay_core::runner::{
     collect_http_files,
 };
 use relay_core::spec::Spec;
+use relay_core::syntax::parse_file;
 
+use crate::commands::dialect_summary;
 use crate::log::LogLevel;
 use crate::output::View;
 use crate::style::Style;
@@ -103,6 +105,11 @@ fn parse_variable(raw: &str) -> Result<(String, String), String> {
 }
 
 pub fn execute(args: &RunArgs, style: Style) -> u8 {
+    let dialects = if args.json {
+        String::new()
+    } else {
+        dialect_lines(&args.paths, style)
+    };
     let spec = match &args.spec {
         Some(path) => match crate::commands::spec::load(path, args.allow_outside_workspace) {
             Ok(spec) => Some(spec),
@@ -111,7 +118,7 @@ pub fn execute(args: &RunArgs, style: Style) -> u8 {
         None => None,
     };
     match run(args, spec) {
-        Ok(summary) => finish(args, &summary, style),
+        Ok(summary) => finish(args, &summary, &dialects, style),
         Err(error) => {
             eprintln!("relay: {error}");
             exit_code_for(&error)
@@ -217,7 +224,24 @@ fn workspace_root(first: &Path) -> PathBuf {
         .map_or(start.clone(), Path::to_path_buf)
 }
 
-fn finish(args: &RunArgs, summary: &RunSummary, style: Style) -> u8 {
+/// One line per file that looks written for another tool, for the human output only:
+/// JSON and `JUnit` stay as `ijhttp` would write them.
+fn dialect_lines(paths: &[PathBuf], style: Style) -> String {
+    let Ok(files) = collect_http_files(paths) else {
+        return String::new();
+    };
+    let mut out = String::new();
+    for line in files.iter().filter_map(|path| {
+        let text = std::fs::read_to_string(path).ok()?;
+        dialect_summary(&path.display().to_string(), &parse_file(path, &text))
+    }) {
+        out.push_str(&style.dim(&line));
+        out.push('\n');
+    }
+    out
+}
+
+fn finish(args: &RunArgs, summary: &RunSummary, dialects: &str, style: Style) -> u8 {
     if let Some(format) = args.report
         && let Err(error) = write_report(&args.report_dir, format, summary)
     {
@@ -231,7 +255,7 @@ fn finish(args: &RunArgs, summary: &RunSummary, style: Style) -> u8 {
             style,
             log: args.log_level,
         };
-        let mut text = output::human(summary, view);
+        let mut text = format!("{dialects}{}", output::human(summary, view));
         if let Some(format) = args.report {
             let path = args.report_dir.join(report_name(format));
             let _ = writeln!(text, "Report: {}", path.display());

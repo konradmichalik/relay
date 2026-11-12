@@ -178,6 +178,7 @@ fn write_error(
                 kind: &error.kind,
                 message: without_line(&error.message),
                 severity: relay_core::Severity::Error,
+                help: None,
             },
             style,
         );

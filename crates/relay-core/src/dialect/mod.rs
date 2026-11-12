@@ -59,10 +59,18 @@
 //! Client, where they come from; one without signals is
 //! [`Dialect::JetBrains`].
 //!
-//! Environment files (`settings.json`, `.env`, `httpyac.config.js`) are not
-//! inspected: relay, like `ijhttp`, reads only `http-client.env.json` and
-//! `http-client.private.env.json`.
+//! Environment files of the other tools (`.vscode/settings.json` with
+//! `rest-client.environmentVariables`, `.env` for `$dotenv`,
+//! `httpyac.config.js`, `.httpyac.json`, `.httpyac.js`) are never read for
+//! their values: relay, like `ijhttp`, reads only `http-client.env.json` and
+//! `http-client.private.env.json`. [`foreign_env_files`] only says that one
+//! exists, so `relay check` can name the env files of the `JetBrains` client to move it into.
+//!
+//! A hint on the span of an error or warning is folded into it by
+//! [`explain`], so a line is reported once.
 
+mod env_files;
+mod explain;
 mod hint;
 mod lines;
 mod refs;
@@ -74,6 +82,8 @@ use crate::diagnostic::{Diagnostic, DiagnosticKind, Severity};
 use crate::span::LineIndex;
 use crate::syntax::ParsedFile;
 
+pub use env_files::{ForeignEnvFile, foreign_env_files};
+pub use explain::{Explained, explain};
 pub use hint::DialectHint;
 use hint::Origin;
 

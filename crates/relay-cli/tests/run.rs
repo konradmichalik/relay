@@ -684,3 +684,43 @@ fn ijhttp_flag_spellings_are_accepted() {
     );
     assert!(ws.path().join("reports/report.xml").exists());
 }
+
+const HTTPYAC: &str = "### Ping\n# @sleep 10\nGET {{host}}/ping\n";
+
+#[test]
+fn files_of_other_tools_get_one_dialect_line_in_human_output() {
+    let ws = Workspace::new(HTTPYAC);
+
+    let out = ws.relay(&[
+        "run",
+        "api.http",
+        "--env",
+        "local",
+        "--report",
+        "junit",
+        "--report-dir",
+        "out",
+    ]);
+
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.contains("looks like"))
+            .collect::<Vec<_>>(),
+        vec!["api.http: looks like httpYac, 1 hint, run `relay check api.http` for details"],
+        "{text}"
+    );
+    let junit = std::fs::read_to_string(ws.report("report.xml")).expect("junit");
+    assert!(!junit.contains("looks like"), "{junit}");
+}
+
+#[test]
+fn json_output_has_no_dialect_line() {
+    let ws = Workspace::new(HTTPYAC);
+
+    let out = ws.relay(&["run", "api.http", "--env", "local", "--json"]);
+
+    let _: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json only");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("looks like"));
+}

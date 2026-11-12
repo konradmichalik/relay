@@ -13,6 +13,8 @@ pub struct Located<'a> {
     pub kind: &'a str,
     pub message: &'a str,
     pub severity: Severity,
+    /// Shown below the snippet, such as the dialect hint that explains an error.
+    pub help: Option<String>,
 }
 
 /// The rendered report, ending with a newline.
@@ -29,10 +31,13 @@ pub fn render(located: &Located<'_>, style: Style) -> String {
     };
     let start = located.span.start.offset.min(located.source.len());
     let len = located.span.len().min(located.source.len() - start);
-    let diagnostic = MietteDiagnostic::new(located.message.to_owned())
+    let mut diagnostic = MietteDiagnostic::new(located.message.to_owned())
         .with_code(located.kind.to_owned())
         .with_severity(severity)
         .with_label(LabeledSpan::at(start..start + len, "here"));
+    if let Some(help) = &located.help {
+        diagnostic = diagnostic.with_help(help.clone());
+    }
     let report = miette::Report::new(diagnostic)
         .with_source_code(NamedSource::new(located.file, located.source.to_owned()));
     let mut out = String::new();
@@ -65,6 +70,7 @@ mod tests {
                 kind: "resolve.missing_variable",
                 message: "variable missing is not defined",
                 severity: Severity::Error,
+                help: None,
             },
             Style {
                 color: false,

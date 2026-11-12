@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::diagnostic::{Diagnostic, Severity};
-use crate::dialect::{Dialect, analyze};
+use crate::diagnostic::Severity;
+use crate::dialect::{Dialect, Explained, analyze, explain};
 use crate::syntax::{Request, RequestStatus, parse_file};
 
 /// What the sidebar and the editor gutter show for one file.
@@ -14,7 +14,8 @@ pub struct FileOutline {
     pub request_count: usize,
     pub diagnostic_count: usize,
     pub requests: Vec<RequestOutline>,
-    /// Parse diagnostics and dialect hints, in source order, for editor markers.
+    /// Parse diagnostics and dialect hints, in source order, for editor markers. A hint on the
+    /// span of a parse diagnostic is folded into that diagnostic's message instead.
     pub diagnostics: Vec<OutlineDiagnostic>,
     /// The tool the file appears to be written for; hints explain the lines that do not port.
     pub dialect: Dialect,
@@ -73,22 +74,22 @@ pub fn outline(path: &Path, text: &str) -> FileOutline {
     let parsed = parse_file(path, text);
     let requests: Vec<_> = parsed.requests.iter().map(request_outline).collect();
     let report = analyze(&parsed);
-    let mut diagnostics: Vec<_> = parsed.diagnostics.iter().chain(&report.hints).collect();
-    diagnostics.sort_by_key(|d| d.span.start.offset);
+    let diagnostics = explain(parsed.diagnostics.clone(), report.hints);
     FileOutline {
         path: path.to_path_buf(),
         request_count: requests.len(),
         diagnostic_count: diagnostics.len(),
         requests,
-        diagnostics: diagnostics.into_iter().map(outline_diagnostic).collect(),
+        diagnostics: diagnostics.iter().map(outline_diagnostic).collect(),
         dialect: report.dialect,
     }
 }
 
-fn outline_diagnostic(diagnostic: &Diagnostic) -> OutlineDiagnostic {
+fn outline_diagnostic(explained: &Explained) -> OutlineDiagnostic {
+    let diagnostic = &explained.diagnostic;
     OutlineDiagnostic {
         kind: diagnostic.kind.code(),
-        message: diagnostic.message.clone(),
+        message: explained.full_message(),
         line: diagnostic.span.start.line,
         span: ByteSpan {
             start: diagnostic.span.start.offset,

@@ -119,6 +119,8 @@ Heuristics, because nothing runs:
 
 A file that uses syntax of the VS Code REST Client or httpYac gets a line `api.http: looks like httpYac (lines 3, 9)` (or `VS Code REST Client`, or both) and one diagnostic per line that runs differently in IntelliJ, `ijhttp` and relay. Each says what the other tools do and, where one exists, the JetBrains spelling, for example `{{$guid}}` to `{{$uuid}}`, `{{$processEnv NAME}}` to `{{$env.NAME}}` and `{{login.response.body.$.token}}` to `client.global.set` in the response handler of `login`. Hints never change the exit code and are counted separately in the summary (`2 requests, 0 errors, 1 warning, 1 hint`).
 
+When another diagnostic starts on the same span, such as `resolve.unsupported_variable` on `{{$guid}}` or `resolve.missing_variable` on `{{login.token}}`, the line is reported once: the error keeps its kind and severity, and the hint follows as its help (`  help dialect.rest_client.guid: …` below the line, `help:` in the snippet). The app's outline does the same and appends the hint to the message.
+
 Severity `warning` marks lines that are sent differently without any other diagnostic (`??` assertions and `{{ }}` script blocks sent as body text, `<@` file bodies, GraphQL bodies, `@ref`, `@import`, `@loop`, `@disabled`, `@no-reject-unauthorized`); severity `hint` marks lines that another diagnostic already reports or that only lose a convenience (`@note`, `@prompt`, httpYac metadata such as `@title`).
 
 | Code | Line | JetBrains equivalent |
@@ -149,7 +151,17 @@ Severity `warning` marks lines that are sent differently without any other diagn
 | `dialect.httpyac.metadata` | `# @title`, `# @sleep`, `# @jwt` and other httpYac metadata | `### title` for `@title`, else none |
 | `dialect.httpyac.graphql_body` | a body starting with `query`, `mutation` or `fragment` | `GRAPHQL <url>` or a JSON body |
 
-Environment files of the other tools (`rest-client.environmentVariables` in `settings.json`, `.env`, `httpyac.config.js`) are not read; move their values into `http-client.env.json` and `http-client.private.env.json`.
+Environment files of the other tools are never read for their values; relay, like `ijhttp`, reads only `http-client.env.json` and `http-client.private.env.json`. `relay check` names the ones it finds in a note, one line each, for example `.vscode/settings.json: note dialect.rest_client.env_file …`:
+
+| Code | File |
+|---|---|
+| `dialect.rest_client.env_file` | `.vscode/settings.json` in the workspace root with a `rest-client.environmentVariables` key |
+| `dialect.rest_client.dotenv_file` | `.env` next to a checked file that uses `{{$dotenv NAME}}` |
+| `dialect.httpyac.env_file` | `httpyac.config.js`, `.httpyac.json` or `.httpyac.js` in the workspace root |
+
+Notes are not counted in the summary and never change the exit code.
+
+In `relay run` and `relay send`, a `.http` file that looks written for another tool gets one line instead of its hints, ``api.http: looks like httpYac, 3 hints, run `relay check api.http` for details``: `run` prints it above its human output, `send` on stderr. `run --json` and the `--report` files never contain it.
 
 ### Spec hints
 
