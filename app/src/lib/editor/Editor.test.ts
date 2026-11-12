@@ -154,6 +154,26 @@ describe('Editor reveal and cursor', () => {
     expect(view.hasFocus).toBe(true);
   });
 
+  it('shows the focus ring after a reveal from the keyboard, not from a click elsewhere', async () => {
+    const { container, rerender } = setup();
+    const editor = container.querySelector('.editor');
+    window.dispatchEvent(new PointerEvent('pointerdown'));
+    await rerender({ reveal: { index: 1, seq: 1 } });
+    await settle();
+    expect(editor?.classList.contains('keyboard')).toBe(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await settle();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await rerender({ reveal: { index: 0, seq: 2 } });
+    await settle();
+    expect(editor?.classList.contains('keyboard')).toBe(true);
+  });
+
+  it('wraps long lines so the send button stays in view', () => {
+    const { container } = setup();
+    expect(container.querySelector('.cm-content')?.classList.contains('cm-lineWrapping')).toBe(true);
+  });
+
   it('repeats the same index with a new seq', async () => {
     const { view, rerender } = setup();
     await rerender({ reveal: { index: 0, seq: 1 } });

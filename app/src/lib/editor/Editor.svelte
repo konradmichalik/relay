@@ -52,7 +52,9 @@
   let host: HTMLDivElement;
   let view: EditorView | undefined = $state();
   let keyboardFocus = $state(false);
-  let pointerDown = false;
+  // The last input anywhere in the window: focus that follows a click (here, in the sidebar or the
+  // palette) shows the caret only, focus that follows a key shows the ring.
+  let lastInput: 'keyboard' | 'pointer' = 'pointer';
   let reportedActive: number | null | undefined;
   let reportedCursor = '';
   let revealedSeq: number | undefined;
@@ -86,16 +88,17 @@
         if (update.docChanged && !update.transactions.some((tr) => tr.annotation(external))) {
           onChange(update.state.doc.toString());
         }
-        if (update.focusChanged) {
-          keyboardFocus = update.view.hasFocus && !pointerDown;
-          pointerDown = false;
-        }
         reportActive(update.state);
         reportCursor(update.state);
       }),
+      EditorView.lineWrapping,
       EditorView.domEventHandlers({
-        mousedown: () => {
-          pointerDown = true;
+        focus: () => {
+          keyboardFocus = lastInput === 'keyboard';
+          return false;
+        },
+        blur: () => {
+          keyboardFocus = false;
           return false;
         },
       }),
@@ -144,7 +147,15 @@
     });
     view = created;
     reportCursor(created.state);
-    return () => created.destroy();
+    const pointer = () => (lastInput = 'pointer');
+    const keyboard = () => (lastInput = 'keyboard');
+    window.addEventListener('pointerdown', pointer, true);
+    window.addEventListener('keydown', keyboard, true);
+    return () => {
+      window.removeEventListener('pointerdown', pointer, true);
+      window.removeEventListener('keydown', keyboard, true);
+      created.destroy();
+    };
   });
 
   // A new file starts with a fresh state, so undo history never crosses files.
