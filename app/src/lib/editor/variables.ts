@@ -35,7 +35,7 @@ const kindKeys: Record<VariableSourceKind, MessageKey> = {
   privateEnv: 'editor.variable.kind.privateEnv',
   dynamic: 'editor.variable.kind.dynamic',
   processEnv: 'editor.variable.kind.processEnv',
-  request: 'editor.variable.kind.request',
+  preRequest: 'editor.variable.kind.preRequest',
 };
 
 /** One line per source, as on the Variables board: `Env file · http-client.env.json › local, line 3`. */

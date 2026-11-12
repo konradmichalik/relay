@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlannedRequest, RequestResult, RunSummary } from '../ipc/contract';
 import { applyEvent, refusedView, startView, type RunView } from '../state/runner';
 import type { RunnerPanelProps } from '../views';
 import RunnerPanel from './RunnerPanel.svelte';
 
-const planned = (id: string, name: string | null, file = 'catalog.http'): PlannedRequest => ({ id, file, line: id.length, name });
+const planned = (id: string, name: string | null, file = 'catalog.http'): PlannedRequest => ({ id, file, line: id.length, name, method: 'GET' });
 const result = (p: PlannedRequest, patch: Partial<RequestResult> = {}): RequestResult => ({
   ...p,
   request: { method: 'GET', url: 'http://127.0.0.1:8787/catalog/books' },
@@ -48,6 +48,8 @@ function renderPanel(run: RunView, overrides: Partial<RunnerPanelProps> = {}) {
     run,
     bail: false,
     onBail: vi.fn(),
+    failuresOnly: false,
+    onFailuresOnly: vi.fn(),
     requestFor: () => null,
     onBack: vi.fn(),
     onCancel: vi.fn(),
@@ -77,6 +79,13 @@ describe('RunnerPanel while running', () => {
     expect(props.onCancel).toHaveBeenCalledOnce();
     expect(statusLive()).toBe('Running catalog.http');
   });
+
+  it('shows the method from the plan before any outline is loaded', () => {
+    const post = { ...planned('shelves/shelves.http#Create', 'Create a shelf', 'shelves/shelves.http'), method: 'POST' };
+    renderPanel({ ...applyEvent(START, { type: 'runStarted', requests: [LIST, post] }, 1), runId: 'run-1' }, { requestFor: () => null });
+    const methods = [...document.querySelectorAll('.method')].map((method) => method.textContent?.trim());
+    expect(methods).toEqual(['GET', 'POST']);
+  });
 });
 
 describe('RunnerPanel after the run', () => {
@@ -99,9 +108,12 @@ describe('RunnerPanel after the run', () => {
     expect(screen.getByText('List books works')).toBeTruthy();
   });
 
-  it('filters to failures only', async () => {
-    renderPanel(finished());
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Failures only' }));
+  it('filters to failures only, a choice the runner keeps across reopening', async () => {
+    const props = renderPanel(finished(), { failuresOnly: true });
+    const filter = screen.getByRole('checkbox', { name: 'Failures only' }) as HTMLInputElement;
+    expect(filter.checked).toBe(true);
+    await fireEvent.click(filter);
+    expect(props.onFailuresOnly).toHaveBeenCalledWith(false);
     expect(screen.queryByRole('button', { name: /List books, passed/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Missing book, failed/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Unreachable mirror, error/ })).toBeTruthy();
@@ -111,8 +123,10 @@ describe('RunnerPanel after the run', () => {
     let view = applyEvent(START, { type: 'runStarted', requests: [LIST] }, 1);
     view = applyEvent(view, { type: 'requestFinished', result: result(LIST) }, 2);
     renderPanel({ ...applyEvent(view, { type: 'runFinished', summary: summary(0) }, 3), runId: 'run-2' });
+    expect(screen.queryByText('No failures in this run.')).toBeNull();
+    cleanup();
+    renderPanel({ ...applyEvent(view, { type: 'runFinished', summary: summary(0) }, 3), runId: 'run-2' }, { failuresOnly: true });
     expect(screen.getByRole('button', { name: 'Re-run failed' }).hasAttribute('disabled')).toBe(true);
-    await fireEvent.click(screen.getByRole('checkbox', { name: 'Failures only' }));
     expect(screen.getByText('No failures in this run.')).toBeTruthy();
   });
 

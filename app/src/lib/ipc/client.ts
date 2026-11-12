@@ -76,6 +76,7 @@ export const tauriIpc: Ipc = {
   localIjhttp: () => invoke('local_ijhttp'),
   specs: () => invoke('specs'),
   matchRequests: (query) => invoke('match_requests', { query }),
+  specCoverage: (query) => invoke('spec_coverage', { query }),
   chooseOperation: (choice) => invoke('choose_operation', { choice }),
   operationDocs: (operation) => invoke('operation_docs', { operation }),
   addRemoteSpec: (url) => invoke('add_remote_spec', { url }),

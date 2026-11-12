@@ -11,22 +11,30 @@
   import { onMount } from 'svelte';
   import { t } from '../i18n';
   import { bodyHover, bodySchema, type BodySchema } from './bodyHover';
+  import { deviationHighlight, revealPointer, type BodyDeviation } from './deviations';
 
   let {
     text,
     language,
     wrap = false,
     schema = null,
+    deviations = [],
+    reveal = null,
   }: {
     text: string;
     language: 'json' | 'plain';
     wrap?: boolean;
     /** The documented schema of a JSON body: hover and ⌘I describe its keys (concept §7.4). */
     schema?: BodySchema | null;
+    /** Schema deviations of a JSON body, underlined at their JSON pointer. */
+    deviations?: BodyDeviation[];
+    /** Selects the field of `pointer`; a new `seq` reveals the same pointer again. */
+    reveal?: { pointer: string; seq: number } | null;
   } = $props();
 
   // The docs arrive after the body, so the schema is swapped in without rebuilding the view.
   const documented = new Compartment();
+  const deviating = new Compartment();
 
   let host: HTMLDivElement;
   let view: EditorView | null = null;
@@ -104,6 +112,8 @@
     '.rl-field-type': { fontFamily: 'var(--font-code)', fontSize: 'var(--text-s)', color: 'var(--text)' },
     '.rl-field-text': { color: 'var(--text)' },
     '.rl-field-source': { fontSize: 'var(--text-s)', color: 'var(--muted)' },
+    // Wavy underline plus the message as title: deviations are not marked by colour alone.
+    '.rl-deviation': { textDecoration: 'underline wavy', textUnderlineOffset: '3px', textDecorationColor: 'var(--warn-text)' },
     // Dotted underline, not colour: undocumented keys stay recognisable in forced colours too.
     '.rl-undocumented': { textDecoration: 'underline dotted', textUnderlineOffset: '3px', textDecorationColor: 'var(--muted)' },
     '.cm-panel.cm-search [name=close]': { position: 'static', order: '99', padding: '0 4px', color: 'var(--muted)', fontSize: 'var(--text-m)' },
@@ -145,6 +155,7 @@
         syntaxHighlighting(highlight),
         bodyHover(),
         documented.of(bodySchema.of(schema)),
+        deviating.of(deviationHighlight(deviations)),
         codeFolding(),
         foldGutter({
           markerDOM: (open) => {
@@ -168,6 +179,16 @@
   $effect(() => {
     const next = schema;
     if (view && language === 'json') view.dispatch({ effects: documented.reconfigure(bodySchema.of(next)) });
+  });
+
+  $effect(() => {
+    const next = deviations;
+    if (view && language === 'json') view.dispatch({ effects: deviating.reconfigure(deviationHighlight(next)) });
+  });
+
+  $effect(() => {
+    const target = reveal;
+    if (view && target && language === 'json') revealPointer(view, target.pointer);
   });
 
   $effect(() => {

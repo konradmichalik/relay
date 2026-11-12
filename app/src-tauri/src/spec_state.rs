@@ -8,15 +8,15 @@ use std::sync::Arc;
 
 use relay_core::Severity;
 use relay_core::spec::{
-    LoadOptions, MediaType, Operation, Spec, SpecDiagnostic, SpecMatch, detect, load_bytes,
-    load_file, sniff,
+    CoverageRequest, LoadOptions, MediaType, Operation, Spec, SpecDiagnostic, SpecMatch, coverage,
+    detect, load_bytes, load_file, sniff,
 };
 use relay_core::workspace::ContentHash;
 
 use crate::dto_spec::{
-    MatchResult, OperationDocs, OperationRef, ProblemSeverity, RequestSpecMatch, SpecEndpoint,
-    SpecLocation, SpecMediaType, SpecOverview, SpecParameter, SpecProblem, SpecRequestBody,
-    SpecResponse, SpecSource, SpecState, SpecSummary,
+    MatchResult, OperationDocs, OperationRef, ProblemSeverity, RequestSpecMatch, SpecCoverage,
+    SpecEndpoint, SpecLocation, SpecMediaType, SpecOverview, SpecParameter, SpecProblem,
+    SpecRequestBody, SpecResponse, SpecSource, SpecState, SpecSummary,
 };
 use crate::settings::RemoteSpec;
 use crate::state::{WorkspaceState, lock};
@@ -70,6 +70,31 @@ impl SpecIndex {
 
     pub fn find(&self, id: &str) -> Option<&LoadedSpec> {
         self.specs.iter().find(|loaded| loaded.id == id)
+    }
+
+    /// `relay_core::spec::coverage` of every ready spec, summed; an ambiguous request counts
+    /// for each candidate, as in `relay spec coverage`.
+    pub fn coverage(&self, requests: &[CoverageRequest]) -> SpecCoverage {
+        self.ready().fold(
+            SpecCoverage {
+                covered: 0,
+                total: 0,
+                uncovered: Vec::new(),
+            },
+            |sum, (id, spec)| {
+                let found = coverage(spec, requests.iter().cloned());
+                let uncovered = found
+                    .operations
+                    .iter()
+                    .filter(|op| op.requests.is_empty())
+                    .map(|op| endpoint(id, &spec.operations[op.operation]));
+                SpecCoverage {
+                    covered: sum.covered + found.covered(),
+                    total: sum.total + found.total(),
+                    uncovered: sum.uncovered.into_iter().chain(uncovered).collect(),
+                }
+            },
+        )
     }
 }
 

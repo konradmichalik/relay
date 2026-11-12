@@ -45,7 +45,7 @@ describe('Settings › General › Updates', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^relay 0\.2\.0 is available\. Last checked .+\.$/));
     await fireEvent.click(screen.getByRole('button', { name: 'Open release page' }));
-    expect(openLink).toHaveBeenCalledWith('changelog');
+    expect(openLink).toHaveBeenCalledWith({ release: '0.2.0' });
   });
 
   it('shows why Check now failed', async () => {
@@ -84,7 +84,7 @@ describe('update toast at launch', () => {
     await waitFor(() => expect(region.textContent).toContain('relay 0.2.0 is available'));
     expect(region.getAttribute('aria-live')).toBe('polite');
     await fireEvent.click(screen.getByRole('button', { name: 'Open release page' }));
-    expect(openLink).toHaveBeenCalledWith('changelog');
+    expect(openLink).toHaveBeenCalledWith({ release: '0.2.0' });
     expect(app.toasts.items).toEqual([]);
   });
 

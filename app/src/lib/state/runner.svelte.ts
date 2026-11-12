@@ -24,6 +24,8 @@ export class RunnerStore {
   open = $state(false);
   /** "Stop at first failure", passed as `bail` to every run. */
   bail = $state(false);
+  /** "Failures only" in the results; kept like `bail` while the window is open. */
+  failuresOnly = $state(false);
   testing = $state(false);
   #seq = 0;
 
@@ -184,7 +186,7 @@ export class RunnerStore {
     this.open = true;
   }
 
-  /** Methods of the rows come from the outlines of their files. */
+  /** URLs of rows not sent yet come from the outlines of their files; methods come with the plan. */
   #loadOutlines(planned: readonly PlannedRequest[]): void {
     const files = new Set(planned.map((request) => request.file));
     for (const relative of files) {

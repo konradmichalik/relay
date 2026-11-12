@@ -9,7 +9,9 @@ use std::time::Duration;
 use relay_core::engine::{Engine, HttpEngine};
 use relay_core::paths::replace_file;
 use relay_core::runner::{CancelToken, RequestTarget, request_targets};
-use relay_core::spec::load_bytes;
+use relay_core::spec::{coverage_requests, load_bytes};
+use relay_core::syntax::parse_file;
+use relay_core::workspace::scan;
 use relay_core::{RequestOptions, ResolvedRequest};
 use tauri::{AppHandle, Emitter, State};
 
@@ -19,7 +21,8 @@ use super::workspace::inside_workspace;
 use crate::dto::CommandError;
 use crate::dto_spec::{
     AskServerQuery, AskServerResult, OperationChoice, OperationDocs, OperationRef,
-    RequestSpecMatch, SpecEvent, SpecMatchQuery, SpecOverview, SpecSource, SpecSummary,
+    RequestSpecMatch, SpecCoverage, SpecCoverageQuery, SpecEvent, SpecMatchQuery, SpecOverview,
+    SpecSource, SpecSummary,
 };
 use crate::dto_wave3::relative;
 use crate::settings::{RemoteSpec, WorkspaceConfig};
@@ -113,6 +116,59 @@ fn targets(
         .unwrap_or_default();
     request_targets(&options, &globals, path, text)
         .map_err(|error| CommandError::new(error.kind(), error.to_string()))
+}
+
+#[tauri::command]
+pub async fn spec_coverage(
+    state: State<'_, AppState>,
+    query: SpecCoverageQuery,
+) -> Result<SpecCoverage, CommandError> {
+    coverage_in(&state, &query)
+}
+
+/// Every `.http` file of the workspace as saved, resolved with the environment, env files,
+/// trust and the window's globals like `matchRequests`, matched against every ready spec.
+pub fn coverage_in(
+    state: &AppState,
+    query: &SpecCoverageQuery,
+) -> Result<SpecCoverage, CommandError> {
+    let workspace = open_workspace(state)?;
+    if lock(&workspace.specs).ready().next().is_none() {
+        return Ok(lock(&workspace.specs).coverage(&[]));
+    }
+    let options = run_options(
+        &workspace,
+        query.environment.clone(),
+        &CancelToken::default(),
+    );
+    let without_environment = run_options(&workspace, None, &CancelToken::default());
+    let globals = workspace
+        .session
+        .try_lock()
+        .map(|session| session.globals().clone())
+        .unwrap_or_default();
+    let mut requests = Vec::new();
+    for file in scan(&workspace.root).files {
+        // A file whose env files lack the environment, or are broken, still counts with its
+        // written URLs (`template_url`); an unreadable file has no requests to count.
+        let Ok(text) = std::fs::read_to_string(&file.path) else {
+            continue;
+        };
+        let Ok(mut ctx) = options
+            .context(&file.path)
+            .or_else(|_| without_environment.context(&file.path))
+        else {
+            continue;
+        };
+        ctx.globals.clone_from(&globals);
+        let display = relative(&file.path, &workspace.root);
+        requests.extend(coverage_requests(
+            &parse_file(&file.path, &text),
+            &display,
+            &ctx,
+        ));
+    }
+    Ok(lock(&workspace.specs).coverage(&requests))
 }
 
 #[tauri::command]

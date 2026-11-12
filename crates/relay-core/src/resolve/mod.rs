@@ -262,7 +262,9 @@ pub enum VariableSource {
     Auth {
         id: String,
     },
-    /// Set by a pre-request handler with `request.variables.set`.
+    /// Set by a pre-request handler with `request.variables.set`; in an [`Explanation`], also a
+    /// `client.global.set` of the request's own handlers
+    /// ([`Explanation::with_handler_names`]).
     Request,
 }
 

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use crate::auth;
 use crate::diagnostic::DiagnosticKind;
+use crate::script::Assigned;
 use crate::span::{Position, Span};
 use crate::syntax::{ParsedFile, VariableRef};
 
@@ -29,6 +30,61 @@ pub struct Explanation {
     pub overrides: Vec<VariableSource>,
     /// `$env.NAME` that the workspace's trust does not allow.
     pub blocked_by_trust: bool,
+}
+
+impl Explanation {
+    /// Adds the names the request's pre-request handlers set, read from their text without
+    /// running them ([`crate::script::assigned_names`]), as [`VariableSource::Request`]: a
+    /// `request.variables.set` name above in-place variables, a `client.global.set` name below
+    /// them and above every other source. When a handler decides, the value is unknown before
+    /// sending.
+    #[must_use]
+    pub fn with_handler_names(self, assigned: &Assigned) -> Self {
+        if self.name.starts_with('$') && !self.name.starts_with("$.") {
+            return self;
+        }
+        let Some(root) = expr::parse(&self.name).map(|expr| expr.root) else {
+            return self;
+        };
+        let sets = |names: &[String]| names.contains(&root);
+        let sources: Vec<VariableSource> =
+            self.source.iter().chain(&self.overrides).cloned().collect();
+        let at = if sets(&assigned.request_variables) {
+            sources
+                .iter()
+                .take_while(|s| matches!(s, VariableSource::Once))
+                .count()
+        } else if sets(&assigned.globals) {
+            sources
+                .iter()
+                .take_while(|s| {
+                    matches!(
+                        s,
+                        VariableSource::Once
+                            | VariableSource::Request
+                            | VariableSource::InPlace { .. }
+                    )
+                })
+                .count()
+        } else {
+            return self;
+        };
+        if sources.contains(&VariableSource::Request) {
+            return self;
+        }
+        let mut ordered = sources;
+        ordered.insert(at, VariableSource::Request);
+        let decided = at == 0;
+        let mut ordered = ordered.into_iter();
+        Self {
+            source: ordered.next(),
+            overrides: ordered.collect(),
+            value: if decided { None } else { self.value },
+            masked: !decided && self.masked,
+            blocked_by_trust: !decided && self.blocked_by_trust,
+            name: self.name,
+        }
+    }
 }
 
 /// Explains the reference of `file` that contains `offset` (its braces included, or right

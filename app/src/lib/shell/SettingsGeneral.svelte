@@ -100,7 +100,8 @@
         {t('settings.updates.now')}
       </button>
       {#if settings.update?.kind === 'available'}
-        <button type="button" onclick={() => void settings.openLink('changelog')}>{t('updates.open')}</button>
+        {@const version = settings.update.version}
+        <button type="button" onclick={() => void settings.openLink({ release: version })}>{t('updates.open')}</button>
       {/if}
     </div>
     <p class="status" role="status">{updateText(settings.update, settings.checkingUpdates)}</p>

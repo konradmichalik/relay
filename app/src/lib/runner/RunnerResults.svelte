@@ -36,7 +36,7 @@
     const outline = requestFor(row.planned);
     const url = row.result?.request?.url ?? outline?.url ?? null;
     const label = row.planned.name ?? (url ? requestPath(url) : `#${row.planned.line}`);
-    return { method: row.result?.request?.method ?? outline?.method ?? null, label, url };
+    return { method: row.result?.request?.method ?? row.planned.method ?? outline?.method ?? null, label, url };
   }
 </script>
 

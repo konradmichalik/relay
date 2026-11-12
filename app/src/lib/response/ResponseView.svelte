@@ -30,6 +30,13 @@
 
   const id = $props.id();
   let timingOpen = $state(false);
+  // The deviation the schema line asked to show; `seq` repeats a jump to the same field.
+  let reveal = $state<{ pointer: string; seq: number } | null>(null);
+  const deviations = $derived(shown.schema?.deviations ?? []);
+  $effect(() => {
+    void shown.bodyUrl;
+    reveal = null;
+  });
   const look = $derived(shown.error ? errorLook(shown.error, shown.url) : null);
   const scriptLocation = $derived.by(() => {
     const where = shown.error?.location;
@@ -125,12 +132,19 @@
     bodyTruncated={shown.bodyTruncated}
     onSave={save}
     {spec}
+    {deviations}
+    {reveal}
   />
 {:else}
   <div class="spacer"></div>
 {/if}
 
-<SchemaLine schema={shown.schema} status={shown.status} onInsertCheck={onInsertSchemaCheck} />
+<SchemaLine
+  schema={shown.schema}
+  status={shown.status}
+  onInsertCheck={onInsertSchemaCheck}
+  onReveal={shown.status !== null ? (pointer) => (reveal = { pointer, seq: (reveal?.seq ?? 0) + 1 }) : undefined}
+/>
 <ChecksLine checks={shown.checks} globalsSet={shown.globalsSet} />
 
 <style>

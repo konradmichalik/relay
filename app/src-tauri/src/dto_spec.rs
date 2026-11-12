@@ -65,6 +65,19 @@ pub struct SpecEndpoint {
     pub deprecated: bool,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpecCoverageQuery {
+    pub environment: Option<String>,
+}
+
+/// "N of M endpoints have requests" over every ready spec, and the operations without one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SpecCoverage {
+    pub covered: usize,
+    pub total: usize,
+    pub uncovered: Vec<SpecEndpoint>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpecOverview {

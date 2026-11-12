@@ -58,7 +58,23 @@ export interface ExplainInput {
   trusted: boolean;
 }
 
-/** Precedence as in relay-core: inline, global, private env, public env. */
+/** Literal names the inline pre-request handlers of the block around `offset` set (`script::assigned_names`). */
+function handlerNames(text: string, offset: number): { variables: Set<string>; globals: Set<string> } {
+  const variables = new Set<string>();
+  const globals = new Set<string>();
+  const before = new TextDecoder().decode(new TextEncoder().encode(text).slice(0, offset));
+  const start = before.lastIndexOf('\n###') + 1;
+  const next = text.indexOf('\n###', before.length);
+  const block = text.slice(start, next < 0 ? text.length : next);
+  for (const [, code] of block.matchAll(/^<\s*\{%([\s\S]*?)%\}/gm)) {
+    for (const [, call, single, double] of code.matchAll(/(request\.variables|client\.global)\.set\(\s*(?:'([^']*)'|"([^"]*)")/g)) {
+      (call === 'request.variables' ? variables : globals).add(single ?? double);
+    }
+  }
+  return { variables, globals };
+}
+
+/** Precedence as in relay-core: set by the pre-request handler (request variables), inline, set by the handler (globals), global, private env, public env. */
 export function explainMock(input: ExplainInput): VariableInfo | null {
   const name = referenceAt(input.text, input.offset);
   if (name === null) return null;
@@ -71,15 +87,20 @@ export function explainMock(input: ExplainInput): VariableInfo | null {
   const privateValues = env === null ? {} : (MOCK_PRIVATE_ENV[env] ?? {});
   const publicValues = env === null ? {} : (MOCK_PUBLIC_ENV[env] ?? {});
   const envSource = (kind: 'privateEnv' | 'publicEnv', file: string) => ({ kind, file, environment: env, line: null });
-  const candidates: { value: string; source: VariableSource }[] = [
+  const handler = handlerNames(input.text, input.offset);
+  const root = name.split(/[.[]/)[0];
+  const setByHandler = (set: Set<string>) => (set.has(root) ? { value: null, source: plain('preRequest') } : null);
+  const candidates: { value: string | null; source: VariableSource }[] = [
+    setByHandler(handler.variables),
     inlineSource(input.text, name, input.file),
+    handler.variables.has(root) ? null : setByHandler(handler.globals),
     input.globals.has(name) ? { value: input.globals.get(name) ?? '', source: plain('global') } : null,
     name in privateValues ? { value: privateValues[name], source: envSource('privateEnv', PRIVATE_FILE) } : null,
     name in publicValues ? { value: publicValues[name], source: envSource('publicEnv', PUBLIC_FILE) } : null,
   ].filter((candidate) => candidate !== null);
   const [winner, ...rest] = candidates;
   if (!winner) return info;
-  const secret = winner.source.kind === 'privateEnv' || Object.values(privateValues).includes(winner.value);
+  const secret = winner.source.kind === 'privateEnv' || (winner.value !== null && Object.values(privateValues).includes(winner.value));
   return {
     ...info,
     value: secret ? MASK : winner.value,

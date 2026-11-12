@@ -101,6 +101,8 @@ export interface PlannedRequest {
   file: string;
   line: number;
   name: string | null;
+  /** Upper case as written; `null` for a parse error. */
+  method: string | null;
 }
 
 export interface Timings {
@@ -270,7 +272,7 @@ export type VariableSourceKind =
   | 'privateEnv'
   | 'dynamic' // `$uuid`, `$timestamp`, …
   | 'processEnv' // `$env.NAME`, needs workspace trust
-  | 'request'; // `{{request.…}}` style references resolved at send time
+  | 'preRequest'; // set by a pre-request handler of the block (read from its text, not run); value unknown before sending
 
 export interface VariableSource {
   kind: VariableSourceKind;
@@ -284,7 +286,7 @@ export interface VariableSource {
 /** What `{{name}}` resolves to, for the hover popover and ⌘I (concept §6.3). */
 export interface VariableInfo {
   name: string;
-  /** `null` when missing or not known before sending (dynamic, request references). Private values are masked as `***`. */
+  /** `null` when missing or not known before sending (dynamic, set by a pre-request handler). Private values are masked as `***`. */
   value: string | null;
   masked: boolean;
   /** The winning source; `null` when the variable is missing. */
@@ -364,8 +366,14 @@ export interface UpdateCheck {
   status: UpdateStatus;
 }
 
-/** The pages the app opens in the browser; the webview names one, never a URL. */
-export type ExternalLink = 'repository' | 'docs' | 'changelog' | 'issues' | 'license';
+/** The fixed pages of the repository. */
+export type PageLink = 'repository' | 'docs' | 'changelog' | 'issues' | 'license';
+
+/**
+ * What the app opens in the browser; the webview names a page or an app version (semver, as the
+ * update check reports it, opening `releases/tag/app-v<version>`), never a URL.
+ */
+export type ExternalLink = PageLink | { release: string };
 
 export interface AppInfo {
   version: string;
@@ -373,7 +381,7 @@ export interface AppInfo {
   build: string;
   /** The `ijhttp` version this release was verified against. */
   conformanceBaseline: string;
-  links: Record<ExternalLink, string>;
+  links: Record<PageLink, string>;
 }
 
 /** An entry of File › Open Recent, newest first. */

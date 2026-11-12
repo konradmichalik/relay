@@ -79,6 +79,22 @@ describe('mock ipc', () => {
     expect(ipc.bodyUrl({ historyKey: history.key, entryId: history.entries[1].id })).toMatch(/^data:application\/json/);
   });
 
+  it('builds the relay run command like the backend, every word shell-quoted', async () => {
+    const ipc = new MockIpc({ stepDelayMs: 0 });
+    const spaced = await ipc.createFile("my api/it's.http");
+    const run = (patch: Partial<Parameters<MockIpc['runCommand']>[0]>) =>
+      ipc.runCommand({ paths: [spaced.path], environment: 'my env', confirmedProduction: false, ...patch });
+
+    expect(await run({})).toBe("relay run 'my api/it'\\''s.http' --env 'my env'");
+    expect(await run({ paths: [MOCK_ROOT, CATALOG], environment: null, bail: true, confirmedProduction: true })).toBe('relay run . catalog.http --bail --yes');
+    expect(await run({ paths: ['/elsewhere/a b.http'], environment: null })).toBe("relay run '/elsewhere/a b.http'");
+
+    const admin = `${MOCK_ROOT}/admin.http`;
+    expect(await run({ paths: [admin], environment: 'local' })).toBe('relay run admin.http --env local');
+    await ipc.setTrust(true);
+    expect(await run({ paths: [admin], environment: 'local' })).toBe('relay run admin.http --env local --allow-env API_TOKEN --allow-outside-workspace');
+  });
+
   it('detects a save conflict against the base hash', async () => {
     const ipc = new MockIpc({ stepDelayMs: 0 });
     const opened = await ipc.readFile(CATALOG);

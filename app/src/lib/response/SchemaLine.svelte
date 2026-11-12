@@ -4,8 +4,18 @@
   import { t } from '../i18n';
   import type { SchemaResult } from '../ipc/contract';
 
-  let { schema, status, onInsertCheck }: { schema: SchemaResult | null; status: number | null; onInsertCheck?: () => void } =
-    $props();
+  let {
+    schema,
+    status,
+    onInsertCheck,
+    onReveal,
+  }: {
+    schema: SchemaResult | null;
+    status: number | null;
+    onInsertCheck?: () => void;
+    /** Shows the field of a deviation's JSON pointer in the body. */
+    onReveal?: (pointer: string) => void;
+  } = $props();
 
   const id = $props.id();
   let open = $state(false);
@@ -67,7 +77,20 @@
     {#if open && details}
       <ul id="{id}-list" class="list">
         {#each schema.deviations as deviation (deviation.pointer + deviation.keyword)}
-          <li class="selectable"><code>{deviation.path}</code> {deviation.message.slice(deviation.path.length + 2)}</li>
+          {@const detail = deviation.message.slice(deviation.path.length + 2)}
+          {#if onReveal}
+            <li>
+              <button
+                type="button"
+                class="jump"
+                aria-label="{t('response.schema.reveal', { path: deviation.path })}: {detail}"
+                title={t('response.schema.reveal', { path: deviation.path })}
+                onclick={() => onReveal(deviation.pointer)}><code>{deviation.path}</code> {detail}</button
+              >
+            </li>
+          {:else}
+            <li class="selectable"><code>{deviation.path}</code> {detail}</li>
+          {/if}
         {/each}
         {#if schema.moreDeviations > 0}
           <li class="more">{t('response.schema.more', { count: String(schema.moreDeviations) })}</li>
@@ -187,6 +210,28 @@
   .list code {
     font-weight: 600;
     color: var(--ink);
+  }
+
+  .jump {
+    display: block;
+    width: calc(100% + 8px);
+    margin: 0 -4px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: transparent;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+  }
+
+  .jump:hover {
+    background: var(--selection);
+  }
+
+  .jump code {
+    text-decoration: underline wavy var(--warn-text);
+    text-underline-offset: 3px;
   }
 
   .list .more {

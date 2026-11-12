@@ -5,9 +5,11 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::handlers::load_sources;
 use super::{RunError, RunOptions};
-use crate::resolve::{Explanation, explain, explain_environment, preview_url};
-use crate::syntax::parse_file;
+use crate::resolve::{Explanation, ResolveContext, explain, explain_environment, preview_url};
+use crate::script::{Assigned, assigned_names};
+use crate::syntax::{ParsedFile, parse_file};
 
 /// Explains the `{{…}}` at byte `offset` of `text`, read as the content of `path`, with the env
 /// files, environment and trust of `options` and the session's `globals`
@@ -25,7 +27,35 @@ pub fn explain_variable(
 ) -> Result<Option<Explanation>, RunError> {
     let mut ctx = options.context(path)?;
     ctx.globals.clone_from(globals);
-    Ok(explain(&parse_file(path, text), &ctx, offset))
+    let parsed = parse_file(path, text);
+    let assigned = handler_names(&parsed, &ctx, offset);
+    Ok(explain(&parsed, &ctx, offset).map(|info| info.with_handler_names(&assigned)))
+}
+
+/// What the pre-request handlers of the request around `offset` set, read from their text.
+/// Handler files that cannot be read are skipped; sending reports them.
+fn handler_names(parsed: &ParsedFile, ctx: &ResolveContext, offset: usize) -> Assigned {
+    let Some(request) = parsed
+        .requests
+        .iter()
+        .find(|r| r.span.start.offset <= offset && offset <= r.span.end.offset)
+    else {
+        return Assigned::default();
+    };
+    load_sources(
+        parsed,
+        &request.pre_request_handlers,
+        &ctx.trust,
+        &ctx.trust.workspace_root,
+    )
+    .unwrap_or_default()
+    .iter()
+    .map(|source| assigned_names(&source.code))
+    .fold(Assigned::default(), |all, one| Assigned {
+        globals: [all.globals, one.globals].concat(),
+        request_variables: [all.request_variables, one.request_variables].concat(),
+        computed_request_variable: all.computed_request_variable || one.computed_request_variable,
+    })
 }
 
 /// The variables of the selected environment as a Send from `path` would see them: env files

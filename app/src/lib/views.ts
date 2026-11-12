@@ -111,6 +111,9 @@ export interface RunnerPanelProps {
   /** "Stop at first failure" for the next run (`bail`). */
   bail: boolean;
   onBail: (bail: boolean) => void;
+  /** "Failures only"; kept by the runner, so reopening it keeps the filter. */
+  failuresOnly: boolean;
+  onFailuresOnly: (failuresOnly: boolean) => void;
   /** The outline entry of a planned request (method, URL); `null` until its file's outline is loaded. */
   requestFor: (planned: PlannedRequest) => RequestOutline | null;
   /** "‹ Response" and ⎋. */

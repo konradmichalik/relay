@@ -388,6 +388,7 @@ pub(super) fn planned_request(display: &str, request: &Request) -> PlannedReques
             .as_ref()
             .or(request.title.as_ref())
             .map(|n| n.value.clone()),
+        method: Some(request.method.value.to_ascii_uppercase()),
     }
 }
 
@@ -398,6 +399,7 @@ pub(super) fn planned_orphan(display: &str, diagnostic: &Diagnostic) -> PlannedR
         file: display.to_owned(),
         line,
         name: None,
+        method: None,
     }
 }
 

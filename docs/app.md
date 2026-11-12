@@ -29,7 +29,8 @@ A folder you open is untrusted until you trust it in the banner. Untrusted folde
 
 - **Send** the request under the cursor with ⌘↵ or the send chip in the active request block. The response panel shows status, checks, timing, headers and the body. JSON, text, XML and HTML source get a read-only view with folding and ⌘F search.
 - **History:** `[` and `]` in the response panel step through the stored responses of the request (the last 50, private values masked, `# @no-log` requests not stored).
-- **Run a file or folder** with ⌘⇧R, Test File in the tab bar, or Test in the sidebar context menu. The runner replaces the response panel and shows live progress, results grouped by file, a failures-only filter, Re-run Failed, JUnit export and the equivalent `relay run` command to copy. ⎋ or "‹ Response" goes back.
+- **Run a file or folder** with ⌘⇧R, Test File in the tab bar, or Test in the sidebar context menu. The runner replaces the response panel and shows live progress, results grouped by file, a failures-only filter (kept, like Stop at first failure, until the window closes), Re-run Failed, JUnit export and the equivalent `relay run` command to copy. ⎋ or "‹ Response" goes back.
+- **Variables:** hovering `{{name}}` (or ⌘I) shows its value, source and what it overrides. A name the request's pre-request handler sets shows "Set by the pre-request handler"; its value is known only when the request is sent.
 - **Production guard:** an environment whose name matches `prod|production|live` (configurable per folder) asks before `POST`, `PUT`, `PATCH` and `DELETE`. Confirm with ⇧⌘↵, cancel with ⎋.
 
 ## API specs
@@ -40,6 +41,8 @@ relay reads OpenAPI 3.0 and 3.1 and Swagger 2.0 specs as a layer over the `.http
 - **Block header:** each request shows the operation it matches with the selected environment ("POST /auth/login · Log in"), "not in spec", or a chooser when several operations match. The choice is remembered per request in the app data.
 - **Docs tab:** summary, description, parameters, request body and documented responses with their schemas (nested objects collapsed) and examples, plus the spec file and line. Before the first send the response panel shows the docs right away.
 - **Body hover:** in a JSON response, hovering a key (or ⌘I with the cursor in it) shows type, required, description and the schema it comes from for that status. Keys the schema does not list get a dotted underline.
+- **Schema deviations:** the spec check line under the response counts the deviations; opened, each one is a button that shows its field in the JSON body. Deviating fields carry a wavy underline and the deviation as tooltip (a missing required field marks the object it is missing from).
+- **Coverage:** the bottom of the sidebar says how many endpoints of the loaded specs have a request in the saved files ("12 of 13 endpoints have requests"). Click it for the endpoints without one; choosing an endpoint appends a request for it to the active file.
 - **Completion:** endpoints on the request line, query parameters and their values, JSON body keys and enum values. The command palette lists the endpoints (`/` filter); ↵ opens a request that matches, ⌥↵ appends a new ordinary request for the endpoint to the active file.
 - **Invalid spec:** the status bar names the file and line; only that spec's features are off.
 
@@ -74,7 +77,7 @@ Settings (⌘,) are stored in the app data folder, never in the repository.
 
 | Section | What is inside |
 |---|---|
-| General | Interface language (switching reloads the window and closes tabs), on launch: start window or last folder, check for updates (off by default; when on, one request to the GitHub releases API at most once a day after launch, Check now on demand) |
+| General | Interface language (switching reloads the window and closes tabs), on launch: start window or last folder, check for updates (off by default; when on, one request to the GitHub releases API at most once a day after launch, Check now on demand; Open release page opens the release of the version found) |
 | Workspace | Trust of the open folder, production pattern, API specs (found in the folder, by URL, Ask the server) |
 | Network | Connect and read timeout in seconds (60 by default), maximum redirects (10), proxy: environment variables (default), no proxy or a manual `http://` proxy with a no-proxy list. App-wide, for every run and send; a request's directives still win. Proxy credentials are refused, they belong into `HTTPS_PROXY`. The runner's CLI command repeats every value that differs from the default |
 | Appearance | Theme (system, light, dark), font (IBM Plex or system), text size |

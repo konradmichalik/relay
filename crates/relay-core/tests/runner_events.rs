@@ -71,6 +71,7 @@ async fn a_passing_run_reports_every_step_in_order() {
     assert_eq!(started["requests"][0]["id"], "api.http#One");
     assert_eq!(started["requests"][1]["id"], "api.http#Two");
     assert_eq!(started["requests"][1]["line"], 10);
+    assert_eq!(started["requests"][1]["method"], "GET");
     let response = json(&events[2]);
     assert_eq!(response["id"], "api.http#One");
     assert_eq!(response["response"]["status"], 200);

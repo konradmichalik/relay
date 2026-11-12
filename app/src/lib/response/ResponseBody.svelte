@@ -10,6 +10,7 @@
   import { jsonContent, responseFor } from '../spec/schema';
   import type { SpecView } from '../views';
   import type { BodySchema } from './bodyHover';
+  import type { BodyDeviation } from './deviations';
 
   let {
     status,
@@ -18,6 +19,8 @@
     bodyTruncated,
     onSave = null,
     spec = null,
+    deviations = [],
+    reveal = null,
   }: {
     status: number;
     headers: [string, string][];
@@ -28,6 +31,10 @@
     onSave?: (() => void) | null;
     /** Spec docs of the request: adds the Docs tab and the body hover. */
     spec?: SpecView | null;
+    /** Schema deviations, underlined in the JSON body. */
+    deviations?: BodyDeviation[];
+    /** A deviation to show: switches to the JSON body and selects its field. */
+    reveal?: { pointer: string; seq: number } | null;
   } = $props();
 
   type Tab = 'body' | 'header' | 'raw' | 'docs';
@@ -102,6 +109,12 @@
     return () => {
       current = false;
     };
+  });
+
+  $effect(() => {
+    if (!reveal) return;
+    chosenTab = 'body';
+    chosenView = 'json';
   });
 
   const contentType = $derived(headerValue(headers, 'content-type'));
@@ -190,7 +203,7 @@
   {:else if kind === 'empty' || !kind || !view}
     <p class="message">{t('response.body.empty')}</p>
   {:else}
-    <BodyContent {bytes} {kind} {view} {contentType} {schema} onView={(next) => (chosenView = next)} />
+    <BodyContent {bytes} {kind} {view} {contentType} {schema} {deviations} {reveal} onView={(next) => (chosenView = next)} />
   {/if}
 </div>
 

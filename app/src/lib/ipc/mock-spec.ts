@@ -11,6 +11,7 @@ import type {
   OperationDocs,
   OperationRef,
   RequestSpecMatch,
+  SpecCoverage,
   SpecEndpoint,
   SpecEvent,
   SpecMatchQuery,
@@ -25,6 +26,8 @@ function endpointOf(op: OperationDocs): SpecEndpoint {
   const { specId, method, path, summary, operationId, deprecated } = op;
   return { specId, method, path, summary, operationId, deprecated };
 }
+
+const refOf = (ref: OperationRef) => `${ref.specId} ${ref.method} ${ref.path}`;
 
 const sameRef = (a: OperationRef, b: OperationRef) => a.specId === b.specId && a.method === b.method && a.path === b.path;
 
@@ -76,6 +79,20 @@ export class MockSpecs {
       const methods = [...new Set(endpoints.filter((endpoint) => templateScore(endpoint.path, path)).map((endpoint) => endpoint.method))];
       return { ...base, kind: 'notInSpec', methods };
     });
+  }
+
+  /** Coverage the way the core counts it: an ambiguous request reaches every candidate. */
+  coverage(files: { path: string; text: string }[], environment: string | null): SpecCoverage {
+    const reached = new Set<string>();
+    for (const file of files) {
+      for (const match of this.match({ path: file.path, text: file.text, environment })) {
+        const hit = match.kind === 'matched' ? [match.operation, ...match.candidates] : match.kind === 'ambiguous' ? match.candidates : [];
+        hit.forEach((endpoint) => reached.add(refOf(endpoint)));
+      }
+    }
+    const endpoints = this.overview().endpoints;
+    const uncovered = endpoints.filter((endpoint) => !reached.has(refOf(endpoint)));
+    return { covered: endpoints.length - uncovered.length, total: endpoints.length, uncovered };
   }
 
   choose(choice: OperationChoice): void {

@@ -50,6 +50,56 @@ describe('mock ipc, wave 3', () => {
     expect(await at('GET', 0)).toBeNull();
   });
 
+  it('names what the block\'s pre-request handler sets without running it', async () => {
+    const ipc = new MockIpc();
+    const text = [
+      '@id = 7',
+      '< {%',
+      "  request.variables.set('sig', 'x');",
+      "  client.global.set('host', 'y');",
+      "  client.global.set('id', 'z');",
+      '%}',
+      'GET {{host}}/{{sig}}/{{id}}',
+      '',
+      '###',
+      'GET {{host}}/{{sig}}',
+      '',
+    ].join('\n');
+    const at = (needle: string, nth = 0) => {
+      let index = -1;
+      for (let i = 0; i <= nth; i += 1) index = text.indexOf(needle, index + 1);
+      return ipc.explainVariable({ path: `${MOCK_ROOT}/x.http`, text, offset: index + 2, environment: 'local' });
+    };
+    expect(await at('{{sig}}')).toMatchObject({ value: null, source: { kind: 'preRequest' }, overrides: [] });
+    expect(await at('{{host}}')).toMatchObject({
+      value: null,
+      masked: false,
+      source: { kind: 'preRequest' },
+      overrides: [{ kind: 'privateEnv' }, { kind: 'publicEnv' }],
+    });
+    expect(await at('{{id}}')).toMatchObject({ value: '7', source: { kind: 'inline' }, overrides: [{ kind: 'preRequest' }] });
+    expect(await at('{{sig}}', 1)).toMatchObject({ source: null });
+    expect(await at('{{host}}', 1)).toMatchObject({ source: { kind: 'privateEnv' } });
+  });
+
+  it('counts the endpoints the saved files reach and lists the others', async () => {
+    const ipc = new MockIpc();
+    const full = await ipc.specCoverage({ environment: 'local' });
+    expect(full.total).toBe((await ipc.specs()).endpoints.length);
+    expect(full).toMatchObject({ covered: full.total, uncovered: [] });
+
+    await ipc.addRemoteSpec('https://status.example/openapi.json');
+    const before = await ipc.specCoverage({ environment: 'local' });
+    expect(before).toMatchObject({ covered: full.total, total: full.total + 1 });
+    expect(before.uncovered.map((e) => `${e.method} ${e.path}`)).toEqual(['GET /status']);
+
+    const file = await ipc.createFile('status.http');
+    await ipc.saveFile(file.path, 'GET {{host}}/status\n', (await ipc.readFile(file.path)).hash);
+    const after = await ipc.specCoverage({ environment: 'local' });
+
+    expect(after).toMatchObject({ covered: full.total + 1, uncovered: [] });
+  });
+
   it('blocks $env until the folder is trusted, in explanations and sends', async () => {
     const ipc = new MockIpc({ stepDelayMs: 0 });
     expect(await ipc.trustNeeds()).toEqual({ trusted: false, envNames: ['API_TOKEN'], outsidePaths: ['../shared/body.json'] });

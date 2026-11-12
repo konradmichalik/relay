@@ -53,6 +53,19 @@ describe('SchemaLine', () => {
     expect(screen.getByText('2 more')).toBeTruthy();
   });
 
+  it('jumps from a deviation to its field in the body', async () => {
+    const onReveal = vi.fn();
+    render(SchemaLine, {
+      schema: schema({ status: 'deviates', deviations: [deviation('user.groups', 'array<string>', 'string "admin"')] }),
+      status: 200,
+      onReveal,
+    });
+    await fireEvent.click(screen.getByRole('button', { name: /1 schema deviation/ }));
+
+    await fireEvent.click(screen.getByRole('button', { name: /Show user\.groups in the body/ }));
+    expect(onReveal).toHaveBeenCalledWith('/user.groups');
+  });
+
   it('flags an undocumented status without offering a check', () => {
     const note = 'status 500 is not documented for GET /catalog/books (documented: 200)';
     render(SchemaLine, { schema: schema({ status: 'undocumentedStatus', response: null, schemaName: null, note }), status: 500, onInsertCheck: vi.fn() });

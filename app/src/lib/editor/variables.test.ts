@@ -8,6 +8,12 @@ function state(doc: string): EditorState {
   return EditorState.create({ doc, extensions: [http()] });
 }
 
+describe('describeSource for handler names', () => {
+  it('names the pre-request handler as the source', () => {
+    expect(describeSource({ kind: 'preRequest', file: null, environment: null, line: null })).toBe('Set by the pre-request handler');
+  });
+});
+
 describe('variableAt', () => {
   const doc = ['# Grüße 😀', 'POST {{host}}/ä/{{ path }}', 'Content-Type: application/json', '', '{"a": "{{token}}"}'].join('\n');
   const s = state(doc);

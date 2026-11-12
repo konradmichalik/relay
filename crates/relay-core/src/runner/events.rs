@@ -73,6 +73,8 @@ pub struct PlannedRequest {
     pub file: String,
     pub line: usize,
     pub name: Option<String>,
+    /// Upper case as written (`GET` for a URL-only request); `None` for a parse error.
+    pub method: Option<String>,
 }
 
 /// The response as received, private values masked unless the run shows secrets.

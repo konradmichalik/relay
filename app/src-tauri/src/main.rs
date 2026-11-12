@@ -75,6 +75,7 @@ fn main() {
             commands::spec_check::insert_schema_check,
             commands::spec::specs,
             commands::spec::match_requests,
+            commands::spec::spec_coverage,
             commands::spec::choose_operation,
             commands::spec::operation_docs,
             commands::spec::add_remote_spec,

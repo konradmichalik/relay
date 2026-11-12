@@ -8,10 +8,22 @@
   import RunnerResults from './RunnerResults.svelte';
   import RunProgress from './RunProgress.svelte';
 
-  let { run, bail, onBail, requestFor, onBack, onCancel, onRerunFailed, onRunAgain, onExportJunit, onOpenRow, copy }: RunnerPanelProps =
-    $props();
+  let {
+    run,
+    bail,
+    onBail,
+    failuresOnly,
+    onFailuresOnly,
+    requestFor,
+    onBack,
+    onCancel,
+    onRerunFailed,
+    onRunAgain,
+    onExportJunit,
+    onOpenRow,
+    copy,
+  }: RunnerPanelProps = $props();
 
-  let failuresOnly = $state(false);
   let copied = $state<'idle' | 'copied' | 'failed'>('idle');
 
   const counts = $derived(countRows(run.rows));
@@ -107,7 +119,7 @@
       {/if}
       <span class="spacer"></span>
       <label class="check">
-        <input type="checkbox" checked={failuresOnly} onchange={(event) => (failuresOnly = event.currentTarget.checked)} />
+        <input type="checkbox" checked={failuresOnly} onchange={(event) => onFailuresOnly(event.currentTarget.checked)} />
         {t('runner.failuresOnly')}
       </label>
       <label class="check">

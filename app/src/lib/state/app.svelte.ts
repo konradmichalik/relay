@@ -87,7 +87,7 @@ export class AppState {
       this.toasts.show({
         tone: 'info',
         title: t('updates.available', { version }),
-        actions: [{ label: t('updates.open'), primary: true, run: () => void this.openLink('changelog') }],
+        actions: [{ label: t('updates.open'), primary: true, run: () => void this.openLink({ release: version }) }],
       });
     }
   }

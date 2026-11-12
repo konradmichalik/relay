@@ -149,3 +149,52 @@ fn without_an_environment_nothing_is_listed() {
 
     assert!(listed.is_empty());
 }
+
+#[test]
+fn names_a_pre_request_handler_sets_are_explained_without_running_it() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().canonicalize().expect("root");
+    write(
+        &root,
+        "http-client.env.json",
+        r#"{"local": {"token": "from-env"}}"#,
+    );
+    write(&root, "sign.js", "client.global.set('fromFile', 1);\n");
+    let path = root.join("api.http");
+    let text = "@id = 7\n\n< {%\n  request.variables.set(\"sig\", \"x\");\n  client.global.set('token', 'y');\n  client.global.set('id', 'z');\n%}\n< sign.js\nGET http://h/{{sig}}?t={{token}}&id={{id}}&f={{fromFile}}\n\n###\nGET http://h/{{sig}}\n";
+    let options = RunOptions {
+        environment: Some("local".to_owned()),
+        ..RunOptions::new(root.clone())
+    };
+    let explain = |needle: &str, nth: usize| {
+        let offset = text.match_indices(needle).nth(nth).expect("needle").0 + 2;
+        explain_variable(&options, &BTreeMap::default(), &path, text, offset)
+            .expect("context")
+            .expect("variable")
+    };
+
+    let sig = explain("{{sig}}", 0);
+    assert_eq!(sig.source, Some(VariableSource::Request));
+    assert_eq!(sig.value, None);
+    assert!(sig.overrides.is_empty());
+
+    let token = explain("{{token}}", 0);
+    assert_eq!(token.source, Some(VariableSource::Request));
+    assert_eq!(token.value, None);
+    assert!(
+        matches!(&token.overrides[..], [VariableSource::Env(public)] if public.visibility == Visibility::Public),
+        "{:?}",
+        token.overrides
+    );
+
+    let id = explain("{{id}}", 0);
+    assert!(matches!(id.source, Some(VariableSource::InPlace { .. })));
+    assert_eq!(id.value.as_deref(), Some("7"));
+    assert_eq!(id.overrides, [VariableSource::Request]);
+
+    let from_file = explain("{{fromFile}}", 0);
+    assert_eq!(from_file.source, Some(VariableSource::Request));
+
+    let other_block = explain("{{sig}}", 1);
+    assert_eq!(other_block.source, None);
+}

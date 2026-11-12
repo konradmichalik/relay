@@ -322,3 +322,36 @@ fn only_http_and_https_urls_can_be_added() {
         assert_eq!(checked_url(bad).expect_err(bad).kind, "spec.invalid_url");
     }
 }
+
+#[test]
+fn coverage_counts_operations_that_requests_of_every_http_file_reach() {
+    let f = fixture(&[
+        ("openapi.yaml", BOOKS),
+        (
+            "http-client.env.json",
+            r#"{"local": {"host": "https://api.example.com/v1"}}"#,
+        ),
+        ("api.http", "GET {{host}}/books\n"),
+        ("sub/more.http", "GET {{host}}/elsewhere\n"),
+    ]);
+    let local = SpecCoverageQuery {
+        environment: Some("local".to_owned()),
+    };
+    let before = coverage_in(&f.state, &local).expect("coverage");
+    assert_eq!((before.covered, before.total), (0, 0));
+
+    load(&f.workspace);
+    let coverage = coverage_in(&f.state, &local).expect("coverage");
+
+    assert_eq!((coverage.covered, coverage.total), (1, 2));
+    let uncovered: Vec<_> = coverage
+        .uncovered
+        .iter()
+        .map(|e| (e.spec_id.as_str(), e.method.as_str(), e.path.as_str()))
+        .collect();
+    assert_eq!(uncovered, [("openapi.yaml", "GET", "/books/{id}")]);
+    assert_eq!(
+        serde_json::to_value(&coverage).expect("json")["uncovered"][0]["operationId"],
+        json!("getBook")
+    );
+}

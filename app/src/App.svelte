@@ -400,6 +400,8 @@
             run={runner.run}
             bail={runner.bail}
             onBail={(bail) => (runner.bail = bail)}
+            failuresOnly={runner.failuresOnly}
+            onFailuresOnly={(failuresOnly) => (runner.failuresOnly = failuresOnly)}
             requestFor={(planned) => runner.requestFor(planned)}
             onBack={closeRunner}
             onCancel={() => void runner.cancel()}

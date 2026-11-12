@@ -4,7 +4,7 @@
   // menu item opens this section.
   import { onMount } from 'svelte';
   import { t, type MessageKey } from '../i18n';
-  import type { ExternalLink } from '../ipc/contract';
+  import type { PageLink } from '../ipc/contract';
   import type { SettingsStore } from '../state/settings.svelte';
 
   let { settings }: { settings: SettingsStore } = $props();
@@ -13,7 +13,7 @@
     title: `settings.about.trust.${n}.title` as MessageKey,
     body: `settings.about.trust.${n}.body` as MessageKey,
   }));
-  const LINKS: [ExternalLink, MessageKey][] = [
+  const LINKS: [PageLink, MessageKey][] = [
     ['repository', 'settings.about.link.repository'],
     ['changelog', 'settings.about.link.changelog'],
     ['docs', 'settings.about.link.docs'],
@@ -27,7 +27,7 @@
   });
 
   /** The webview must never navigate away; the app hands the page to the default browser. */
-  function open(event: MouseEvent, link: ExternalLink): void {
+  function open(event: MouseEvent, link: PageLink): void {
     event.preventDefault();
     void settings.openLink(link);
   }

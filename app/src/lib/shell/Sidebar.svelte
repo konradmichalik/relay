@@ -3,11 +3,23 @@
   import { t } from '../i18n';
   import type { AppState } from '../state/app.svelte';
   import FileTree from './FileTree.svelte';
+  import SpecCoverage from './SpecCoverage.svelte';
 
   let { app, onPicked }: { app: AppState; /** Called after a file or request was picked (closes the narrow overlay). */ onPicked?: () => void } = $props();
 
   const workspace = $derived(app.workspace.workspace);
   const active = $derived(app.tabs.active);
+
+  // Coverage counts the saved files: asked again when the specs, the environment, the file list
+  // or a saved buffer change.
+  const savedHashes = $derived(app.tabs.tabs.map((tab) => tab.baseHash).join('\n'));
+  $effect(() => {
+    const environment = app.workspace.environmentName;
+    void app.specs.overview;
+    void app.workspace.workspace;
+    void savedHashes;
+    void app.specs.loadCoverage(environment);
+  });
 
   function outlineFor(path: string) {
     return app.tabs.get(path)?.outline ?? app.workspace.outlines[path] ?? null;
@@ -61,6 +73,9 @@
       />
     {/if}
   </div>
+  {#if workspace}
+    <SpecCoverage coverage={app.specs.coverage} onCreate={(endpoint) => void app.createRequest(endpoint)} />
+  {/if}
 </nav>
 
 <style>

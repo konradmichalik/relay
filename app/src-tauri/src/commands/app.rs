@@ -3,7 +3,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use serde::{Deserialize, Serialize};
+use semver::Version;
+use serde::{Deserialize, Deserializer, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::dto::CommandError;
@@ -17,11 +18,10 @@ pub const CONFORMANCE_BASELINE: &str = "2025.2";
 
 const REPOSITORY: &str = "https://github.com/konradmichalik/relay";
 
-/// The only pages the app opens in the browser; the webview names one, never a URL, so it cannot
-/// open arbitrary addresses or files through this command.
+/// The fixed pages of the repository the app links to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Link {
+pub enum Page {
     Repository,
     Docs,
     Changelog,
@@ -29,7 +29,41 @@ pub enum Link {
     License,
 }
 
+/// The only pages the app opens in the browser; the webview names one, never a URL, so it cannot
+/// open arbitrary addresses or files through this command. A release is named by its app version
+/// (`{ "release": "0.2.0" }`), parsed as semver, so only `releases/tag/app-v<version>` can result.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Link {
+    Page(Page),
+    Release {
+        #[serde(deserialize_with = "semver")]
+        release: Version,
+    },
+}
+
+fn semver<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Version, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    Version::parse(&text).map_err(serde::de::Error::custom)
+}
+
 impl Link {
+    /// A pre-release or build version is refused: the update check never reports one.
+    pub fn url(&self) -> Result<String, CommandError> {
+        match self {
+            Self::Page(page) => Ok(page.url()),
+            Self::Release { release } if release.pre.is_empty() && release.build.is_empty() => {
+                Ok(format!("{REPOSITORY}/releases/tag/app-v{release}"))
+            }
+            Self::Release { release } => Err(CommandError::new(
+                "app.open_link",
+                format!("{release} is not a released app version"),
+            )),
+        }
+    }
+}
+
+impl Page {
     pub fn url(self) -> String {
         let path = match self {
             Self::Repository => "",
@@ -76,11 +110,11 @@ pub fn app_info_for(version: &str) -> AppInfo {
         ),
         conformance_baseline: CONFORMANCE_BASELINE.to_owned(),
         links: Links {
-            repository: Link::Repository.url(),
-            docs: Link::Docs.url(),
-            changelog: Link::Changelog.url(),
-            issues: Link::Issues.url(),
-            license: Link::License.url(),
+            repository: Page::Repository.url(),
+            docs: Page::Docs.url(),
+            changelog: Page::Changelog.url(),
+            issues: Page::Issues.url(),
+            license: Page::License.url(),
         },
     }
 }
@@ -167,7 +201,7 @@ fn refresh_menu(app: &AppHandle) -> Result<(), CommandError> {
 
 #[tauri::command]
 pub async fn open_link(link: Link) -> Result<(), CommandError> {
-    let url = link.url();
+    let url = link.url()?;
     let failed = |error: String| CommandError::new("app.open_link", format!("{url}: {error}"));
     let status = tauri::async_runtime::spawn_blocking({
         let url = url.clone();
@@ -259,8 +293,29 @@ mod tests {
         let link: Link = serde_json::from_str("\"changelog\"").expect("known link");
         let url = serde_json::from_str::<Link>("\"https://example.test\"");
 
-        assert_eq!(link, Link::Changelog);
+        assert_eq!(link, Link::Page(Page::Changelog));
         assert!(url.is_err());
+    }
+
+    #[test]
+    fn a_release_link_names_a_validated_app_version_never_a_url() {
+        let link: Link = serde_json::from_str(r#"{"release": "0.2.0"}"#).expect("release link");
+        assert_eq!(
+            link.url().expect("url"),
+            "https://github.com/konradmichalik/relay/releases/tag/app-v0.2.0"
+        );
+
+        for bad in [
+            r#"{"release": "https://example.test"}"#,
+            r#"{"release": "0.2"}"#,
+            r#"{"release": "0.2.0/../../x"}"#,
+        ] {
+            assert!(serde_json::from_str::<Link>(bad).is_err(), "{bad}");
+        }
+        for unreleased in [r#"{"release": "0.2.0-rc.1"}"#, r#"{"release": "0.2.0+x"}"#] {
+            let link: Link = serde_json::from_str(unreleased).expect("semver");
+            assert_eq!(link.url().expect_err(unreleased).kind, "app.open_link");
+        }
     }
 
     #[test]

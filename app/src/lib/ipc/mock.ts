@@ -44,11 +44,14 @@ import { type MockBody, type MockSession, type MockStep, type StepOutcome, missi
 import { mockInsertSchemaCheck } from './mock-specCheck';
 import { MOCK_IJHTTP, MockCli } from './mock-terminal';
 import { MockSpecs } from './mock-spec';
-import type { AskServerQuery, AskServerResult, OperationChoice, OperationDocs, OperationRef, RequestSpecMatch, SpecEvent, SpecMatchQuery, SpecOverview, SpecSummary } from './spec-contract';
+import type { AskServerQuery, AskServerResult, OperationChoice, OperationDocs, OperationRef, RequestSpecMatch, SpecCoverage, SpecCoverageQuery, SpecEvent, SpecMatchQuery, SpecOverview, SpecSummary } from './spec-contract';
 import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
 
 const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** POSIX quoting as `run_command.rs` does it: safe words stay bare, others go in single quotes. */
+const shellQuote = (word: string): string => (/^[A-Za-z0-9\-_./,:=@%+]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 export interface MockOptions {
   /** Delay before each event of a request, in milliseconds. */
@@ -160,7 +163,7 @@ export class MockIpc implements Ipc {
     if (!target) {
       return { started: false, error: { kind: 'usage.unknown_request', message: `no request #${request.index} in ${request.path}` } };
     }
-    const step: MockStep = { planned: { id: plannedId(this.relative(request.path), target), file: this.relative(request.path), line: target.line, name: target.name }, request: target };
+    const step: MockStep = { planned: { id: plannedId(this.relative(request.path), target), file: this.relative(request.path), line: target.line, name: target.name, method: target.method }, request: target };
     const refused = this.guard([step], request.environment, request.confirmedProduction);
     if (refused) return refused;
     const env = { ...this.env(request.environment), ...request.onceValues };
@@ -181,11 +184,20 @@ export class MockIpc implements Ipc {
   }
 
   async runCommand(request: RunPaths): Promise<string> {
-    const steps = this.runSteps(request);
-    const paths = request.paths.map((path) => (path === MOCK_ROOT ? '.' : this.relative(path)));
-    const flags = [request.environment ? `--env ${request.environment}` : null, request.bail ? '--bail' : null];
-    if (this.session.trusted && steps.some((step) => step.request.block.includes('{{$env.'))) flags.push('--allow-env');
-    return ['relay run', ...paths, ...flags.filter((flag) => flag !== null)].join(' ');
+    // `run_command.rs`: the trust flags only the expanded files need, and only in a trusted folder.
+    const files = [...this.disk.keys()].filter((path) => request.paths.some((p) => path === p || path.startsWith(`${p}/`)));
+    const needs = mockTrustNeeds(files.map((path) => this.diskText(path)), this.session.trusted);
+    const words = [
+      'relay',
+      'run',
+      ...request.paths.map((path) => (path === MOCK_ROOT ? '.' : this.relative(path))),
+      ...(request.environment ? ['--env', request.environment] : []),
+      ...(request.bail ? ['--bail'] : []),
+      ...(request.confirmedProduction ? ['--yes'] : []),
+      ...(needs.trusted && needs.envNames.length > 0 ? ['--allow-env', needs.envNames.join(',')] : []),
+      ...(needs.trusted && needs.outsidePaths.length > 0 ? ['--allow-outside-workspace'] : []),
+    ];
+    return words.map(shellQuote).join(' ');
   }
 
   async exportJunit(runId: string): Promise<string | null> {
@@ -195,7 +207,7 @@ export class MockIpc implements Ipc {
   private runSteps(request: RunPaths): MockStep[] {
     const files = [...this.disk.keys()].sort().filter((path) => request.paths.some((p) => path === p || path.startsWith(`${p}/`)));
     const steps = files.flatMap((path) =>
-      mockRequests(this.diskText(path)).requests.map((r) => ({ planned: { id: plannedId(this.relative(path), r), file: this.relative(path), line: r.line, name: r.name }, request: r })),
+      mockRequests(this.diskText(path)).requests.map((r) => ({ planned: { id: plannedId(this.relative(path), r), file: this.relative(path), line: r.line, name: r.name, method: r.method }, request: r })),
     );
     return request.requests ? steps.filter((step) => request.requests?.includes(step.planned.id)) : steps;
   }
@@ -327,7 +339,15 @@ export class MockIpc implements Ipc {
   }
 
   async openLink(link: ExternalLink): Promise<void> {
-    globalThis.window?.open(MOCK_APP_INFO.links[link], '_blank', 'noopener,noreferrer');
+    if (typeof link === 'string') {
+      globalThis.window?.open(MOCK_APP_INFO.links[link], '_blank', 'noopener,noreferrer');
+      return;
+    }
+    // The backend parses the version as semver and refuses pre-releases; the mock mirrors that.
+    if (!/^\d+\.\d+\.\d+$/.test(link.release)) {
+      throw { kind: 'app.open_link', message: `${link.release} is not a released app version` };
+    }
+    globalThis.window?.open(`${MOCK_APP_INFO.links.repository}/releases/tag/app-v${link.release}`, '_blank', 'noopener,noreferrer');
   }
 
   async setRecentFolders(folders: RecentFolder[]): Promise<void> {
@@ -387,6 +407,11 @@ export class MockIpc implements Ipc {
 
   async matchRequests(query: SpecMatchQuery): Promise<RequestSpecMatch[]> {
     return this.specsMock.match(query);
+  }
+
+  async specCoverage(query: SpecCoverageQuery): Promise<SpecCoverage> {
+    const files = [...this.disk.entries()].filter(([path]) => /\.(http|rest)$/.test(path)).map(([path, text]) => ({ path, text }));
+    return this.specsMock.coverage(files, query.environment);
   }
 
   async chooseOperation(choice: OperationChoice): Promise<void> {

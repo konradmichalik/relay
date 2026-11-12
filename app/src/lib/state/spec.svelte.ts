@@ -1,7 +1,7 @@
 // API specs of the open workspace (concept §7, milestone M5): which specs exist, what each request
 // block matches, the docs of matched operations and the remote specs of Settings › Workspace.
 // Matching is asked again whenever the text or the environment changes, debounced like outlines.
-import type { Ipc, OperationDocs, OperationRef, RequestSpecMatch, SpecEndpoint, SpecOverview, SpecSummary } from '../ipc/contract';
+import type { Ipc, OperationDocs, OperationRef, RequestSpecMatch, SpecCoverage, SpecEndpoint, SpecOverview, SpecSummary } from '../ipc/contract';
 import { t } from '../i18n';
 import { errorMessage } from './errors';
 
@@ -25,6 +25,8 @@ export class SpecStore {
   matches = $state.raw<Record<string, RequestSpecMatch[]>>({});
   /** Docs loaded so far, by `refKey`; `null` when the operation no longer exists. */
   docs = $state.raw<Record<string, OperationDocs | null>>({});
+  /** "N of M endpoints have requests" for the sidebar; `null` without a ready spec. */
+  coverage = $state.raw<SpecCoverage | null>(null);
   /** Bumped by the block header label: the response panel switches to its Docs tab. */
   docsRequest = $state(0);
   /** Settings › Workspace: a remote action is running, its error and its last result. */
@@ -37,6 +39,7 @@ export class SpecStore {
   endpoints: SpecEndpoint[] = $derived(this.overview?.endpoints ?? []);
 
   #seq = 0;
+  #coverageSeq = 0;
   #matchSeq = new Map<string, number>();
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #queries = new Map<string, MatchQuery>();
@@ -50,6 +53,7 @@ export class SpecStore {
   /** A new workspace: forget everything and read its specs. */
   async open(): Promise<void> {
     this.matches = {};
+    this.coverage = null;
     this.#queries.clear();
     this.error = null;
     this.notice = null;
@@ -112,6 +116,21 @@ export class SpecStore {
     }
     if (this.#matchSeq.get(path) !== seq) return;
     this.matches = { ...this.matches, [path]: matches };
+  }
+
+  /** Coverage of the saved files with `environment`; the latest call wins. */
+  async loadCoverage(environment: string | null): Promise<void> {
+    const seq = ++this.#coverageSeq;
+    let coverage: SpecCoverage | null = null;
+    if ((this.overview?.endpoints.length ?? 0) > 0) {
+      try {
+        coverage = await this.ipc.specCoverage({ environment });
+      } catch {
+        // A broken env file shows up when sending; the count just stays away meanwhile.
+        coverage = null;
+      }
+    }
+    if (seq === this.#coverageSeq) this.coverage = coverage;
   }
 
   matchFor(path: string, index: number | null): RequestSpecMatch | null {

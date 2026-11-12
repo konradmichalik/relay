@@ -72,6 +72,18 @@ export interface SpecMatchQuery {
   environment: string | null;
 }
 
+export interface SpecCoverageQuery {
+  environment: string | null;
+}
+
+/** "N of M endpoints have requests" over every ready spec (concept §7.4), from the saved files. */
+export interface SpecCoverage {
+  covered: number;
+  total: number;
+  /** Operations no request reaches, in spec order. */
+  uncovered: SpecEndpoint[];
+}
+
 /** What a request block matches (concept §7.3); `index` and `key` as in `RequestOutline`. */
 export type RequestSpecMatch = { index: number; key: string } & (
   | {
@@ -176,6 +188,8 @@ export interface SpecIpc {
   specs(): Promise<SpecOverview>;
   /** Matches every request of `text` against the ready specs. Nothing is sent. */
   matchRequests(query: SpecMatchQuery): Promise<RequestSpecMatch[]>;
+  /** Which operations the saved `.http` files of the workspace reach, resolved with `environment`. Nothing is sent. */
+  specCoverage(query: SpecCoverageQuery): Promise<SpecCoverage>;
   /** Remembers (or forgets) the operation chosen for an ambiguous request, in app data. */
   chooseOperation(choice: OperationChoice): Promise<void>;
   /** Docs of one operation; `null` when the spec or operation no longer exists. */

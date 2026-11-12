@@ -31,6 +31,8 @@ pub enum VariableSourceKind {
     PrivateEnv,
     Dynamic,
     ProcessEnv,
+    /// Set by one of the request's pre-request handlers, read from their text without running.
+    PreRequest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -68,9 +70,8 @@ impl VariableInfo {
 }
 
 impl VariableSource {
-    /// `None` for `-V`/`-P`, which only the CLI sets, for once values, which only a send
-    /// carries, and for per-request variables, which exist only while a pre-request handler's
-    /// request is sent.
+    /// `None` for `-V`/`-P`, which only the CLI sets, and for once values, which only a send
+    /// carries.
     fn new(source: &resolve::VariableSource, file: &Path, root: &Path) -> Option<Self> {
         let plain = |kind| Self {
             kind,
@@ -97,10 +98,10 @@ impl VariableSource {
                 plain(VariableSourceKind::Dynamic)
             }
             resolve::VariableSource::OsEnv => plain(VariableSourceKind::ProcessEnv),
+            resolve::VariableSource::Request => plain(VariableSourceKind::PreRequest),
             resolve::VariableSource::Cli
             | resolve::VariableSource::CliPrivate
-            | resolve::VariableSource::Once
-            | resolve::VariableSource::Request => return None,
+            | resolve::VariableSource::Once => return None,
         })
     }
 }
@@ -175,6 +176,27 @@ mod tests {
                 "blockedByTrust": false
             })
         );
+    }
+
+    #[test]
+    fn names_set_by_a_pre_request_handler_have_their_own_kind() {
+        let info = VariableInfo::new(
+            Explanation {
+                name: "sig".to_owned(),
+                value: None,
+                masked: false,
+                source: Some(resolve::VariableSource::Request),
+                overrides: vec![resolve::VariableSource::Global],
+                blocked_by_trust: false,
+            },
+            Path::new("/w/api.http"),
+            Path::new("/w"),
+        );
+
+        let json = serde_json::to_value(&info).expect("json");
+
+        assert_eq!(json["source"]["kind"], "preRequest");
+        assert_eq!(json["overrides"][0]["kind"], "global");
     }
 
     #[test]

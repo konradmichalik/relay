@@ -23,7 +23,7 @@ async function finished(app: AppState): Promise<RunView> {
   return app.runs.runner.run!;
 }
 
-const planned = (id: string, file = 'a.http'): PlannedRequest => ({ id, file, line: 1, name: id });
+const planned = (id: string, file = 'a.http'): PlannedRequest => ({ id, file, line: 1, name: id, method: 'GET' });
 const result = (id: string, patch: Partial<RequestResult> = {}): RequestResult => ({
   ...planned(id),
   request: { method: 'GET', url: 'http://x' },
