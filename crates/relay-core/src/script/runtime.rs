@@ -1,5 +1,7 @@
 //! Drives one handler: fresh runtime, prelude, script, then a small event
 //! loop that runs promise jobs and the prelude's timers until all settle.
+//! Response and pre-request handlers share it; the prelude builds the API the
+//! `phase` in the input asks for.
 
 use std::thread;
 use std::time::{Duration, Instant};
@@ -8,7 +10,10 @@ use rquickjs::context::EvalOptions;
 use rquickjs::{Context, Ctx, Function, Object, Persistent, Promise, Runtime, Value};
 
 use super::outcome::{Report, into_outcome, memory_outcome, timeout_outcome};
-use super::{HandlerInput, HandlerOutcome, ScriptError, ScriptErrorKind};
+use super::{
+    Globals, HandlerInput, HandlerOutcome, Limits, PreRequestInput, ScriptError, ScriptErrorKind,
+    crypto,
+};
 
 const PRELUDE: &str = include_str!("prelude.js");
 const PRELUDE_FILE: &str = "relay-prelude.js";
@@ -19,14 +24,55 @@ const HANDLER_FILE: &str = "relay-handler.js";
 const REPORT_HEADROOM: usize = 4 * 1024 * 1024;
 const OUT_OF_MEMORY_MARGIN: usize = 256 * 1024;
 
+/// What one script run needs, whatever kind of handler it is.
+pub(super) struct Job<'a> {
+    /// The prelude's `input` object.
+    json: String,
+    pub limits: Limits,
+    pub first_line: usize,
+    pub globals: &'a Globals,
+    pub global_headers: &'a [(String, String)],
+    /// `request.variables` before the script; empty for response handlers.
+    pub variables: &'a Globals,
+}
+
 /// Runs a response handler script and reports what it did. Never panics on
 /// script problems; they end up in [`HandlerOutcome::error`].
 #[must_use]
 pub fn run_response_handler(script: &str, input: &HandlerInput<'_>) -> HandlerOutcome {
-    execute(script, input).unwrap_or_else(|message| internal_failure(input, message))
+    static NO_VARIABLES: Globals = Globals::new();
+    let job = Job {
+        json: response_json(input),
+        limits: input.limits,
+        first_line: input.origin.first_line,
+        globals: input.globals,
+        global_headers: input.global_headers,
+        variables: &NO_VARIABLES,
+    };
+    run(script, &job)
 }
 
-fn execute(script: &str, input: &HandlerInput<'_>) -> Result<HandlerOutcome, String> {
+/// Runs a pre-request handler script (`< {% %}`, `< file.js`). Its `request.variables` end up
+/// in [`HandlerOutcome::variables`]; there are no tests or assertions. Never panics on script
+/// problems; they end up in [`HandlerOutcome::error`].
+#[must_use]
+pub fn run_pre_request_handler(script: &str, input: &PreRequestInput<'_>) -> HandlerOutcome {
+    let job = Job {
+        json: pre_request_json(input),
+        limits: input.limits,
+        first_line: input.origin.first_line,
+        globals: input.globals,
+        global_headers: input.global_headers,
+        variables: input.variables,
+    };
+    run(script, &job)
+}
+
+fn run(script: &str, job: &Job<'_>) -> HandlerOutcome {
+    execute(script, job).unwrap_or_else(|message| internal_failure(job, message))
+}
+
+fn execute(script: &str, input: &Job<'_>) -> Result<HandlerOutcome, String> {
     let runtime = Runtime::new().map_err(|e| e.to_string())?;
     let started = Instant::now();
     let deadline = started + input.limits.time;
@@ -78,7 +124,7 @@ fn interrupt_at(runtime: &Runtime, deadline: Instant) {
 
 fn install_prelude<'js>(
     ctx: &Ctx<'js>,
-    input: &HandlerInput<'_>,
+    input: &Job<'_>,
     started: Instant,
 ) -> Result<Object<'js>, String> {
     let mut options = EvalOptions::default();
@@ -92,19 +138,74 @@ fn install_prelude<'js>(
         .eval_with_options(XML_DOM, options)
         .map_err(|e| describe_caught(ctx, &e))?;
     let data = ctx
-        .json_parse(input_json(input))
+        .json_parse(input.json.as_str())
         .map_err(|e| describe_caught(ctx, &e))?;
     let now = Function::new(ctx.clone(), move || {
         started.elapsed().as_secs_f64() * 1000.0
     })
     .map_err(|e| e.to_string())?;
     factory
-        .call((data, now, make_xml))
+        .call((data, now, make_xml, crypto_host(ctx)?))
         .map_err(|e| describe_caught(ctx, &e))
 }
 
-fn input_json(input: &HandlerInput<'_>) -> String {
+/// `decode`, `digest` and `uuid` for the prelude's `crypto`. Results are `["ok", value…]` or
+/// `["error", message]`, so the prelude throws in the handler's own frame.
+fn crypto_host<'js>(ctx: &Ctx<'js>) -> Result<Object<'js>, String> {
+    let host = Object::new(ctx.clone()).map_err(|e| e.to_string())?;
+    let reply = |result: Result<Vec<String>, String>| match result {
+        Ok(mut values) => {
+            values.insert(0, "ok".to_owned());
+            values
+        }
+        Err(message) => vec!["error".to_owned(), message],
+    };
+    let decode = Function::new(
+        ctx.clone(),
+        move |kind: String, value: String, option: String| {
+            reply(crypto::decode(&kind, &value, &option).map(|hex| vec![hex]))
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    let digest = Function::new(
+        ctx.clone(),
+        move |algorithm: String, key: Option<String>, data: String| {
+            reply(crypto::digest(&algorithm, key.as_deref(), &data))
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    let uuid = Function::new(ctx.clone(), || uuid::Uuid::new_v4().to_string())
+        .map_err(|e| e.to_string())?;
+    host.set("decode", decode).map_err(|e| e.to_string())?;
+    host.set("digest", digest).map_err(|e| e.to_string())?;
+    host.set("uuid", uuid).map_err(|e| e.to_string())?;
+    Ok(host)
+}
+
+fn pre_request_json(input: &PreRequestInput<'_>) -> String {
+    let request = input.request;
+    let headers: Vec<[&str; 3]> = request
+        .headers
+        .iter()
+        .map(|h| [h.name.as_str(), h.raw.as_str(), h.substituted.as_str()])
+        .collect();
     serde_json::json!({
+        "phase": "pre",
+        "method": request.method,
+        "url": [request.url_raw, request.url_substituted],
+        "body": [request.body_raw, request.body_substituted],
+        "requestHeaders": headers,
+        "variables": input.variables,
+        "globals": input.globals,
+        "globalHeaders": input.global_headers,
+        "environment": input.environment,
+    })
+    .to_string()
+}
+
+fn response_json(input: &HandlerInput<'_>) -> String {
+    serde_json::json!({
+        "phase": "response",
         "status": input.response.status,
         "headers": input.response.headers,
         "body": String::from_utf8_lossy(&input.response.body),
@@ -188,7 +289,7 @@ fn describe_caught(ctx: &Ctx<'_>, error: &rquickjs::Error) -> String {
         .unwrap_or_else(|| "unknown exception".to_owned())
 }
 
-fn internal_failure(input: &HandlerInput<'_>, message: String) -> HandlerOutcome {
+fn internal_failure(input: &Job<'_>, message: String) -> HandlerOutcome {
     HandlerOutcome {
         globals: input.globals.clone(),
         global_headers: input.global_headers.to_vec(),

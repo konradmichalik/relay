@@ -32,6 +32,8 @@ DOCKER_IMAGE = "jetbrains/intellij-http-client"
 SYNTHETIC_RESPONSE = "Response"
 SYNTHETIC_HANDLER = "Response Handler"
 SYNTHETIC_VALIDATION = "Request Validation"
+# ijhttp's testcase for a pre-request handler; relay reports its failure as a script.* error.
+SYNTHETIC_PRE_REQUEST = "Pre-request Handler"
 EXIT_CODE_KINDS = ("transport.", "parse.", "resolve.")
 
 SEP = r"(?::|%3A|%3a)"
@@ -232,6 +234,9 @@ def ijhttp_checks(report):
                     entry["error"] = status == "failed"
                 elif case.get("name") == SYNTHETIC_HANDLER:
                     entry["handler"] = status
+                elif case.get("name") == SYNTHETIC_PRE_REQUEST:
+                    if status == "failed":
+                        entry["handler"] = status
                 else:
                     entry["tests"].append({"name": case.get("name"), "status": status})
             entries.append(entry)
@@ -411,6 +416,8 @@ def junit_request(tool, suite, case):
             return key, "error" if problem is not None else "sent"
         if case.get("name") == SYNTHETIC_HANDLER:
             return key, "handler-failed" if problem is not None else "sent"
+        if case.get("name") == SYNTHETIC_PRE_REQUEST:
+            return key, "handler-failed" if problem is not None else None
         return key, None
     file, _, name = classname.partition("#")
     key = junit_key(Path(file).stem, f"#{name}" if name.isdigit() else name)

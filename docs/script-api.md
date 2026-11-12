@@ -25,14 +25,18 @@ Rule: a member relay does not implement raises `script.unsupported_api` with the
 | `response.headers.valueOf/valuesOf` | Header access | P0 | M0 | 0 / 2 (`valueOf`) |
 | `response.contentType.mimeType/charset` | Content type | P1 | M1 | 0 / 0 |
 | `response.cookies()`, `response.cookiesByName(name)` | Cookies from `Set-Cookie`; missing in `ijhttp` 2025.2, so relay keeps reporting `script.unsupported_api` | P1 | deferred | 0 / 0 |
-| `request.variables.get/set` | Per-request variables (pre-request) | P1 | v0.2 | 0 / 0 |
+| `request.variables.get/set` | Per-request variables in pre-request handlers: visible to `{{name}}` in that request only, above in-place variables; `get` returns only what a pre-request handler of the request set. In response handlers still `script.unsupported_api` | P1 | v0.2, done | 0 / 6 |
 | `request.environment.get(name)` | Value from the selected environment (private over public), `null` when unknown | P1 | M1, done | 0 / 0 |
-| `request.url`, `request.body`, `request.headers`, `request.method` | Request inspection (raw or substituted in pre-request) | P2 | v0.2 | 0 / 0 |
+| `request.url`, `request.body`, `request.headers`, `request.method` | Request inspection in pre-request handlers: `url.getRaw/tryGetSubstituted`, `body.getRaw/tryGetSubstituted` (`null` without a body), `headers.all/findByName` with `name`, `getRawValue`, `tryGetSubstitutedValue`. Raw is the text as written (URL with `http://` added), substituted has what was known before the handler ran, unknown references as written, not percent-encoded. In response handlers only `method` | P2 | v0.2, done | 0 / 6 |
 | `request.iteration()`, `request.templateValue(i)` | Collection iteration | P2 | later | 0 / 0 |
 | `jsonPath(value, expr)` | JSONPath helper | P0 | M0 | 0 / 0 |
 | `await sleep(ms)`, `setTimeout`, `clearTimeout` | Timing | P1 | M0 | 0 / 0 |
-| Crypto API (`crypto.sha256()`, `crypto.hmac.sha256()`, ...) | Signatures in pre-request scripts | P2 | v0.2 | 0 / 0 |
+| Crypto API (`crypto.sha1/sha256/sha384/sha512/md5()`, `crypto.hmac.*().withTextSecret/withHexSecret/withBase64Secret()`, `updateWithText(text, charset)/updateWithHex/updateWithBase64(text, urlSafe)`, `digest().toHex()/toBase64(urlSafe)`, `crypto.randomUUID()`) | Signatures in pre-request handlers. Charsets: UTF-8 (default), ISO-8859-1, US-ASCII. `crypto.subtle` is `script.unsupported_api`; response handlers have no `crypto` (`ijhttp` 2025.2 neither) | P2 | v0.2, done | 0 / 3 |
 | `response.body.onEachLine/onEachMessage` | Streams, WebSocket, GraphQL | P3 | later | 0 / 0 |
+
+## Pre-request handlers
+
+`< {% %}` and `< file.js` before the request line run before the request is resolved. There, `client` has only `global` (with `headers`) and `log`; `client.test`, `client.assert`, `client.exit` and `response` are undefined, as in `ijhttp` 2025.2. `jsonPath`, `console.log` and the timing helpers are available. Several pre-request handlers in one block run in order and share `request.variables`; `ijhttp` skips such a request, so relay warns (`parse.multiple_pre_request_handlers`). Observed `ijhttp` semantics and relay's differences are listed in `crates/relay-core/src/runner/pre_request.rs`.
 
 ## M0 subset
 

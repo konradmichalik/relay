@@ -1,0 +1,4 @@
+description = "Per-request variables win over in-place and env values, render like env values, stay out of in-place values; directives still apply"
+tags = ["pre-request", "variables"]
+env = "local"
+globals = ["fromPre"]

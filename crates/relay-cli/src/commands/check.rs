@@ -1,10 +1,13 @@
 //! `relay check <paths...>`: parse and resolve every request without network access.
 //!
-//! Variables that response handlers set with `client.global.set` only exist
-//! at run time. A missing variable is therefore reported as a warning, not an
-//! error, when a handler of an earlier request in the same check (files in the
-//! given order, as in `run`) contains `client.global.set("<name>"` with that
-//! name. The scan is textual; computed names are not recognised.
+//! Variables that handlers set with `client.global.set` only exist at run
+//! time. A missing variable is therefore reported as a warning, not an error,
+//! when a handler of an earlier request in the same check (files in the given
+//! order, as in `run`) or a pre-request handler of the request itself contains
+//! `client.global.set("<name>"` with that name, or when a pre-request handler of
+//! the request contains `request.variables.set("<name>"`. The scan is textual;
+//! a computed `request.variables.set` name downgrades every missing variable of
+//! that request, other computed names are not recognised.
 //!
 //! Files that look written for VS Code REST Client or httpYac get a line naming the dialect and
 //! the portability hints of [`relay_core::dialect`]. Hints are warnings or hints, never errors,
@@ -18,14 +21,13 @@ use relay_core::dialect::{Dialect, DialectReport, analyze};
 use relay_core::paths::{PathError, trusted_path};
 use relay_core::resolve::{ResolveContext, resolve};
 use relay_core::runner::collect_http_files;
-use relay_core::syntax::{HandlerKind, ParsedFile, Request, RequestStatus, parse_file};
+use relay_core::script::assigned_names;
+use relay_core::syntax::{Handler, HandlerKind, ParsedFile, Request, RequestStatus, parse_file};
 use relay_core::{Diagnostic, DiagnosticKind, Severity};
 
 use super::{EnvArgs, fail, format_diagnostic};
 use crate::snippet::{self, Located};
 use crate::style::Style;
-
-const SET_GLOBAL: &str = "client.global.set(";
 
 #[derive(Args)]
 pub struct CheckArgs {
@@ -117,47 +119,80 @@ fn prepare(args: &CheckArgs) -> Result<Vec<Prepared>, u8> {
 fn lint_file(file: &Prepared, provided: &mut BTreeSet<String>) -> Vec<Diagnostic> {
     let mut diagnostics = file.parsed.diagnostics.clone();
     for request in &file.parsed.requests {
+        let (own, pre_diagnostics) = scan_pre_request(file, request);
+        diagnostics.extend(pre_diagnostics);
         if request.status != RequestStatus::Invalid {
-            diagnostics.extend(resolve_request(file, request, provided));
+            diagnostics.extend(resolve_request(file, request, provided, &own));
         }
-        diagnostics.extend(scan_handlers(file, request, provided));
+        provided.extend(own.globals);
+        diagnostics.extend(scan_handlers(file, &request.response_handlers, provided));
     }
     diagnostics.sort_by_key(|d| d.span.start.offset);
     diagnostics
+}
+
+/// What the request's own pre-request handlers set before it is resolved.
+#[derive(Default)]
+struct Own {
+    globals: BTreeSet<String>,
+    variables: BTreeSet<String>,
+    any_variable: bool,
+}
+
+impl Own {
+    fn sets(&self, name: &str) -> bool {
+        self.any_variable || self.globals.contains(name) || self.variables.contains(name)
+    }
+}
+
+fn scan_pre_request(file: &Prepared, request: &Request) -> (Own, Vec<Diagnostic>) {
+    let mut own = Own::default();
+    let diagnostics = for_each_handler(file, &request.pre_request_handlers, |code| {
+        let assigned = assigned_names(code);
+        own.globals.extend(assigned.globals);
+        own.variables.extend(assigned.request_variables);
+        own.any_variable |= assigned.computed_request_variable;
+    });
+    (own, diagnostics)
 }
 
 fn resolve_request(
     file: &Prepared,
     request: &Request,
     provided: &BTreeSet<String>,
+    own: &Own,
 ) -> Vec<Diagnostic> {
     match resolve(&file.parsed, request, &file.ctx) {
         Ok(resolved) => resolved.warnings,
         Err(diagnostics) => diagnostics
             .into_iter()
-            .map(|d| downgrade_runtime_global(&file.parsed, d, provided))
+            .map(|d| downgrade_runtime_value(&file.parsed, d, provided, own))
             .map(downgrade_missing_token)
             .collect(),
     }
 }
 
-fn downgrade_runtime_global(
+fn downgrade_runtime_value(
     parsed: &ParsedFile,
     diagnostic: Diagnostic,
     provided: &BTreeSet<String>,
+    own: &Own,
 ) -> Diagnostic {
     let is_missing = diagnostic.kind == DiagnosticKind::MissingVariable
         && diagnostic.severity == Severity::Error;
-    match root_name(parsed, &diagnostic) {
-        Some(name) if is_missing && provided.contains(name) => Diagnostic {
-            severity: Severity::Warning,
-            message: format!(
-                "{}; a response handler of an earlier request sets it at run time",
-                diagnostic.message
-            ),
-            ..diagnostic
-        },
-        _ => diagnostic,
+    let reason = match root_name(parsed, &diagnostic) {
+        Some(name) if is_missing && own.sets(name) => {
+            "a pre-request handler of this request sets it at run time"
+        }
+        Some(name) if is_missing && provided.contains(name) => {
+            "a handler of an earlier request sets it at run time"
+        }
+        _ => return diagnostic,
+    };
+    Diagnostic {
+        severity: Severity::Warning,
+        message: format!("{}; {reason}", diagnostic.message),
+        ..diagnostic
     }
 }
 
@@ -187,18 +222,29 @@ fn root_name<'a>(parsed: &'a ParsedFile, diagnostic: &Diagnostic) -> Option<&'a 
         .filter(|name| !name.is_empty())
 }
 
-/// Collects the globals the request's handlers set; missing or untrusted handler files are errors.
+/// Collects the globals the handlers set; missing or untrusted handler files are errors.
 fn scan_handlers(
     file: &Prepared,
-    request: &Request,
+    handlers: &[Handler],
     provided: &mut BTreeSet<String>,
 ) -> Vec<Diagnostic> {
+    for_each_handler(file, handlers, |code| {
+        provided.extend(assigned_names(code).globals);
+    })
+}
+
+/// Calls `scan` with the code of every handler; missing or untrusted handler files are errors.
+fn for_each_handler(
+    file: &Prepared,
+    handlers: &[Handler],
+    mut scan: impl FnMut(&str),
+) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for handler in &request.response_handlers {
+    for handler in handlers {
         match &handler.kind {
-            HandlerKind::Script { code } => provided.extend(set_globals(&code.value)),
+            HandlerKind::Script { code } => scan(&code.value),
             HandlerKind::File { path } => match read_handler(file, &path.value) {
-                Ok(code) => provided.extend(set_globals(&code)),
+                Ok(code) => scan(&code),
                 Err((kind, message)) => {
                     diagnostics.push(Diagnostic::error(kind, path.span, message));
                 }
@@ -231,21 +277,6 @@ fn read_handler(file: &Prepared, relative: &str) -> Result<String, (DiagnosticKi
             format!("handler file {relative}: {error}"),
         )
     })
-}
-
-/// Names in `client.global.set("name"`, `('name'` or `` (`name` ``.
-fn set_globals(code: &str) -> Vec<String> {
-    code.match_indices(SET_GLOBAL)
-        .filter_map(|(idx, _)| {
-            let rest = code[idx + SET_GLOBAL.len()..].trim_start();
-            let quote = rest
-                .chars()
-                .next()
-                .filter(|c| matches!(c, '"' | '\'' | '`'))?;
-            let rest = &rest[1..];
-            rest.find(quote).map(|end| rest[..end].to_owned())
-        })
-        .collect()
 }
 
 /// One line `file:line severity kind message`, or a source snippet in rich style.
@@ -311,16 +342,6 @@ fn summary(tally: &Tally) -> String {
 mod tests {
     use super::*;
     use std::path::Path;
-
-    #[test]
-    fn global_names_are_read_from_set_calls() {
-        assert_eq!(
-            set_globals(
-                "client.global.set(\"a\", 1);\nclient.global.set( 'b', x); client.global.set(name, 2)"
-            ),
-            ["a", "b"]
-        );
-    }
 
     #[test]
     fn root_names_ignore_paths_below_them() {

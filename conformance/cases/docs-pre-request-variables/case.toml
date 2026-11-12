@@ -1,0 +1,6 @@
+description = "Doc fixture pre-request-variables.http"
+tags = ["fixtures", "docs", "pre-request"]
+files = ["fixtures/docs/pre-request-variables.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"
+globals = ["visitor"]

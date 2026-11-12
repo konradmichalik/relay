@@ -1,0 +1,11 @@
+# A pre-request handler can live in a separate JavaScript file: "< path/to/file.js".
+
+### Pre-request handler from a file
+< handlers/prepare-request.js
+GET {{host}}/docs/pre-request-file?token={{requestToken}}
+
+> {%
+client.test("The file handler set the token", function () {
+    client.assert(response.body.query.token[0] === "file-7528035a", "token: " + response.body.query.token[0]);
+});
+%}

@@ -1,0 +1,5 @@
+description = "Doc fixture pre-request-from-file.http"
+tags = ["fixtures", "docs", "pre-request"]
+files = ["fixtures/docs/pre-request-from-file.http"]
+env = "local"
+env_file = "fixtures/docs/http-client.env.json"

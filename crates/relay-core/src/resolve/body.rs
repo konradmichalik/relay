@@ -58,7 +58,7 @@ fn segments(resolver: &mut Resolver<'_>, base: &Path, body: &Body) -> Vec<Segmen
             }
             BodyPart::File { path, span } => {
                 let refs = template::refs_within(&body.variables, path.span);
-                let path = resolver.substitute(&path.value, &refs, path.span, Missing::Error);
+                let path = resolver.substitute_path(&path.value, &refs, path.span);
                 if let Some(bytes) = file_part(resolver, base, &path, *span) {
                     segments.push(Segment::File(bytes));
                 }

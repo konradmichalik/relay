@@ -17,8 +17,9 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - `resolve/`: variable resolution with provenance, URL encoding, trust checks, secret masking (`mask.rs`); module docs list the `ijhttp` rules it follows
   - `auth/`: OAuth 2.0 token pre-pass (Mock, Client Credentials, Password) that runs before `resolve`
   - `engine/`: HTTP/1.1 on hyper with platform TLS, phase timings, cookie jar, Basic/Digest, proxy
-  - `script/`: QuickJS response handlers (`prelude.js` is the JS API); module docs list the observed `ijhttp` semantics
-  - `runner/`: `plan` reads and checks every file before anything is sent (production guard, `production.rs`), `plan_request` picks one request (`select.rs`), `execute_with` runs them in order and emits `RunEvent`s (`events.rs`) (cancel token, `-L` capture, `>>` redirects), carries globals, cookies and tokens, builds the `RunSummary`
+  - `script/`: QuickJS pre-request and response handlers (`prelude.js` is the JS API, `crypto.rs` the crypto API, `scan.rs` the textual scan for names a handler sets); module docs list the observed `ijhttp` semantics
+  - `runner/`: `plan` reads and checks every file before anything is sent (production guard, `production.rs`), `plan_request` picks one request (`select.rs`), pre-request handlers in `pre_request.rs`, `execute_with` runs them in order and emits `RunEvent`s (`events.rs`) (cancel token, `-L` capture, `>>` redirects), carries globals, cookies and tokens, builds the `RunSummary`
+  - `dialect/`: detects files written for VS Code REST Client or httpYac and emits portability hints (`Severity::Hint`, codes `dialect.*`, table in `docs/cli.md`)
   - `spec/`: OpenAPI 3.0/3.1 and Swagger 2.0 detection, loading with `$ref` trust checks, operation index and request matching (`docs/spec.md`); YAML through `saphyr-parser` to keep line positions
   - `workspace/`: file discovery with the shared ignore list and `.gitignore`, outline per file, external-change conflict check, file watching (cargo feature `watch`, off for the CLI)
   - `history/`: response history per request, masked, capped, stored in a folder the caller passes in
@@ -33,7 +34,7 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - The bundle carries the CLI as `Contents/MacOS/relay-cli` (Tauri `externalBin`): `scripts/bundle-cli.sh` builds it into `target/sidecar/` as the `beforeBundleCommand`; without it `build.rs` writes an empty stub so cargo builds and tests keep working, and the app treats the stub as "not bundled"
 - `app/lang-http/`: CodeMirror 6 language package for `.http` (Lezer grammar, highlighting only; `src/tokens.ts` mirrors `relay-core/src/syntax`, change both together)
 - `conformance/echo-server/`: echo server for tests and the conformance suite (contract in its README)
-- `fixtures/`: synthetic `.http` files, all checks pass under `ijhttp` and relay
+- `fixtures/`: synthetic `.http` files, all checks pass under `ijhttp` and relay (except `dialects/`, which hold other tools' syntax and are not run)
 - `docs/`: concept, implementation plan, output schema, script API inventory, IPC contract (`ipc.md`)
 
 Split `relay-core` into further crates only when a second consumer needs a part of it.

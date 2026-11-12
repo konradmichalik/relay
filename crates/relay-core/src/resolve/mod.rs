@@ -6,7 +6,9 @@
 //! Probed on 2026-11-10 against the echo server and a raw socket listener
 //! that logs the request line. Each rule names its probe.
 //!
-//! **Precedence**, highest first: in-place variables, globals
+//! **Precedence**, highest first: per-request variables of pre-request
+//! handlers (`request.variables.set`, probed 2026-11-12, see
+//! `runner/pre_request.rs`), in-place variables, globals
 //! (`client.global`), `-P`, private env file, `-V`, public env file. The
 //! documented order (environment > global > in-place) is wrong. Probe: one
 //! name per pair of sources, printed in the query of a request sent after a
@@ -88,6 +90,15 @@
 //!   `resolve.nesting_too_deep` instead of exhausting the stack.
 //! - Variables in header names and multipart parts are not handled yet (M1).
 //!
+//! # Pre-request view
+//!
+//! [`view`] gives a pre-request handler the request as written and with what
+//! is known before it runs substituted ([`ResolveContext::request_variables`]
+//! are applied only afterwards). The dynamic values it draws are passed back
+//! as [`ResolveContext::pinned_dynamic`], so the sent request carries the
+//! same `{{$uuid}}` or `{{$timestamp}}` the handler may have signed, as in
+//! `ijhttp`.
+//!
 //! # OAuth 2.0
 //!
 //! `{{$auth.token("id")}}` and `{{$auth.idToken("id")}}` read tokens that
@@ -107,6 +118,7 @@ mod request;
 mod scope;
 mod template;
 mod url;
+mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -124,6 +136,7 @@ pub use mask::{MASK, Masker};
 use request::{Missing, Resolver};
 pub use request::{resolve, resolve_text};
 pub(crate) use url::{finalize as finalize_url, form_encode};
+pub use view::{HeaderView, RequestView, view};
 
 /// Everything outside the file that variables can come from.
 #[derive(Debug, Clone)]
@@ -142,6 +155,19 @@ pub struct ResolveContext {
     /// Tokens for `$auth.token`/`$auth.idToken` by auth id, filled by
     /// [`crate::auth::TokenCache::prepare`].
     pub auth_tokens: BTreeMap<String, AuthToken>,
+    /// `request.variables.set` values of the request's pre-request handlers; above in-place
+    /// variables, below once values.
+    pub request_variables: BTreeMap<String, Value>,
+    /// Dynamic values to reuse instead of drawing new ones, from [`RequestView::dynamic`].
+    pub pinned_dynamic: BTreeMap<DynamicKey, String>,
+}
+
+/// One `{{$…}}` lookup: the byte offset of its reference and how many dynamic lookups that
+/// offset had before (references in file bodies share the span of the `< file` line).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DynamicKey {
+    pub offset: usize,
+    pub nth: usize,
 }
 
 impl ResolveContext {
@@ -160,6 +186,8 @@ impl ResolveContext {
                 allow_outside_workspace: false,
             },
             auth_tokens: BTreeMap::new(),
+            request_variables: BTreeMap::new(),
+            pinned_dynamic: BTreeMap::new(),
         }
     }
 }
@@ -231,6 +259,8 @@ pub enum VariableSource {
     Auth {
         id: String,
     },
+    /// Set by a pre-request handler with `request.variables.set`.
+    Request,
 }
 
 impl VariableSource {
@@ -241,7 +271,9 @@ impl VariableSource {
         match self {
             Self::CliPrivate | Self::Once | Self::OsEnv | Self::Auth { .. } => true,
             Self::Env(source) => source.visibility == crate::env::Visibility::Private,
-            Self::InPlace { .. } | Self::Global | Self::Cli | Self::Dynamic => false,
+            Self::InPlace { .. } | Self::Global | Self::Cli | Self::Dynamic | Self::Request => {
+                false
+            }
         }
     }
 }

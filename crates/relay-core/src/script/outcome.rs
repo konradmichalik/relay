@@ -3,9 +3,8 @@
 
 use serde_json::Value;
 
-use super::{
-    CheckFailure, Globals, HandlerInput, HandlerOutcome, ScriptError, ScriptErrorKind, TestResult,
-};
+use super::runtime::Job;
+use super::{CheckFailure, Globals, HandlerOutcome, ScriptError, ScriptErrorKind, TestResult};
 
 /// What the prelude reports after the event loop has settled.
 pub(super) struct Report {
@@ -15,6 +14,7 @@ pub(super) struct Report {
     body_failure: Option<Failure>,
     unsupported: Option<Failure>,
     globals: Globals,
+    variables: Globals,
     headers: Vec<(String, String)>,
 }
 
@@ -35,11 +35,13 @@ impl Report {
             .iter()
             .map(|log| text(log, ""))
             .collect();
-        let globals = value
-            .get("globals")
-            .and_then(Value::as_object)
-            .map(|map| map.clone().into_iter().collect())
-            .unwrap_or_default();
+        let record = |key: &str| -> Globals {
+            value
+                .get(key)
+                .and_then(Value::as_object)
+                .map(|map| map.clone().into_iter().collect())
+                .unwrap_or_default()
+        };
         let headers = array(&value, "headers")
             .iter()
             .filter_map(|pair| Some((pair.get(0)?.as_str()?, pair.get(1)?.as_str()?)))
@@ -51,7 +53,8 @@ impl Report {
             logs,
             body_failure: failure(value.get("bodyFailure")),
             unsupported: failure(value.get("unsupported")),
-            globals,
+            globals: record("globals"),
+            variables: record("variables"),
             headers,
         })
     }
@@ -86,9 +89,8 @@ fn failure(value: Option<&Value>) -> Option<Failure> {
     })
 }
 
-pub(super) fn into_outcome(report: Report, input: &HandlerInput<'_>) -> HandlerOutcome {
-    let to_origin =
-        |line: Option<usize>| line.map(|l| input.origin.first_line + l.saturating_sub(1));
+pub(super) fn into_outcome(report: Report, input: &Job<'_>) -> HandlerOutcome {
+    let to_origin = |line: Option<usize>| line.map(|l| input.first_line + l.saturating_sub(1));
     let check = |failure: &Failure| CheckFailure {
         message: failure.message.clone(),
         line: to_origin(failure.line),
@@ -134,6 +136,11 @@ pub(super) fn into_outcome(report: Report, input: &HandlerInput<'_>) -> HandlerO
         } else {
             report.globals
         },
+        variables: if failed {
+            input.variables.clone()
+        } else {
+            report.variables
+        },
         error,
         global_headers: report.headers,
     }
@@ -152,7 +159,7 @@ fn script_error(failure: &Failure, line: Option<usize>) -> ScriptError {
     }
 }
 
-pub(super) fn timeout_outcome(input: &HandlerInput<'_>) -> HandlerOutcome {
+pub(super) fn timeout_outcome(input: &Job<'_>) -> HandlerOutcome {
     HandlerOutcome {
         globals: input.globals.clone(),
         global_headers: input.global_headers.to_vec(),
@@ -168,9 +175,10 @@ pub(super) fn timeout_outcome(input: &HandlerInput<'_>) -> HandlerOutcome {
     }
 }
 
-pub(super) fn memory_outcome(outcome: HandlerOutcome, input: &HandlerInput<'_>) -> HandlerOutcome {
+pub(super) fn memory_outcome(outcome: HandlerOutcome, input: &Job<'_>) -> HandlerOutcome {
     HandlerOutcome {
         globals: input.globals.clone(),
+        variables: input.variables.clone(),
         error: Some(ScriptError {
             kind: ScriptErrorKind::Exception,
             message: format!(

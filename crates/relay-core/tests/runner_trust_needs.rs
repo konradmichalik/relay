@@ -15,11 +15,12 @@ fn lists_env_names_and_outside_references_sorted() {
     std::fs::create_dir_all(root.join(".git")).expect("git");
     write(&base, "shared/body.json", "{}");
     write(&base, "shared/check.js", "");
+    write(&base, "shared/sign.js", "");
     write(&root, "inside.json", "{}");
     let api = write(
         &root,
         "api.http",
-        "@t = {{$env.TOKEN}}\n\nPOST http://h/{{$env.BASE}}\nX-A: {{$env.TOKEN}}\n\n< ../shared/body.json\n\n> ../shared/check.js\n\n>> ../out/result.json\n\n###\nPOST http://h/\n\n< ./inside.json\n\n>> {{$projectRoot}}/out.json\n",
+        "@t = {{$env.TOKEN}}\n\n< ../shared/sign.js\nPOST http://h/{{$env.BASE}}\nX-A: {{$env.TOKEN}}\n\n< ../shared/body.json\n\n> ../shared/check.js\n\n>> ../out/result.json\n\n###\nPOST http://h/\n\n< ./inside.json\n\n>> {{$projectRoot}}/out.json\n",
     );
     let other = write(&root, "sub/other.http", "GET http://h/{{$env.API_KEY}}\n");
 
@@ -31,7 +32,8 @@ fn lists_env_names_and_outside_references_sorted() {
         [
             "../out/result.json",
             "../shared/body.json",
-            "../shared/check.js"
+            "../shared/check.js",
+            "../shared/sign.js"
         ]
     );
 }

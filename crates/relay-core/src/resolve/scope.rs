@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde_json::Value;
 
@@ -11,7 +11,7 @@ use super::dynamic::{Dynamic, dynamic};
 use super::expr::{self, Expr};
 use super::render::render;
 use super::template;
-use super::{ResolveContext, VariableSource};
+use super::{DynamicKey, ResolveContext, VariableSource};
 
 pub(super) struct Found {
     pub value: String,
@@ -54,6 +54,11 @@ pub(super) struct Scope<'a> {
     pub errors: Vec<Diagnostic>,
     /// Every private value looked up, also inside in-place values, for masking.
     pub secrets: Vec<String>,
+    /// Dynamic values produced or reused, by reference position ([`DynamicKey`]).
+    pub drawn: BTreeMap<DynamicKey, String>,
+    /// How many dynamic lookups each reference offset has had; tells apart references that
+    /// share a span, such as all references in a file body.
+    dynamic_seen: HashMap<usize, usize>,
 }
 
 impl<'a> Scope<'a> {
@@ -73,13 +78,16 @@ impl<'a> Scope<'a> {
             warnings: Vec::new(),
             errors: Vec::new(),
             secrets: Vec::new(),
+            drawn: BTreeMap::new(),
+            dynamic_seen: HashMap::new(),
         }
     }
 
-    /// Resolves `name` with the precedence observed in `ijhttp`: in-place,
-    /// globals, `-P`, private env, `-V`, public env, with the app's once values above
-    /// all of them. The first source that defines the root name decides, even if the
-    /// path below it is missing.
+    /// Resolves `name` with the precedence observed in `ijhttp`: per-request variables
+    /// (`request.variables.set`), in-place, globals, `-P`, private env, `-V`, public env, with
+    /// the app's once values above all of them. The first source that defines the root name
+    /// decides, even if the path below it is missing. `globals` is false inside in-place
+    /// values, which see neither globals nor per-request variables.
     pub fn lookup(&mut self, name: &str, span: Span, globals: bool) -> Result<Found, Problem> {
         let found = self.find(name, span, globals)?;
         if found.source.is_secret() {
@@ -125,6 +133,9 @@ impl<'a> Scope<'a> {
         if let Some(value) = self.ctx.once_values.get(root) {
             return Ok(Some((Value::String(value.clone()), VariableSource::Once)));
         }
+        if let Some(value) = self.ctx.request_variables.get(root).filter(|_| globals) {
+            return Ok(Some((value.clone(), VariableSource::Request)));
+        }
         if let Some(defs) = self.definitions.get(root).cloned() {
             let value = self.in_place(root).map_err(|why| match why {
                 Unresolved::Poisoned(message) => Problem::Missing(message),
@@ -151,11 +162,17 @@ impl<'a> Scope<'a> {
             .once_values
             .contains_key(root)
             .then_some(VariableSource::Once);
+        let request = self
+            .ctx
+            .request_variables
+            .contains_key(root)
+            .then_some(VariableSource::Request);
         let in_place = self
             .definitions
             .get(root)
             .map(|defs| VariableSource::InPlace { span: defs[0].span });
         once.into_iter()
+            .chain(request)
             .chain(in_place)
             .chain(
                 self.layers(root, true)
@@ -188,9 +205,9 @@ impl<'a> Scope<'a> {
         .collect()
     }
 
-    fn dynamic(&self, name: &str, span: Span) -> Result<Found, Problem> {
+    fn dynamic(&mut self, name: &str, span: Span) -> Result<Found, Problem> {
         let value = match dynamic(name) {
-            Dynamic::Value(value) => value,
+            Dynamic::Value(value) => self.pinned(span, value),
             Dynamic::Env(var) => return self.os_env(&var, span),
             Dynamic::Unsupported => {
                 return Err(fatal(
@@ -204,6 +221,20 @@ impl<'a> Scope<'a> {
             value,
             source: VariableSource::Dynamic,
         })
+    }
+
+    /// The value an earlier pass drew for this reference (the pre-request view), so a handler
+    /// that signs the substituted body signs what is sent; otherwise `fresh`.
+    fn pinned(&mut self, span: Span, fresh: String) -> String {
+        let seen = self.dynamic_seen.entry(span.start.offset).or_insert(0);
+        let key = DynamicKey {
+            offset: span.start.offset,
+            nth: *seen,
+        };
+        *seen += 1;
+        let value = self.ctx.pinned_dynamic.get(&key).cloned().unwrap_or(fresh);
+        self.drawn.insert(key, value.clone());
+        value
     }
 
     fn auth(&self, name: &str, span: Span) -> Result<Found, Problem> {

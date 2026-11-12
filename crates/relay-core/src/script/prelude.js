@@ -1,7 +1,9 @@
-// Handler API for one response handler. Evaluated once per fresh context;
-// returns the host hooks that runtime.rs drives.
-(function (input, now, makeXml) {
+// Handler API for one response or pre-request handler (`input.phase`). Evaluated once per
+// fresh context; returns the host hooks that runtime.rs drives.
+(function (input, now, makeXml, cryptoHost) {
   "use strict";
+
+  const preRequest = input.phase === "pre";
 
   // Captured before the handler runs: report() must not call anything the handler can replace.
   const { stringify, parse } = JSON;
@@ -49,6 +51,7 @@
     tests: [],
     logs: [],
     globals: globalsOf(input.globals),
+    variables: globalsOf(input.variables || {}),
     headers: headersOf(input.globalHeaders),
     bodyFailure: null,
     timerFailure: null,
@@ -181,28 +184,36 @@
     },
   };
 
-  const client = {
-    test(name, fn) {
-      state.registered.push({ name: String(name), fn });
-    },
-    assert(condition, message) {
-      if (!condition) {
-        throw new AssertionError(message === undefined ? "Assert failed" : String(message));
-      }
-    },
-    log(...values) {
-      state.logs.push(format(values));
-    },
-    exit() {
-      throw new ExitError();
-    },
-    global,
-  };
+  // A pre-request handler has no tests: ijhttp defines only `global` and `log` there.
+  const client = preRequest
+    ? {
+      log(...values) {
+        state.logs.push(format(values));
+      },
+      global,
+    }
+    : {
+      test(name, fn) {
+        state.registered.push({ name: String(name), fn });
+      },
+      assert(condition, message) {
+        if (!condition) {
+          throw new AssertionError(message === undefined ? "Assert failed" : String(message));
+        }
+      },
+      log(...values) {
+        state.logs.push(format(values));
+      },
+      exit() {
+        throw new ExitError();
+      },
+      global,
+    };
   stub(client, "client.", ["variables"]);
 
   function headerValues(name) {
     const wanted = String(name).toLowerCase();
-    return input.headers.filter(([key]) => key.toLowerCase() === wanted).map(([, value]) => value);
+    return (input.headers || []).filter(([key]) => key.toLowerCase() === wanted).map(([, value]) => value);
   }
 
   const headers = {
@@ -248,14 +259,17 @@
     return text;
   }
 
-  const type = contentType();
-  const response = {
-    status: input.status,
-    headers,
-    contentType: type,
-    body: parseBody(input.body, type.mimeType),
-  };
-  stub(response, "response.", ["cookies", "cookiesByName"]);
+  function responseApi() {
+    const type = contentType();
+    const response = {
+      status: input.status,
+      headers,
+      contentType: type,
+      body: parseBody(input.body, type.mimeType),
+    };
+    stub(response, "response.", ["cookies", "cookiesByName"]);
+    return response;
+  }
 
   const environment = recordOf(input.environment);
   const request = {
@@ -267,9 +281,135 @@
       },
     },
   };
-  stub(request, "request.", [
-    "url", "body", "headers", "variables", "iteration", "templateValue",
-  ]);
+  if (preRequest) {
+    // Raw is the text as written, substituted what could be resolved before the handler ran.
+    const [urlRaw, urlSubstituted] = input.url;
+    const [bodyRaw, bodySubstituted] = input.body;
+    const header = ([name, raw, substituted]) => ({
+      name,
+      getRawValue() {
+        return raw;
+      },
+      tryGetSubstitutedValue() {
+        return substituted;
+      },
+    });
+    Object.assign(request, {
+      url: {
+        getRaw() {
+          return urlRaw;
+        },
+        tryGetSubstituted() {
+          return urlSubstituted;
+        },
+      },
+      body: {
+        getRaw() {
+          return bodyRaw;
+        },
+        tryGetSubstituted() {
+          return bodySubstituted;
+        },
+      },
+      headers: {
+        all() {
+          return input.requestHeaders.map(header);
+        },
+        findByName(name) {
+          const wanted = String(name).toLowerCase();
+          const found = input.requestHeaders.find(([given]) => given.toLowerCase() === wanted);
+          return found ? header(found) : null;
+        },
+      },
+      variables: {
+        set(name, value) {
+          state.variables[String(name)] = textOf(value);
+        },
+        get(name) {
+          const key = String(name);
+          return key in state.variables ? parse(state.variables[key]) : undefined;
+        },
+      },
+    });
+    stub(request, "request.", ["iteration", "templateValue"]);
+  } else {
+    stub(request, "request.", [
+      "url", "body", "headers", "variables", "iteration", "templateValue",
+    ]);
+  }
+
+  // Bytes travel as hex between here and crypto.rs; failures throw in the handler's frame.
+  function cryptoApi() {
+    function host(name, ...args) {
+      const [status, ...values] = cryptoHost[name](...args);
+      if (status !== "ok") throw new Error(values[0]);
+      return values;
+    }
+    function bytes(kind, value, option) {
+      if (value === null || value === undefined) {
+        throw new Error("non-nullable value is null or undefined");
+      }
+      return host("decode", kind, String(value), option)[0];
+    }
+    const encoding = (value) => (value === null || value === undefined ? "" : String(value));
+    const url = (urlSafe) => (urlSafe ? "url" : "");
+    function builder(algorithm, key) {
+      let data = "";
+      const self = {
+        updateWithText(text, charset) {
+          data += bytes("text", text, encoding(charset));
+          return self;
+        },
+        updateWithHex(hex) {
+          data += bytes("hex", hex, "");
+          return self;
+        },
+        updateWithBase64(text, urlSafe) {
+          data += bytes("base64", text, url(urlSafe));
+          return self;
+        },
+        // Like Java's MessageDigest, a builder starts over after digest().
+        digest() {
+          const [hex, base64, base64Url] = host("digest", algorithm, key, data);
+          data = "";
+          return {
+            toHex() {
+              return hex;
+            },
+            toBase64(urlSafe) {
+              return urlSafe ? base64Url : base64;
+            },
+          };
+        },
+      };
+      return self;
+    }
+    function secret(algorithm) {
+      return {
+        withTextSecret(text, charset) {
+          return builder(algorithm, bytes("text", text, encoding(charset)));
+        },
+        withHexSecret(hex) {
+          return builder(algorithm, bytes("hex", hex, ""));
+        },
+        withBase64Secret(text, urlSafe) {
+          return builder(algorithm, bytes("base64", text, url(urlSafe)));
+        },
+      };
+    }
+    const api = {
+      hmac: {},
+      randomUUID() {
+        return cryptoHost.uuid();
+      },
+    };
+    for (const algorithm of ["sha1", "sha256", "sha384", "sha512", "md5"]) {
+      api[algorithm] = () => builder(algorithm, null);
+      api.hmac[algorithm] = () => secret(algorithm);
+    }
+    stub(api, "crypto.", ["subtle"]);
+    return api;
+  }
 
   const step = /^(?:\.([A-Za-z_$][\w$-]*)|\[(\d+)\]|\['([^']*)'\]|\["([^"]*)"\])/;
 
@@ -298,12 +438,20 @@
     return current;
   }
 
-  const api = { client, response, request, jsonPath, sleep, setTimeout, clearTimeout };
+  const api = { client, request, jsonPath, sleep, setTimeout, clearTimeout };
+  if (preRequest) {
+    api.crypto = cryptoApi();
+  } else {
+    api.response = responseApi();
+  }
   for (const [name, value] of Object.entries(api)) {
     globalThis[name] = value;
   }
   globalThis.console = { log: client.log };
-  stub(globalThis, "", ["crypto"]);
+  if (!preRequest) {
+    // ijhttp 2025.2 has no crypto in response handlers.
+    stub(globalThis, "", ["crypto"]);
+  }
 
   // JSON for the records the prelude builds itself; never consults `toJSON` or prototype methods.
   function encode(value) {
@@ -381,6 +529,11 @@
       for (let i = 0; i < names.length; i++) {
         globals += (i > 0 ? "," : "") + stringify(names[i]) + ":" + state.globals[names[i]];
       }
+      const variableNames = keys(state.variables);
+      let variables = "";
+      for (let i = 0; i < variableNames.length; i++) {
+        variables += (i > 0 ? "," : "") + stringify(variableNames[i]) + ":" + state.variables[variableNames[i]];
+      }
       const headerNames = keys(state.headers);
       let headers = "";
       for (let i = 0; i < headerNames.length; i++) {
@@ -394,6 +547,7 @@
         ',"bodyFailure":' + encode(state.bodyFailure ?? state.timerFailure) +
         ',"unsupported":' + encode(state.unsupported) +
         ',"headers":[' + headers + "]" +
+        ',"variables":{' + variables + "}" +
         ',"globals":{' + globals + "}}";
     },
   };

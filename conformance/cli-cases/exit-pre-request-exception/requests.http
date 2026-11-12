@@ -1,0 +1,8 @@
+### Thrower
+< {%
+    throw new Error("boom");
+%}
+GET {{host}}/never
+
+### After
+GET {{host}}/after

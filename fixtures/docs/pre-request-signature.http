@@ -1,0 +1,28 @@
+# A pre-request handler signs the substituted body with crypto.hmac and hashes it with crypto.sha256.
+
+@title = The Glass Index
+
+### Signed request
+< {%
+    const body = request.body.tryGetSubstituted();
+    request.variables.set("signature", crypto.hmac.sha256()
+        .withTextSecret("fixture-signing-key")
+        .updateWithText(body)
+        .digest().toHex());
+    request.variables.set("hash", crypto.sha256().updateWithText(body).digest().toHex());
+%}
+POST {{host}}/docs/signed
+Content-Type: application/json
+X-Signature: {{signature}}
+X-Body-Hash: {{hash}}
+
+{"book": "{{title}}", "copies": 3}
+
+> {%
+client.test("The body hash matches what was sent", function () {
+    client.assert(response.body.headers["x-body-hash"][0] === response.body.bodySha256, "hash should match the echoed body");
+});
+client.test("The signature is the HMAC of the body", function () {
+    client.assert(response.body.headers["x-signature"][0] === "40fe39d7f3f42762b3a9b28b3e7dc72b034e1a11507ce1bc26460a4f7fb6545f", "signature");
+});
+%}

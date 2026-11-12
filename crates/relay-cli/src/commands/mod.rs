@@ -100,6 +100,8 @@ pub fn exit_code_for_kind(kind: &str) -> u8 {
         EXIT_USAGE
     } else if kind.starts_with("transport.") {
         2
+    } else if kind.starts_with("script.") {
+        1
     } else {
         3
     }

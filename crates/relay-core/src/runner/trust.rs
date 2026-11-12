@@ -56,14 +56,14 @@ fn outside_references(parsed: &ParsedFile, request: &Request, ctx: &ResolveConte
         BodyPart::File { path, .. } if !path.value.contains("{{") => Some(&path.value),
         _ => None,
     });
-    let handler_files =
-        request
-            .response_handlers
-            .iter()
-            .filter_map(|handler| match &handler.kind {
-                HandlerKind::File { path } => Some(&path.value),
-                HandlerKind::Script { .. } => None,
-            });
+    let handler_files = request
+        .pre_request_handlers
+        .iter()
+        .chain(&request.response_handlers)
+        .filter_map(|handler| match &handler.kind {
+            HandlerKind::File { path } => Some(&path.value),
+            HandlerKind::Script { .. } => None,
+        });
     let mut outside: Vec<String> = body_files
         .chain(handler_files)
         .filter(|written| {

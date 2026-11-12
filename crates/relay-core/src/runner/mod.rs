@@ -14,6 +14,7 @@ mod execute;
 mod explain;
 mod files;
 mod handlers;
+mod pre_request;
 mod preflight;
 mod production;
 mod redirect;
@@ -117,6 +118,35 @@ impl RunOptions {
         };
         Ok(ctx)
     }
+}
+
+/// Runs the pre-request handlers of `request` with no globals from earlier requests and returns
+/// the context to resolve it with, for a single send outside a run (`relay send`).
+///
+/// # Errors
+///
+/// A blocked or missing handler file, or a failing handler; the message masks secret values.
+pub fn apply_pre_request(
+    parsed: &ParsedFile,
+    request: &Request,
+    ctx: &ResolveContext,
+    workspace_root: &Path,
+) -> Result<ResolveContext, crate::report::ResultError> {
+    let mut globals = BTreeMap::new();
+    let mut global_headers = Vec::new();
+    let environment = execute::environment_values(&ctx.env);
+    let mut shared = pre_request::Shared {
+        globals: &mut globals,
+        global_headers: &mut global_headers,
+        environment: &environment,
+    };
+    pre_request::apply(parsed, request, ctx, workspace_root, &mut shared).map_err(|error| {
+        let masker = pre_request::secret_masker(ctx);
+        crate::report::ResultError {
+            message: masker.apply(&error.message),
+            ..error
+        }
+    })
 }
 
 /// Files read, parsed and given their context; nothing has been sent yet.

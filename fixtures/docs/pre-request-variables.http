@@ -1,0 +1,44 @@
+# A pre-request handler "< {% ... %}" runs before the request is sent.
+# request.variables.set is visible to {{name}} in its request only and wins over in-place variables.
+
+@shelf = from-in-place
+@edition = 2
+
+### Per-request variables
+< {%
+    request.variables.set("shelf", "from-handler");
+    request.variables.set("limit", 2);
+    client.global.set("visitor", "reader-7");
+    const edition = request.headers.findByName("x-edition");
+    request.variables.set("seen", [
+        request.method,
+        request.url.getRaw().endsWith("/docs/pre-request?shelf={{shelf}}&limit={{limit}}&visitor={{visitor}}"),
+        edition.getRawValue() === "{{edition}}",
+        edition.tryGetSubstitutedValue() === "2",
+        request.body.getRaw() === null,
+    ].join(","));
+%}
+GET {{host}}/docs/pre-request?shelf={{shelf}}&limit={{limit}}&visitor={{visitor}}
+X-Edition: {{edition}}
+X-Seen: {{seen}}
+
+> {%
+client.test("Per-request variables reach the request", function () {
+    client.assert(response.body.query.shelf[0] === "from-handler", "shelf should come from the handler");
+    client.assert(response.body.query.limit[0] === "2", "limit should be 2");
+    client.assert(response.body.query.visitor[0] === "reader-7", "the global should be visible at once");
+});
+client.test("The handler saw the request as written", function () {
+    client.assert(response.body.headers["x-seen"][0] === "GET,true,true,true,true", "seen: " + response.body.headers["x-seen"][0]);
+});
+%}
+
+### Per-request variables end with their request
+GET {{host}}/docs/pre-request/next?shelf={{shelf}}&visitor={{visitor}}
+
+> {%
+client.test("Only the global is left", function () {
+    client.assert(response.body.query.shelf[0] === "from-in-place", "shelf should be the in-place value again");
+    client.assert(response.body.query.visitor[0] === "reader-7", "visitor should be the global");
+});
+%}

@@ -1,7 +1,9 @@
 //! `relay send <file>#<key> | <file>:<line>`: resolve one request and send it.
 //!
-//! Response handlers are not run: `send` shows a response, it does not test
-//! it, and `client.global` values would not outlive the process anyway.
+//! Pre-request handlers run, because they shape the request (also for
+//! `--as-curl`). Response handlers are not run: `send` shows a response, it
+//! does not test it, and `client.global` values would not outlive the process
+//! anyway.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -11,7 +13,7 @@ use clap::Args;
 use relay_core::engine::{Engine, HttpEngine};
 use relay_core::resolve::{Resolved, resolve};
 use relay_core::runner::{
-    DEFAULT_PRODUCTION_PATTERN, ProductionPattern, Selector, is_writing, select,
+    DEFAULT_PRODUCTION_PATTERN, ProductionPattern, Selector, apply_pre_request, is_writing, select,
 };
 use relay_core::syntax::{ParsedFile, Request, RequestStatus, parse_file};
 use relay_core::{Response, Severity, curl};
@@ -131,6 +133,9 @@ fn resolve_request(
         }
         return Err(3);
     }
+    let root = ctx.trust.workspace_root.clone();
+    let ctx = apply_pre_request(parsed, request, &ctx, &root)
+        .map_err(|error| fail(&error.kind, &error.message))?;
     match resolve(parsed, request, &ctx) {
         Ok(resolved) => {
             for warning in &resolved.warnings {

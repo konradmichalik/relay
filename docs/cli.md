@@ -64,7 +64,9 @@ The JSON format is described in [`output-schema.md`](output-schema.md). Reports 
 
 Ctrl+C stops the run after the current request, prints the partial summary with `cancelled, N requests not run`, writes requested reports and exits `130`. A second Ctrl+C exits `130` at once.
 
-Response handlers (`> {% %}` and `> file.js`) run after each response; the JavaScript API is listed in [`script-api.md`](script-api.md).
+Pre-request handlers (`< {% %}` and `< file.js` before the request line) run before the request is resolved; values they set with `request.variables.set` are visible to `{{name}}` in that request only. Response handlers (`> {% %}` and `> file.js`) run after each response. The JavaScript API is listed in [`script-api.md`](script-api.md).
+
+A pre-request handler that throws fails its request with `script.exception` (or `script.timeout`, `script.unsupported_api`) and the handler line; the request is not sent, the run goes on with the next request, and the exit code is `1`, as for a failing response handler. `ijhttp` 2025.2 stops the whole run at that point (exit code `1`, no report). Handler files follow the workspace trust rules below.
 
 ## `relay send`
 
@@ -73,7 +75,7 @@ relay send api/books.http#list --env local
 relay send api/books.http:12 --raw | jq .
 ```
 
-Sends one request and prints the status line, headers, a blank line and the body; JSON bodies are pretty-printed. Response handlers are not run. Exit codes follow the table above; the HTTP status does not change the exit code.
+Sends one request and prints the status line, headers, a blank line and the body; JSON bodies are pretty-printed. Pre-request handlers run (also for `--as-curl`), with no globals from earlier requests; response handlers are not run. Exit codes follow the table above; the HTTP status does not change the exit code.
 
 The target selects the request:
 
@@ -107,7 +109,7 @@ Takes `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--allow-env` and `-
 
 Heuristics, because nothing runs:
 
-- A missing variable is a warning instead of an error when a handler of an earlier request in the same check contains `client.global.set("<name>"` with that name (also with `'` or a backtick). The scan is textual; computed names are not recognised.
+- A missing variable is a warning instead of an error when a handler of an earlier request in the same check contains `client.global.set("<name>"` with that name (also with `'` or a backtick), or when a pre-request handler of the request itself contains `client.global.set("<name>"` or `request.variables.set("<name>"`. The scan is textual; a computed `request.variables.set` name turns every missing variable of that request into a warning, other computed names are not recognised.
 - `{{$auth.token(...)}}` and `{{$auth.idToken(...)}}` are reported as warnings, because `check` acquires no tokens.
 
 ### Dialect hints
@@ -239,12 +241,15 @@ Env files are `http-client.env.json` (public) and `http-client.private.env.json`
 
 Precedence, highest first, as observed in `ijhttp` 2025.2:
 
-1. In-place variables (`@name = value`), file-wide
-2. Globals set by handlers (`client.global.set`)
-3. `-P`
-4. Private env file
-5. `-V`
-6. Public env file
+1. Per-request variables set by the request's pre-request handlers (`request.variables.set`)
+2. In-place variables (`@name = value`), file-wide
+3. Globals set by handlers (`client.global.set`)
+4. `-P`
+5. Private env file
+6. `-V`
+7. Public env file
+
+In-place values see neither globals nor per-request variables.
 
 The first source that defines a top-level name wins; `{{api.base}}` is not looked up further down when a higher source defines `api` without `base`.
 
@@ -252,7 +257,7 @@ A missing variable fails the request with `resolve.missing_variable` (exit `3`).
 
 ## Workspace trust
 
-A `.http` file can read files (`< path`, `> handler.js`), write files (`>>`) and read the environment (`{{$env.NAME}}`). relay limits this per file, without stored trust:
+A `.http` file can read files (`< path`, `< handler.js`, `> handler.js`), write files (`>>`) and read the environment (`{{$env.NAME}}`). relay limits this per file, without stored trust:
 
 - The workspace root of a file is the nearest folder containing `.git`, otherwise the file's folder.
 - Below `vendor/` or `node_modules/` the root narrows to the package folder (`vendor/acme/` for `vendor/acme/pkg/x.http`), so a dependency cannot read the project around it.

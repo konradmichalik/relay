@@ -16,17 +16,35 @@ pub(super) enum Missing {
     Keep,
 }
 
+/// What [`Resolver::substitute`] produces.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    /// The text to send; problems are errors.
+    Send,
+    /// What a pre-request handler sees as substituted: unknown references stay as written and
+    /// nothing is an error.
+    Substituted,
+    /// The text as written; only file paths are substituted, to find the file.
+    Raw,
+}
+
 pub(super) struct Resolver<'a> {
     pub ctx: &'a ResolveContext,
-    scope: Scope<'a>,
+    pub mode: Mode,
+    pub(super) scope: Scope<'a>,
     pub errors: Vec<Diagnostic>,
     variables: Vec<ResolvedVariable>,
 }
 
 impl<'a> Resolver<'a> {
     fn new(file: &'a ParsedFile, ctx: &'a ResolveContext) -> Self {
+        Self::with_mode(file, ctx, Mode::Send)
+    }
+
+    pub(super) fn with_mode(file: &'a ParsedFile, ctx: &'a ResolveContext, mode: Mode) -> Self {
         Self {
             ctx,
+            mode,
             scope: Scope::new(file, ctx),
             errors: Vec::new(),
             variables: Vec::new(),
@@ -41,6 +59,9 @@ impl<'a> Resolver<'a> {
         fallback: Span,
         missing: Missing,
     ) -> String {
+        if self.mode == Mode::Raw {
+            return text.to_owned();
+        }
         let occurrences = template::scan(text);
         let spans = template::spans(&occurrences, refs, fallback);
         let mut values = Vec::with_capacity(occurrences.len());
@@ -55,6 +76,7 @@ impl<'a> Resolver<'a> {
                     });
                     Some(found.value)
                 }
+                Err(_) if self.mode == Mode::Substituted => None,
                 Err(Problem::Missing(message)) => {
                     if let Missing::Error = missing {
                         self.errors.push(Diagnostic::error(
@@ -73,6 +95,17 @@ impl<'a> Resolver<'a> {
             });
         }
         template::substitute(text, &occurrences, |idx| values[idx].clone())
+    }
+
+    /// [`Self::substitute`] for a path that must be read even in [`Mode::Raw`].
+    pub fn substitute_path(&mut self, text: &str, refs: &[&VariableRef], fallback: Span) -> String {
+        let mode = self.mode;
+        if mode == Mode::Raw {
+            self.mode = Mode::Substituted;
+        }
+        let path = self.substitute(text, refs, fallback, Missing::Error);
+        self.mode = mode;
+        path
     }
 }
 

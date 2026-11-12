@@ -96,6 +96,27 @@ fn globals_set_by_an_earlier_handler_are_only_warnings() {
 }
 
 #[test]
+fn variables_a_pre_request_handler_sets_are_only_warnings() {
+    let ws = Workspace::new(
+        "### Signed\n< {%\n  request.variables.set(\"sig\", \"s\");\n  client.global.set(\"tok\", \"t\");\n%}\nGET {{host}}/a?sig={{sig}}&tok={{tok}}\n\n### Later\nGET {{host}}/b?tok={{tok}}&sig={{sig}}\n",
+    );
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    assert_eq!(out.status.code(), Some(3), "{}", stdout(&out));
+    let text = stdout(&out);
+    assert!(
+        text.contains("api.http:6 warning resolve.missing_variable"),
+        "{text}"
+    );
+    assert!(
+        text.contains("a pre-request handler of this request sets it at run time"),
+        "{text}"
+    );
+    assert!(text.contains("2 requests, 1 error, 3 warnings"), "{text}");
+}
+
+#[test]
 fn globals_used_before_they_are_set_stay_errors() {
     let ws = Workspace::new(
         "### Me\nGET {{host}}/me?t={{token}}\n\n### Login\nPOST {{host}}/login\n\n> {%\n  client.global.set('token', 'x');\n%}\n",

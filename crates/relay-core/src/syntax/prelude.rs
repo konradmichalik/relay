@@ -29,11 +29,14 @@ pub(super) fn parse_prelude(
         } else if is_left_reference(content) {
             let (handler, next) = parse_handler(ctx, idx, end, SegmentKind::PreRequestHandler);
             if let Some(handler) = handler {
-                ctx.warning(
-                    DiagnosticKind::PreRequestHandlerNotExecuted,
-                    handler.span,
-                    "pre-request handlers are recognised but not executed yet",
-                );
+                // ijhttp 2025.2 silently skips a request with two of them; relay runs them in order.
+                if !draft.pre_request_handlers.is_empty() {
+                    ctx.warning(
+                        DiagnosticKind::MultiplePreRequestHandlers,
+                        handler.span,
+                        "relay runs every pre-request handler in order, but ijhttp skips a request with more than one",
+                    );
+                }
                 draft.pre_request_handlers.push(handler);
             }
             draft.needs_request = true;

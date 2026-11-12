@@ -249,3 +249,32 @@ fn writing_request_to_production_needs_yes() {
     assert_eq!(confirmed.status.code(), Some(0), "{}", stderr(&confirmed));
     assert_eq!(reading.status.code(), Some(0), "{}", stderr(&reading));
 }
+
+#[test]
+fn pre_request_handlers_shape_the_sent_request() {
+    let ws = Workspace::new(
+        "< {% request.variables.set(\"sig\", crypto.sha1().updateWithText(\"abc\").digest().toHex()); %}\nGET {{host}}/signed?sig={{sig}}\n",
+    );
+
+    let out = ws.relay(&["send", "api.http", "--env", "local", "--raw"]);
+
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert_eq!(
+        echo(&out)["query"]["sig"][0],
+        "a9993e364706816aba3e25717850c26c9cd0d89d"
+    );
+}
+
+#[test]
+fn a_failing_pre_request_handler_sends_nothing() {
+    let ws = Workspace::new("< {%\nthrow new Error(\"no\");\n%}\nGET {{host}}/never\n");
+
+    let out = ws.relay(&["send", "api.http", "--env", "local"]);
+
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("script.exception: pre-request handler: line 2: Error: no"),
+        "{}",
+        stderr(&out)
+    );
+}

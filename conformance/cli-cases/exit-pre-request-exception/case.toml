@@ -1,0 +1,11 @@
+description = "A pre-request handler throws: ijhttp stops the run without a report, relay fails that request and sends the next"
+args = ["{bin}", "--report", "-V", "host={host}", "requests.http"]
+exit = { ijhttp = 1, relay = 1 }
+
+[[expected_differences]]
+path = "report.files"
+reason = "ijhttp stops the whole run at the exception and writes no report; relay fails only that request, sends the next one and writes reports/report.xml"
+
+[[expected_differences]]
+path = "report.junit"
+reason = "No JUnit from ijhttp (see report.files); relay reports the thrower with a script.exception failure and After as sent"

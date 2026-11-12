@@ -60,7 +60,7 @@ When `globals` is set, the copy of the last file gets two requests appended (the
 - `passed`: the tool's exit code was `0`.
 - `requests`: from the echo server, in arrival order. `target` is raw; UUIDs become `<uuid>`, ISO 8601 and 10 or 13 digit epoch values become `<timestamp>` in targets, header values and bodies. Header names are lowercase; `user-agent`, `host`, `content-length`, `accept-encoding`, `connection`, `date` and `x-conformance-run` are dropped. Values of one header are sorted and compared as a group. `bodySha256` is the echo hash, or the hash of the body after placeholder substitution.
 - `checks`: one entry per request. `request` is `<file stem>#<key>` with every character outside `[A-Za-z0-9_-]` replaced by `_`, as in `ijhttp`'s JUnit classname (`#1` becomes `_1`). `error` means the request was not sent; `handler` is `passed`, `failed` or `null` (not run).
-  - `ijhttp`: `reports/report.xml`. The synthetic testcase `Response` sets `error`, `Response Handler` sets `handler`; all others are tests.
+  - `ijhttp`: `reports/report.xml`. The synthetic testcase `Response` sets `error`, `Response Handler` sets `handler`, a failed `Pre-request Handler` sets `handler` to `failed` (a passed one is ignored); all others are tests.
   - relay: `reports/report.json`. An `error.kind` starting with `transport.`, `parse.` or `resolve.` sets `error`; `script.*` or a check named `Response Handler` sets `handler` to `failed`; the remaining checks are tests. The key comes from `id` minus the `file#` prefix, a numeric key becomes `#n`.
 - `globals`: what the instrumentation posted, `null` when the case names none.
 
@@ -69,7 +69,7 @@ Differences print as path plus both values; equal differences at several indexes
 ## Observed `ijhttp` 2025.2 output
 
 - `--report` needs `--report=<dir>`; a separate value is taken as a file. The report is always `report.xml`, one `testsuite` per file (named by the file stem), one group of testcases per request.
-- Every sent request has a `Response` testcase and a `Response Handler` testcase, also without a handler. A request that could not be sent (for example a `URISyntaxException`) has only `Response`, with the failure.
+- Every sent request has a `Response` testcase and a `Response Handler` testcase, also without a handler, and a `Pre-request Handler` testcase before them when it has a pre-request handler. A request that could not be sent (for example a `URISyntaxException`) has only `Response`, with the failure.
 - A failed `client.test` is a failure on its own testcase; an exception or an assert outside a test is a failure on `Response Handler`.
 - Requests carry `Accept: */*` and `Accept-Encoding: br, deflate, gzip, x-gzip` by default.
 - Globals persist across the files of one run.
@@ -97,7 +97,7 @@ Normalised form: `exit` (`zero`, `code`) and `report` with `files` (created by t
 
 ## Switching from ijhttp to relay in CI
 
-Results of `run.sh --cli` with `ijhttp` 2025.2: 32 cases, 1 identical, 31 with expected differences only.
+Results of `run.sh --cli` with `ijhttp` 2025.2: 33 cases, 1 identical, 32 with expected differences only.
 
 | `ijhttp` invocation | With relay | Case |
 |---|---|---|
@@ -119,6 +119,7 @@ Exit codes: `0` and non-zero agree in every case except the ones below. A script
 |---|---|---|---|
 | All passed | 0 | 0 | `exit-pass` |
 | Failed check, handler exception | 1 | 1 | `exit-failed-check`, `exit-handler-exception` |
+| Pre-request handler exception | 1, run stops, no report | 1, next request sent, report written | `exit-pre-request-exception` |
 | Connection refused | 1 | 2 | `exit-transport-error` |
 | Request line without URL | 1 | 3 | `exit-parse-error` |
 | Undefined variable | 1 (sent literally) | 3 | `exit-missing-variable` |

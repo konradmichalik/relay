@@ -1,0 +1,26 @@
+@both = in-place
+@via = [{{pv}}]
+
+### Precedence and rendering
+< {%
+    request.variables.set("pv", "PV");
+    request.variables.set("both", "per-request");
+    request.variables.set("envOnly", "per-request-env");
+    request.variables.set("nl", null);
+    request.variables.set("b", true);
+    request.variables.set("fl", 1.50);
+    request.variables.set("obj", { a: 1 });
+    client.global.set("fromPre", "G");
+%}
+POST {{host}}/precedence?pv={{pv}}&both={{both}}&env={{envOnly}}&via={{via}}&nl={{nl}}&b={{b}}&fl={{fl}}&g={{fromPre}}
+Content-Type: application/json
+
+{"obj": {{obj}}}
+
+### Directives still apply
+# @no-redirect
+< {% request.variables.set("to", "/elsewhere"); %}
+GET {{host}}/redirect?__status=302&__header=Location:{{to}}
+
+### The global stays, per-request values do not
+GET {{host}}/after?g={{fromPre}}&both={{both}}&env={{envOnly}}

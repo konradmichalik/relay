@@ -9,8 +9,10 @@ use crate::exchange::{ResolvedRequest, Response};
 use crate::paths::{PathError, trusted_path};
 use crate::report::{Check, CheckStatus, ResultError, ScriptLocation};
 use crate::resolve::Trust;
-use crate::script::{HandlerInput, HandlerOrigin, HandlerOutcome, Limits, run_response_handler};
-use crate::syntax::{HandlerKind, ParsedFile, Request};
+use crate::script::{
+    HandlerInput, HandlerOrigin, HandlerOutcome, Limits, ScriptError, run_response_handler,
+};
+use crate::syntax::{Handler, HandlerKind, ParsedFile};
 
 /// `ijhttp` reports a failed assertion outside `client.test` under this name.
 const HANDLER_CHECK: &str = "Response Handler";
@@ -30,24 +32,23 @@ pub(super) struct HandlersOutcome {
 }
 
 pub(super) struct Source {
-    code: String,
-    path: PathBuf,
-    first_line: usize,
+    pub code: String,
+    pub path: PathBuf,
+    pub first_line: usize,
     /// A handler file relative to the workspace, `/`-separated; `None` for inline handlers.
     file: Option<String>,
 }
 
-/// Loads every response handler of the request; called before sending, so a
-/// blocked or missing handler file stops the request (concept §12.1). Handler files are shown
-/// relative to `workspace_root`.
+/// Loads `handlers` (response or pre-request handlers of one request); called before sending,
+/// so a blocked or missing handler file stops the request (concept §12.1). Handler files are
+/// shown relative to `workspace_root`.
 pub(super) fn load_sources(
     parsed: &ParsedFile,
-    request: &Request,
+    handlers: &[Handler],
     trust: &Trust,
     workspace_root: &Path,
 ) -> Result<Vec<Source>, ResultError> {
-    request
-        .response_handlers
+    handlers
         .iter()
         .map(|handler| match &handler.kind {
             HandlerKind::Script { code } => Ok(Source {
@@ -128,20 +129,29 @@ pub(super) fn run_handlers(
         state.global_headers.clone_from(&outcome.global_headers);
         state.checks.extend(checks(&outcome));
         if let Some(error) = outcome.error {
-            state.error = Some(ResultError {
-                script_location: source.file.clone().map(|file| {
-                    Box::new(ScriptLocation {
-                        file,
-                        line: error.line,
-                    })
-                }),
-                ..ResultError::new(error.kind.code(), located(&error.message, error.line))
-            });
+            state.error = Some(script_error(source, &error, ""));
             break;
         }
     }
     state.globals_set = changed(&before, &state.globals);
     state
+}
+
+/// The error of a failed handler, with the handler file when it is not inline; `prefix` says
+/// which kind of handler it was.
+pub(super) fn script_error(source: &Source, error: &ScriptError, prefix: &str) -> ResultError {
+    ResultError {
+        script_location: source.file.clone().map(|file| {
+            Box::new(ScriptLocation {
+                file,
+                line: error.line,
+            })
+        }),
+        ..ResultError::new(
+            error.kind.code(),
+            format!("{prefix}{}", located(&error.message, error.line)),
+        )
+    }
 }
 
 fn execute(
@@ -186,7 +196,10 @@ fn checks(outcome: &HandlerOutcome) -> Vec<Check> {
     tests.chain(asserts).collect()
 }
 
-fn changed(before: &BTreeMap<String, Value>, after: &BTreeMap<String, Value>) -> Vec<String> {
+pub(super) fn changed(
+    before: &BTreeMap<String, Value>,
+    after: &BTreeMap<String, Value>,
+) -> Vec<String> {
     after
         .iter()
         .filter(|(name, value)| before.get(*name) != Some(value))

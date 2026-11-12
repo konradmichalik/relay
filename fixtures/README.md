@@ -10,7 +10,7 @@ All data is invented. The domain is a made-up "Bookshelf API". Hosts, paths, fie
 |---|---|
 | `project/` | Four files shaped like a real project, with public and private env files |
 | `docs/` | Small single-topic files derived from the JetBrains HTTP Client documentation, with their own env file |
-| `docs/handlers/` | JavaScript response handler used by `docs/handler-from-file.http` |
+| `docs/handlers/` | JavaScript handlers used by `docs/handler-from-file.http` (response) and `docs/pre-request-from-file.http` (pre-request) |
 | `spec/bookshelf/` | OpenAPI 3.1 spec of the Bookshelf API in YAML, covering most paths of `project/` (the others are "not in spec" cases), with schemas in a second file that points back (`docs/spec.md`) |
 | `spec/swagger/` | A Swagger 2.0 variant in JSON (body, form and file parameters, `basePath`) |
 | `spec/broken/` | Specs that fail on purpose: invalid YAML and JSON, no root key, OpenAPI 4, broken references |
@@ -51,7 +51,7 @@ ijhttp --env local --env-file fixtures/docs/http-client.env.json fixtures/docs/*
 
 With the Docker image, start the echo server with `--bind 0.0.0.0`, use `--env docker` and pass `-D`. On Linux add `--add-host host.docker.internal:host-gateway` (see `docs/implementation.md` §8).
 
-Checked with IntelliJ HTTP Client 2025.2 on macOS against the echo server: project 31 requests and 22 named tests, docs 21 requests and 17 named tests, all passed.
+Checked with IntelliJ HTTP Client 2025.2 on macOS against the echo server: project 31 requests and 22 named tests, docs 25 requests and 23 named tests, all passed.
 
 ## Project fixtures
 
@@ -105,6 +105,9 @@ Each file covers one item from the verified facts in `docs/concept.md` §11.3.
 | `docs/handler-from-file.http` | 1 | Response handler from `handlers/check-echo.js` |
 | `docs/global-chain.http` | 2 | `client.global.set` and `client.global.get`, the global used in a URL and a header |
 | `docs/status-and-headers.http` | 3 | `response.status` for 201 and 404, `response.headers.valueOf`, `client.log` |
+| `docs/pre-request-variables.http` | 2 | Pre-request handler with `request.variables.set` over an in-place variable, `client.global.set`, `request.method`, `request.url.getRaw`, `request.headers.findByName`; the next request sees only the global |
+| `docs/pre-request-signature.http` | 1 | `crypto.hmac.sha256` and `crypto.sha256` over `request.body.tryGetSubstituted()`, checked against the echoed body hash |
+| `docs/pre-request-from-file.http` | 1 | Pre-request handler from `handlers/prepare-request.js` using `crypto.md5` |
 
 Observed `ijhttp` 2025.2 names: unnamed requests are reported as `#n` with their position in the file (`#1`, `#3`), and the two requests titled `Duplicate title` as `Duplicate title#1` and `Duplicate title#2`.
 

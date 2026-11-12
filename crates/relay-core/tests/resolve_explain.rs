@@ -54,6 +54,7 @@ fn kinds(sources: &[VariableSource]) -> Vec<&'static str> {
             VariableSource::Dynamic => "dynamic",
             VariableSource::OsEnv => "osEnv",
             VariableSource::Auth { .. } => "auth",
+            VariableSource::Request => "request",
         })
         .collect()
 }

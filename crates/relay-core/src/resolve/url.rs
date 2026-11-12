@@ -29,7 +29,7 @@ pub(crate) fn finalize(text: &str, host: Option<&str>, raw: bool) -> Result<Stri
 
 /// `ijhttp` checks the scheme case-sensitively and otherwise prepends
 /// `http://`, after dropping one leading slash.
-fn absolute(text: &str, host: Option<&str>) -> String {
+pub(super) fn absolute(text: &str, host: Option<&str>) -> String {
     if text.starts_with("http://") || text.starts_with("https://") {
         return text.to_owned();
     }

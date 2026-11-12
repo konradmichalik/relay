@@ -125,7 +125,7 @@ pub struct Request {
     pub directives: Vec<Directive>,
     pub headers: Vec<Header>,
     pub body: Option<Body>,
-    /// Recognised but not executed in v0.
+    /// `< {% %}` and `< file.js` before the request line, run in order before resolving.
     pub pre_request_handlers: Vec<Handler>,
     pub response_handlers: Vec<Handler>,
     pub response_redirect: Option<ResponseRedirect>,

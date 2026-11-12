@@ -1,6 +1,9 @@
-//! Response handler runtime (M0-07): runs a `> {% ... %}` or `> file.js`
-//! handler in a fresh `QuickJS` context and reports tests, assertions, logs
-//! and the globals it leaves behind.
+//! Handler runtime (M0-07): runs a `> {% ... %}` or `> file.js` response
+//! handler, or a `< {% ... %}` or `< file.js` pre-request handler (v0.2), in a
+//! fresh `QuickJS` context and reports tests, assertions, logs, the globals it
+//! leaves behind and, for pre-request handlers, its `request.variables`. The
+//! pre-request API and its observed `ijhttp` semantics are documented in
+//! `runner/pre_request.rs`; `crypto` digests are computed in `crypto.rs`.
 //!
 //! # Semantics observed in `ijhttp` 2025.2
 //!
@@ -57,9 +60,11 @@
 //!   [`run_response_handler`] (no async executor), so the call blocks the
 //!   thread while a handler sleeps.
 //! - Unimplemented `JetBrains` members (`client.variables`,
-//!   `response.cookies*`, `request.*` except `method` and `environment`,
-//!   `crypto`, `jsonPath` beyond `$.a['b'][0]`) raise
-//!   `script.unsupported_api`, even when the handler catches the error.
+//!   `response.cookies*`, in response handlers `request.*` except `method`
+//!   and `environment` and `crypto`, in pre-request handlers
+//!   `request.iteration`, `request.templateValue` and `crypto.subtle`,
+//!   `jsonPath` beyond `$.a['b'][0]`) raise `script.unsupported_api`, even
+//!   when the handler catches the error.
 //! - A handler fails (globals discarded) on an exception, an assert outside a
 //!   test, an unsupported member, a timeout or memory exhaustion.
 //!
@@ -70,16 +75,20 @@
 //! afterwards gets its own budget of the same length and calls no builtin the
 //! handler could have replaced.
 
+mod crypto;
 mod outcome;
 mod runtime;
+mod scan;
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
 use crate::exchange::Response;
+use crate::resolve::RequestView;
 
-pub use runtime::run_response_handler;
+pub use runtime::{run_pre_request_handler, run_response_handler};
+pub use scan::{Assigned, assigned_names};
 
 /// Global variables by name, as `client.global` sees them.
 pub type Globals = BTreeMap<String, serde_json::Value>;
@@ -95,6 +104,20 @@ pub struct HandlerInput<'a> {
     pub global_headers: &'a [(String, String)],
     /// Values of the selected environment for `request.environment.get`.
     pub environment: &'a Globals,
+    pub origin: HandlerOrigin<'a>,
+    pub limits: Limits,
+}
+
+/// Everything a pre-request handler can read.
+#[derive(Debug, Clone, Copy)]
+pub struct PreRequestInput<'a> {
+    pub request: &'a RequestView,
+    pub globals: &'a Globals,
+    pub global_headers: &'a [(String, String)],
+    /// Values of the selected environment for `request.environment.get`.
+    pub environment: &'a Globals,
+    /// `request.variables` set by earlier pre-request handlers of the same request.
+    pub variables: &'a Globals,
     pub origin: HandlerOrigin<'a>,
     pub limits: Limits,
 }
@@ -135,6 +158,9 @@ pub struct HandlerOutcome {
     pub globals: Globals,
     /// Global headers after the handler; kept even when the handler failed.
     pub global_headers: Vec<(String, String)>,
+    /// `request.variables` after a pre-request handler, equal to the input when it failed;
+    /// always empty for response handlers.
+    pub variables: Globals,
     pub error: Option<ScriptError>,
 }
 

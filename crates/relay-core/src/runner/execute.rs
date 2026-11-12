@@ -5,7 +5,8 @@ use serde_json::Value;
 
 use super::capture::{Capture, capture, received};
 use super::events::{EventSink, PlannedRequest, RunEvent};
-use super::handlers::{HandlerRun, Source, load_sources, run_handlers};
+use super::handlers::{HandlerRun, Source, changed, load_sources, run_handlers};
+use super::pre_request::{self, Shared};
 use super::redirect::{self, Target};
 use crate::auth::TokenCache;
 use crate::diagnostic::{Diagnostic, DiagnosticKind, Severity};
@@ -58,8 +59,25 @@ pub(super) fn environment_values(env: &EnvSet) -> BTreeMap<String, Value> {
         .collect()
 }
 
-/// Resolves, sends and checks one request; what it leaves behind goes into `session`.
+/// Runs the pre-request handlers, resolves, sends and checks one request; what it leaves
+/// behind goes into `session`.
 pub(super) async fn run_request<E: Engine>(
+    engine: &E,
+    file: &FileContext<'_>,
+    request: &Request,
+    ctx: &ResolveContext,
+    session: &mut Session,
+    events: EventSink<'_>,
+) -> RequestResult {
+    let before = session.globals.clone();
+    let result = run_steps(engine, file, request, ctx, session, events).await;
+    RequestResult {
+        globals_set: changed(&before, &session.globals),
+        ..result
+    }
+}
+
+async fn run_steps<E: Engine>(
     engine: &E,
     file: &FileContext<'_>,
     request: &Request,
@@ -72,7 +90,23 @@ pub(super) async fn run_request<E: Engine>(
         result.error = Some(diagnostic_error(diagnostic));
         return result;
     }
-    let mut ctx = ctx.clone();
+    let mut shared = Shared {
+        globals: &mut session.globals,
+        global_headers: &mut session.global_headers,
+        environment: file.environment,
+    };
+    let mut ctx =
+        match pre_request::apply(file.parsed, request, ctx, file.workspace_root, &mut shared) {
+            Ok(ctx) => ctx,
+            Err(error) => {
+                result.error = Some(error);
+                return if file.show_secrets {
+                    result
+                } else {
+                    masked(result, &pre_request::secret_masker(ctx))
+                };
+            }
+        };
     if let Err(diagnostics) = session
         .tokens
         .prepare(engine, file.parsed, request, &mut ctx)
@@ -236,7 +270,12 @@ fn prepare(
     ctx: &ResolveContext,
 ) -> Result<Prepared, ResultError> {
     let resolved = resolve(file.parsed, request, ctx).map_err(|d| first_error(&d))?;
-    let sources = load_sources(file.parsed, request, &ctx.trust, file.workspace_root)?;
+    let sources = load_sources(
+        file.parsed,
+        &request.response_handlers,
+        &ctx.trust,
+        file.workspace_root,
+    )?;
     let (redirect, redirect_secrets) = match redirect::plan(file.parsed, request, ctx)? {
         Some((target, secrets)) => (Some(target), secrets),
         None => (None, Vec::new()),

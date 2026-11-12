@@ -181,16 +181,26 @@ fn unclosed_handler_is_an_error() {
 }
 
 #[test]
-fn pre_request_handler_is_stored_but_not_executed() {
+fn pre_request_handlers_are_stored_without_diagnostics() {
     let text = "< {%\n  request.variables.set(\"a\", \"1\");\n%}\nGET https://a.test\n###\n< ./setup.js\nGET https://b.test\n";
     let parsed = parse(text);
     assert_eq!(parsed.requests[0].pre_request_handlers.len(), 1);
     assert_eq!(parsed.requests[1].pre_request_handlers.len(), 1);
+    assert!(warning_kinds(&parsed).is_empty());
+    assert!(error_kinds(&parsed).is_empty());
+}
+
+#[test]
+fn a_second_pre_request_handler_is_a_portability_warning() {
+    let text = "< {% request.variables.set(\"a\", \"1\"); %}\n< ./setup.js\nGET https://a.test\n";
+    let parsed = parse(text);
+    assert_eq!(parsed.requests[0].pre_request_handlers.len(), 2);
     assert_eq!(
         warning_kinds(&parsed),
-        vec!["parse.pre_request_handler_not_executed"; 2]
+        vec!["parse.multiple_pre_request_handlers"]
     );
-    assert!(error_kinds(&parsed).is_empty());
+    assert_eq!(parsed.diagnostics[0].span.start.line, 2);
+    assert_eq!(parsed.requests[0].status, RequestStatus::Ready);
 }
 
 #[test]
