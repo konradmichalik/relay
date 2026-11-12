@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::engine::Phase;
 use crate::span::Span;
 
 /// Outcome of one run, the input for every report format.
@@ -98,6 +99,34 @@ pub struct ResultError {
     pub message: String,
     /// Source location in the `.http` file, for parse and resolve errors.
     pub location: Option<Span>,
+    /// `transport.*` errors: the phase the request was in, e.g. what hung on a timeout.
+    pub phase: Option<Phase>,
+    /// `script.*` errors of a handler file (`> handler.js`): that file and the line in it.
+    /// Boxed, because results pass this error around by value.
+    pub script_location: Option<Box<ScriptLocation>>,
+}
+
+impl ResultError {
+    /// An error without location or phase.
+    #[must_use]
+    pub fn new(kind: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            kind: kind.into(),
+            message: message.into(),
+            location: None,
+            phase: None,
+            script_location: None,
+        }
+    }
+}
+
+/// Where in a handler file a script error happened. Serialized in the shape of the JSON report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScriptLocation {
+    /// Relative to the workspace, `/`-separated.
+    pub file: String,
+    /// 1-based line in `file`, when the runtime reports one.
+    pub line: Option<usize>,
 }
 
 /// A non-fatal diagnostic; it never changes the outcome or the exit code.

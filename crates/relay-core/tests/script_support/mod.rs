@@ -19,6 +19,7 @@ pub fn response(status: u16, content_type: &str, body: &str) -> Response {
         headers: vec![("content-type".to_owned(), content_type.to_owned())],
         body: body.as_bytes().to_vec(),
         timings: relay_core::Timings::default(),
+        redirects: Vec::new(),
     }
 }
 

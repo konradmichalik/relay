@@ -23,6 +23,7 @@
 
 mod error;
 mod load;
+mod write;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ use serde_json::Value;
 pub use error::EnvError;
 pub use load::load_env;
 pub(crate) use load::{PRIVATE_FILE, PUBLIC_FILE};
+pub use write::{SaveError, private_env_target, save_private_value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Visibility {

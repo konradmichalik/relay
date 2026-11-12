@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use serde::{Serialize, Serializer};
 
-use crate::exchange::Timings;
+use crate::engine::Phase;
+use crate::exchange::{Redirect, Timings};
 use crate::report::json::{check_json, millis, result_json};
 use crate::report::{Check, RequestResult, RunSummary, to_json};
 
@@ -14,8 +15,9 @@ pub type EventSink<'a> = &'a mut (dyn FnMut(RunEvent) + Send);
 
 /// One step of a run. Serialized with a `type` tag and camelCase names.
 ///
-/// Order per request: `requestStarted`, `responseReceived` (only when a response arrived),
-/// `checkResult` per check, `globalSet` per name, `requestFinished`. Requests skipped because
+/// Order per request: `requestStarted`, `requestPhase` per phase entered on the wire (again for
+/// every redirect hop), `responseReceived` (only when a response arrived), `checkResult` per
+/// check, `globalSet` per name, `requestFinished`. Requests skipped because
 /// of cancel or `--bail` get no events; the run ends with `runFinished` in every case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(
@@ -30,6 +32,11 @@ pub enum RunEvent {
     },
     RequestStarted {
         request: PlannedRequest,
+    },
+    /// The request entered `phase`; serialized as [`Phase::name`].
+    RequestPhase {
+        id: String,
+        phase: Phase,
     },
     ResponseReceived {
         id: String,
@@ -81,6 +88,8 @@ pub struct ReceivedResponse {
     pub timings: Timings,
     /// Lowercased names in received order.
     pub headers: Vec<(String, String)>,
+    /// Redirects followed before this response, URLs masked like the request URL.
+    pub redirects: Vec<Redirect>,
     /// Body bytes; UTF-8 bodies are masked, binary ones kept as received. Not serialized: the
     /// app hands bodies to its view through its own protocol, not through the event channel.
     #[serde(skip)]

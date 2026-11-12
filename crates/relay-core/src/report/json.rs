@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
-use super::model::{Check, CheckStatus, Outcome, RequestResult, RunSummary, exit_code};
+use super::model::{
+    Check, CheckStatus, Outcome, RequestResult, ResultError, RunSummary, exit_code,
+};
 use super::timestamp::rfc3339;
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -62,8 +64,20 @@ pub(crate) fn result_json(result: &RequestResult) -> Value {
             "message": w.message,
             "line": w.line,
         })).collect::<Vec<_>>(),
-        "error": result.error.as_ref().map(|e| json!({ "kind": e.kind, "message": e.message })),
+        "error": result.error.as_ref().map(error_json),
     })
+}
+
+/// `phase` and `location` only when known, so version 1 readers see the same keys as before.
+fn error_json(error: &ResultError) -> Value {
+    let mut value = json!({ "kind": error.kind, "message": error.message });
+    if let Some(phase) = error.phase {
+        value["phase"] = json!(phase.name());
+    }
+    if let Some(location) = &error.script_location {
+        value["location"] = json!(location);
+    }
+    value
 }
 
 pub(crate) fn check_json(check: &Check) -> Value {

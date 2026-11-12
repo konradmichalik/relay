@@ -52,6 +52,9 @@ pub struct RunOptions {
     pub private_env_file: Option<PathBuf>,
     pub cli_variables: BTreeMap<String, String>,
     pub cli_private_variables: BTreeMap<String, String>,
+    /// Values given for this run only (the app's missing-variable prompt): they win over every
+    /// other source, are masked like private values and are never stored.
+    pub once_values: BTreeMap<String, String>,
     pub allow_env: AllowEnv,
     pub allow_outside_workspace: bool,
     /// Keep private values in results instead of masking them ([`crate::resolve::Masker`]).
@@ -74,6 +77,7 @@ impl RunOptions {
             private_env_file: None,
             cli_variables: BTreeMap::new(),
             cli_private_variables: BTreeMap::new(),
+            once_values: BTreeMap::new(),
             allow_env: AllowEnv::None,
             allow_outside_workspace: false,
             show_secrets: false,
@@ -105,6 +109,7 @@ impl RunOptions {
         ctx.cli_variables.clone_from(&self.cli_variables);
         ctx.cli_private_variables
             .clone_from(&self.cli_private_variables);
+        ctx.once_values.clone_from(&self.once_values);
         ctx.trust = Trust {
             workspace_root: root,
             allow_env: self.allow_env.clone(),
@@ -338,6 +343,7 @@ impl<E: Engine> Runner<E> {
         let environment = execute::environment_values(&prepared.ctx.env);
         let file = execute::FileContext {
             parsed: &prepared.parsed,
+            workspace_root: &self.options.workspace_root,
             display: &prepared.display,
             show_secrets: self.options.show_secrets,
             capture: self.options.capture,

@@ -27,22 +27,26 @@ pub(crate) struct Connection {
 }
 
 /// Resolves, connects (to `proxy` if given, opening a `CONNECT` tunnel for https) and, for
-/// https, runs the TLS handshake, all within one connection timeout.
+/// https, runs the TLS handshake, all within one connection timeout. Each phase is reported to
+/// `on_phase` as it starts.
 pub(crate) async fn open(
     target: &Target,
     proxy: Option<&Proxy>,
     tls: &TlsConnector,
     limit: Duration,
+    on_phase: &mut (dyn FnMut(Phase) + Send),
 ) -> Result<Connection, TransportError> {
     // A limit too large for the clock means no deadline at all.
     let deadline = Instant::now().checked_add(limit);
     let (host, port) = proxy.map_or((target.host.as_str(), target.port), |proxy| {
         (proxy.host.as_str(), proxy.port)
     });
+    on_phase(Phase::Dns);
     let started = Instant::now();
     let addresses = within(deadline, limit, Phase::Dns, lookup(host, port)).await?;
     let dns = started.elapsed();
 
+    on_phase(Phase::Connect);
     let started = Instant::now();
     let mut tcp = within(deadline, limit, Phase::Connect, connect_any(&addresses)).await?;
     // Small request heads should leave immediately instead of waiting for Nagle's algorithm.
@@ -66,6 +70,7 @@ pub(crate) async fn open(
             tls: None,
         });
     }
+    on_phase(Phase::Tls);
     let started = Instant::now();
     let stream = within(deadline, limit, Phase::Tls, handshake(target, tls, tcp)).await?;
     Ok(Connection {

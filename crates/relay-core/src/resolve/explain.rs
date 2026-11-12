@@ -107,6 +107,7 @@ fn shown_value(
         .values()
         .map(|var| render(&var.value))
         .chain(ctx.cli_private_variables.values().cloned())
+        .chain(ctx.once_values.values().cloned())
         .chain(secrets.iter().cloned())
         .collect();
     let equals_private = !value.is_empty() && private.iter().any(|secret| secret == value);

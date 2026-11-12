@@ -110,6 +110,8 @@ fn substitute(
             kind: first.kind.code().to_owned(),
             message: format!("line {}: {}", first.span.start.line, first.message),
             location: Some(first.span),
+            phase: None,
+            script_location: None,
         }
     })
 }
@@ -171,6 +173,8 @@ fn check_inside(target: &Target) -> Result<(), ResultError> {
                 target.shown
             ),
             location: None,
+            phase: None,
+            script_location: None,
         })
     }
 }
@@ -200,6 +204,8 @@ fn unwritable(shown: &str, reason: &str) -> ResultError {
         kind: UNWRITABLE_FILE.to_owned(),
         message: format!("cannot write response to {shown}: {reason}"),
         location: None,
+        phase: None,
+        script_location: None,
     }
 }
 

@@ -18,9 +18,16 @@ async fn events(options: RunOptions, files: &[PathBuf]) -> Vec<RunEvent> {
     let plan = runner.plan(files).expect("plan");
     let mut seen = Vec::new();
     runner
-        .execute_with(plan, &mut |event| seen.push(event))
+        .execute_with(plan, &mut |event| keep_steps(&mut seen, event))
         .await;
     seen
+}
+
+/// Leaves out `requestPhase`; phases have their own tests in `runner_states.rs`.
+fn keep_steps(seen: &mut Vec<RunEvent>, event: RunEvent) {
+    if !matches!(event, RunEvent::RequestPhase { .. }) {
+        seen.push(event);
+    }
 }
 
 fn types(events: &[RunEvent]) -> Vec<String> {
@@ -220,7 +227,7 @@ async fn a_single_request_runs_with_its_handlers_and_nothing_else() {
         .expect("plan");
     let mut seen = Vec::new();
     let summary = runner
-        .execute_with(plan, &mut |event| seen.push(event))
+        .execute_with(plan, &mut |event| keep_steps(&mut seen, event))
         .await;
 
     assert_eq!(

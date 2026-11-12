@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::diagnostic::DiagnosticKind;
 use crate::exchange::{ResolvedRequest, Response};
 use crate::paths::{PathError, trusted_path};
-use crate::report::{Check, CheckStatus, ResultError};
+use crate::report::{Check, CheckStatus, ResultError, ScriptLocation};
 use crate::resolve::Trust;
 use crate::script::{HandlerInput, HandlerOrigin, HandlerOutcome, Limits, run_response_handler};
 use crate::syntax::{HandlerKind, ParsedFile, Request};
@@ -33,14 +33,18 @@ pub(super) struct Source {
     code: String,
     path: PathBuf,
     first_line: usize,
+    /// A handler file relative to the workspace, `/`-separated; `None` for inline handlers.
+    file: Option<String>,
 }
 
 /// Loads every response handler of the request; called before sending, so a
-/// blocked or missing handler file stops the request (concept §12.1).
+/// blocked or missing handler file stops the request (concept §12.1). Handler files are shown
+/// relative to `workspace_root`.
 pub(super) fn load_sources(
     parsed: &ParsedFile,
     request: &Request,
     trust: &Trust,
+    workspace_root: &Path,
 ) -> Result<Vec<Source>, ResultError> {
     request
         .response_handlers
@@ -50,13 +54,19 @@ pub(super) fn load_sources(
                 code: code.value.clone(),
                 path: parsed.path.clone(),
                 first_line: code.span.start.line,
+                file: None,
             }),
-            HandlerKind::File { path } => load_file(parsed, trust, &path.value),
+            HandlerKind::File { path } => load_file(parsed, trust, &path.value, workspace_root),
         })
         .collect()
 }
 
-fn load_file(parsed: &ParsedFile, trust: &Trust, relative: &str) -> Result<Source, ResultError> {
+fn load_file(
+    parsed: &ParsedFile,
+    trust: &Trust,
+    relative: &str,
+    workspace_root: &Path,
+) -> Result<Source, ResultError> {
     let dir = parsed.path.parent().unwrap_or(&trust.workspace_root);
     let path = dir.join(relative);
     let canonical = trusted_path(&path, &trust.workspace_root, trust.allow_outside_workspace)
@@ -69,11 +79,14 @@ fn load_file(parsed: &ParsedFile, trust: &Trust, relative: &str) -> Result<Sourc
                     path.display()
                 ),
                 location: None,
+                phase: None,
+                script_location: None,
             },
         })?;
     let code = std::fs::read_to_string(&canonical).map_err(|error| io_error(&path, &error))?;
     Ok(Source {
         code,
+        file: Some(super::files::relative(&canonical, workspace_root).replace('\\', "/")),
         path: canonical,
         first_line: 1,
     })
@@ -89,6 +102,8 @@ fn io_error(path: &Path, error: &std::io::Error) -> ResultError {
         kind: kind.code().to_owned(),
         message: format!("handler {}: {error}", path.display()),
         location: None,
+        phase: None,
+        script_location: None,
     }
 }
 
@@ -114,9 +129,13 @@ pub(super) fn run_handlers(
         state.checks.extend(checks(&outcome));
         if let Some(error) = outcome.error {
             state.error = Some(ResultError {
-                kind: error.kind.code().to_owned(),
-                message: located(&error.message, error.line),
-                location: None,
+                script_location: source.file.clone().map(|file| {
+                    Box::new(ScriptLocation {
+                        file,
+                        line: error.line,
+                    })
+                }),
+                ..ResultError::new(error.kind.code(), located(&error.message, error.line))
             });
             break;
         }

@@ -65,6 +65,8 @@ fn error(kind: &str) -> ResultError {
         kind: kind.to_owned(),
         message: "boom".to_owned(),
         location: None,
+        phase: None,
+        script_location: None,
     }
 }
 

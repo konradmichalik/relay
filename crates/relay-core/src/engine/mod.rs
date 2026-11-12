@@ -20,6 +20,9 @@
 //! - `Authorization: Basic user password` is encoded and `Digest user password` answers a Digest
 //!   challenge (`auth.rs`).
 //! - Proxies come from the environment (`proxy.rs`), read once when the engine is built.
+//! - [`Engine::send_observed`] reports each [`Phase`] a hop enters (DNS, connect, TLS, waiting
+//!   for the first byte, download), again for every redirect hop; the response lists the
+//!   redirects it followed.
 //!
 //! Not in M0: gzip/br decoding, response redirect to
 //! a file (`>>`), streaming of large bodies (bodies are collected in memory, up to 100 MiB), HTTP/2, connection
@@ -42,6 +45,10 @@ pub use redirect::MAX_REDIRECTS;
 
 use crate::exchange::{ResolvedRequest, Response};
 
+/// Receives each [`Phase`] a request enters, in order; `Send` so the send future can move
+/// between threads.
+pub type PhaseSink<'a> = &'a mut (dyn FnMut(Phase) + Send);
+
 /// Turns resolved requests into responses; the seam where the runner and the GUI plug in an
 /// engine and tests could plug in a fake.
 pub trait Engine {
@@ -57,4 +64,16 @@ pub trait Engine {
         request: &ResolvedRequest,
         jar: &mut CookieJar,
     ) -> impl Future<Output = Result<Response, TransportError>> + Send;
+
+    /// Like [`Self::send_with_jar`], reporting each phase the request enters to `on_phase`.
+    /// Engines that cannot observe phases report none.
+    fn send_observed(
+        &self,
+        request: &ResolvedRequest,
+        jar: &mut CookieJar,
+        on_phase: PhaseSink<'_>,
+    ) -> impl Future<Output = Result<Response, TransportError>> + Send {
+        let _ = on_phase;
+        self.send_with_jar(request, jar)
+    }
 }

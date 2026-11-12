@@ -3,6 +3,8 @@ use std::fmt;
 use std::io;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 /// Stable transport error identifiers. The `transport.` prefix maps to exit code 2
 /// (`docs/implementation.md` §9), so codes never change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,8 +43,10 @@ impl TransportErrorKind {
     }
 }
 
-/// The phase a request was in when it failed, so a timeout can say what hung.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// A phase of a request on the wire: the one a failed request was in, so a timeout can say what
+/// hung, and the one a running request just entered. Serialized as [`Phase::name`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Phase {
     Dns,
     Connect,
@@ -140,3 +144,23 @@ impl fmt::Display for TransportError {
 }
 
 impl StdError for TransportError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phases_serialize_as_their_names() {
+        for phase in [
+            Phase::Dns,
+            Phase::Connect,
+            Phase::Tls,
+            Phase::FirstByte,
+            Phase::Download,
+        ] {
+            let json = serde_json::to_value(phase).expect("json");
+            assert_eq!(json, phase.name());
+            assert_eq!(serde_json::from_value::<Phase>(json).expect("back"), phase);
+        }
+    }
+}

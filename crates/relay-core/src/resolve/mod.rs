@@ -135,6 +135,9 @@ pub struct ResolveContext {
     pub cli_variables: BTreeMap<String, String>,
     /// `-P name=value`.
     pub cli_private_variables: BTreeMap<String, String>,
+    /// Values given for one send only (the app's missing-variable prompt); they win over every
+    /// other source, in-place variables included, and are secret.
+    pub once_values: BTreeMap<String, String>,
     pub trust: Trust,
     /// Tokens for `$auth.token`/`$auth.idToken` by auth id, filled by
     /// [`crate::auth::TokenCache::prepare`].
@@ -150,6 +153,7 @@ impl ResolveContext {
             globals: BTreeMap::new(),
             cli_variables: BTreeMap::new(),
             cli_private_variables: BTreeMap::new(),
+            once_values: BTreeMap::new(),
             trust: Trust {
                 workspace_root,
                 allow_env: AllowEnv::None,
@@ -218,6 +222,8 @@ pub enum VariableSource {
     Global,
     Cli,
     CliPrivate,
+    /// A value given for one send only ([`ResolveContext::once_values`]).
+    Once,
     Env(ValueSource),
     Dynamic,
     OsEnv,
@@ -228,11 +234,12 @@ pub enum VariableSource {
 }
 
 impl VariableSource {
-    /// Values that outputs must mask: private env values, `-P`, `$env.*` and tokens.
+    /// Values that outputs must mask: private env values, `-P`, once values, `$env.*` and
+    /// tokens.
     #[must_use]
     pub fn is_secret(&self) -> bool {
         match self {
-            Self::CliPrivate | Self::OsEnv | Self::Auth { .. } => true,
+            Self::CliPrivate | Self::Once | Self::OsEnv | Self::Auth { .. } => true,
             Self::Env(source) => source.visibility == crate::env::Visibility::Private,
             Self::InPlace { .. } | Self::Global | Self::Cli | Self::Dynamic => false,
         }

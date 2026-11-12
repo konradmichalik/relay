@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 /// A request with every variable substituted, ready to be sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedRequest {
@@ -47,6 +49,20 @@ pub struct Response {
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
     pub timings: Timings,
+    /// Redirects followed before this response, in order; empty when there were none.
+    pub redirects: Vec<Redirect>,
+}
+
+/// One redirect the engine followed: the URL that answered, its status and where it pointed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Redirect {
+    pub status: u16,
+    /// The URL of the hop as sent.
+    pub url: String,
+    /// The absolute URL the `Location` header pointed to; the next hop's `url`. Empty in
+    /// history entries stored before it was recorded.
+    #[serde(default)]
+    pub location: String,
 }
 
 impl Response {

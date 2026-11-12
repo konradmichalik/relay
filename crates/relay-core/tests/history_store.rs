@@ -8,7 +8,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use relay_core::engine::HttpEngine;
-use relay_core::history::{HistoryStore, Record, Recorder};
+use relay_core::engine::Phase;
+use relay_core::exchange::Redirect;
+use relay_core::history::{HistoryStore, Record, Recorder, StoredError};
+use relay_core::report::ScriptLocation;
 use relay_core::report::{Check, CheckStatus};
 use relay_core::runner::Runner;
 use support::{start_echo, write};
@@ -31,6 +34,7 @@ fn record(url: &str, body: &[u8]) -> Record {
             line: Some(3),
         }],
         error: None,
+        redirects: Vec::new(),
     }
 }
 
@@ -238,4 +242,82 @@ fn bodies_are_found_by_entry_id_only_for_known_entries() {
     );
     assert_eq!(store.body("a.http#x", "../index").expect("body"), None);
     assert_eq!(store.body("b.http#y", &id).expect("body"), None);
+}
+
+#[test]
+fn redirects_error_phase_and_location_are_stored() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = HistoryStore::new(temp.path());
+    let redirect = Redirect {
+        status: 302,
+        url: "http://h/a".to_owned(),
+        location: "http://h/b".to_owned(),
+    };
+    let error = StoredError {
+        kind: "script.exception".to_owned(),
+        message: "line 2: boom".to_owned(),
+        phase: Some(Phase::Download),
+        location: Some(ScriptLocation {
+            file: "checks/fail.js".to_owned(),
+            line: Some(2),
+        }),
+    };
+    let stored = Record {
+        redirects: vec![redirect.clone()],
+        error: Some(error.clone()),
+        ..record("http://h/b", b"x")
+    };
+    store.append("k", &stored).expect("append");
+
+    let entry = &store.list("k").expect("list")[0].entry;
+    let json = serde_json::to_value(entry).expect("json");
+
+    assert_eq!(entry.redirects, [redirect]);
+    assert_eq!(entry.error, Some(error));
+    assert_eq!(
+        json["redirects"],
+        serde_json::json!([{"status": 302, "url": "http://h/a", "location": "http://h/b"}])
+    );
+    assert_eq!(json["error"]["phase"], "download");
+    assert_eq!(
+        json["error"]["location"],
+        serde_json::json!({"file": "checks/fail.js", "line": 2})
+    );
+}
+
+#[test]
+fn entries_stored_before_redirects_and_error_details_still_load() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = HistoryStore::new(temp.path());
+    let failed = Record {
+        error: Some(StoredError {
+            kind: "transport.refused".to_owned(),
+            message: "refused".to_owned(),
+            phase: None,
+            location: None,
+        }),
+        ..record("http://h/a", b"x")
+    };
+    store.append("k", &failed).expect("append");
+    let index = files_in(temp.path())
+        .into_iter()
+        .find(|path| path.ends_with("index.json"))
+        .expect("index");
+    let mut json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&index).expect("read")).expect("json");
+    json["entries"][0]
+        .as_object_mut()
+        .expect("entry")
+        .remove("redirects");
+    std::fs::write(&index, serde_json::to_vec(&json).expect("bytes")).expect("write");
+
+    let entry = &store.list("k").expect("list")[0].entry;
+    let shown = serde_json::to_value(entry).expect("json");
+
+    assert!(entry.redirects.is_empty());
+    assert_eq!(shown["redirects"], serde_json::json!([]));
+    assert_eq!(
+        shown["error"],
+        serde_json::json!({"kind": "transport.refused", "message": "refused"})
+    );
 }

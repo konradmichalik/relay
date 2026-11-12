@@ -23,8 +23,8 @@ use super::error::{Phase, TransportError, TransportErrorKind};
 use super::proxy::ProxyConfig;
 use super::redirect::{self, Hop, MAX_REDIRECTS};
 use super::target::{self, Scheme, Target};
-use super::{Engine, ResolvedRequest, Response};
-use crate::exchange::{RequestOptions, Timings};
+use super::{Engine, PhaseSink, ResolvedRequest, Response};
+use crate::exchange::{Redirect, RequestOptions, Timings};
 
 /// Bodies are collected in memory; the cap keeps a broken or hostile server from exhausting it.
 const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;
@@ -78,6 +78,7 @@ impl HttpEngine {
         &self,
         request: &ResolvedRequest,
         jar: &mut CookieJar,
+        mut on_phase: impl FnMut(Phase) + Send,
     ) -> Result<Response, TransportError> {
         let started = Instant::now();
         let (headers, digest) = auth::prepare(&request.headers);
@@ -88,16 +89,18 @@ impl HttpEngine {
             body: request.body.clone(),
         };
         let origin = target::parse(&hop.url)?;
-        let mut redirects = 0;
+        let mut redirects = Vec::new();
         loop {
             let target = target::parse(&hop.url)?;
             let digest = digest.as_ref().filter(|_| origin.same_origin(&target));
-            let mut response = self.exchange_with_jar(&target, &hop, jar, request).await?;
+            let mut response = self
+                .exchange_with_jar(&target, &hop, jar, request, &mut on_phase)
+                .await?;
             if let Some(retry) =
                 digest.and_then(|credentials| digest_retry(&hop, &target, credentials, &response))
             {
                 response = self
-                    .exchange_with_jar(&target, &retry, jar, request)
+                    .exchange_with_jar(&target, &retry, jar, request, &mut on_phase)
                     .await?;
             }
             let next = request
@@ -107,16 +110,21 @@ impl HttpEngine {
                 .flatten();
             let Some(next) = next else {
                 response.timings.total = started.elapsed();
+                response.redirects = redirects;
                 return Ok(response);
             };
             refuse_downgrade(&target, &next)?;
-            if redirects == MAX_REDIRECTS {
+            if redirects.len() == MAX_REDIRECTS {
                 return Err(TransportError::new(
                     TransportErrorKind::TooManyRedirects,
                     format!("more than {MAX_REDIRECTS} redirects, last to {}", next.url),
                 ));
             }
-            redirects += 1;
+            redirects.push(Redirect {
+                status: response.status,
+                url: std::mem::take(&mut hop.url),
+                location: next.url.clone(),
+            });
             hop = next;
         }
     }
@@ -127,10 +135,11 @@ impl HttpEngine {
         hop: &Hop,
         jar: &mut CookieJar,
         request: &ResolvedRequest,
+        on_phase: &mut (dyn FnMut(Phase) + Send),
     ) -> Result<Response, TransportError> {
         let cookie = jar.header(target, SystemTime::now());
         let response = self
-            .exchange(target, hop, cookie.as_deref(), &request.options)
+            .exchange(target, hop, cookie.as_deref(), &request.options, on_phase)
             .await?;
         if request.options.use_cookie_jar {
             jar.store(target, &response, SystemTime::now());
@@ -145,6 +154,7 @@ impl HttpEngine {
         hop: &Hop,
         cookie: Option<&str>,
         options: &RequestOptions,
+        on_phase: &mut (dyn FnMut(Phase) + Send),
     ) -> Result<Response, TransportError> {
         let proxy = self.proxy.for_target(target);
         let mut request = build_request(target, hop, cookie)?;
@@ -163,7 +173,14 @@ impl HttpEngine {
                     .or_insert(value);
             }
         }
-        let opened = connect::open(target, proxy, &self.tls, options.connection_timeout).await?;
+        let opened = connect::open(
+            target,
+            proxy,
+            &self.tls,
+            options.connection_timeout,
+            on_phase,
+        )
+        .await?;
         let (mut sender, connection) = hyper::client::conn::http1::Builder::new()
             .title_case_headers(true)
             .handshake::<_, Full<Bytes>>(TokioIo::new(opened.stream))
@@ -172,11 +189,13 @@ impl HttpEngine {
         let _driver = AbortOnDrop(tokio::spawn(connection));
 
         let limit = options.read_timeout;
+        on_phase(Phase::FirstByte);
         let started = Instant::now();
         let response = read_phase(limit, Phase::FirstByte, sender.send_request(request)).await?;
         let first_byte = started.elapsed();
 
         let (parts, body) = response.into_parts();
+        on_phase(Phase::Download);
         let started = Instant::now();
         let body = tokio::time::timeout(limit, collect_limited(body, MAX_BODY_BYTES))
             .await
@@ -202,13 +221,15 @@ impl HttpEngine {
                 download: Some(download),
                 total: Duration::ZERO,
             },
+            redirects: Vec::new(),
         })
     }
 }
 
 impl Engine for HttpEngine {
     async fn send(&self, request: &ResolvedRequest) -> Result<Response, TransportError> {
-        self.send_following(request, &mut CookieJar::new()).await
+        self.send_following(request, &mut CookieJar::new(), |_| {})
+            .await
     }
 
     fn send_with_jar(
@@ -216,7 +237,16 @@ impl Engine for HttpEngine {
         request: &ResolvedRequest,
         jar: &mut CookieJar,
     ) -> impl Future<Output = Result<Response, TransportError>> + Send {
-        self.send_following(request, jar)
+        self.send_following(request, jar, |_| {})
+    }
+
+    fn send_observed(
+        &self,
+        request: &ResolvedRequest,
+        jar: &mut CookieJar,
+        on_phase: PhaseSink<'_>,
+    ) -> impl Future<Output = Result<Response, TransportError>> + Send {
+        self.send_following(request, jar, on_phase)
     }
 }
 

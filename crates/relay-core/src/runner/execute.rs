@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -18,6 +18,8 @@ use crate::syntax::{ParsedFile, Request, RequestStatus};
 
 pub(super) struct FileContext<'a> {
     pub parsed: &'a ParsedFile,
+    /// Base for displayed paths, as [`super::RunOptions::workspace_root`].
+    pub workspace_root: &'a Path,
     pub display: &'a str,
     pub show_secrets: bool,
     pub capture: Capture,
@@ -127,14 +129,23 @@ async fn send<E: Engine>(
         method: sent.method.clone(),
         url: sent.url.clone(),
     });
-    let response = match engine.send_with_jar(&sent, &mut session.jar).await {
+    let id = result.id.clone();
+    let mut on_phase = |phase| {
+        events(RunEvent::RequestPhase {
+            id: id.clone(),
+            phase,
+        });
+    };
+    let sent_result = engine
+        .send_observed(&sent, &mut session.jar, &mut on_phase)
+        .await;
+    let response = match sent_result {
         Ok(response) => response,
         Err(error) => {
             result.exchange = capture(file.capture, &sent, None, masker);
             result.error = Some(ResultError {
-                kind: error.kind.code().to_owned(),
-                message: error.message.clone(),
-                location: None,
+                phase: error.phase,
+                ..ResultError::new(error.kind.code(), error.message)
             });
             return result;
         }
@@ -225,7 +236,7 @@ fn prepare(
     ctx: &ResolveContext,
 ) -> Result<Prepared, ResultError> {
     let resolved = resolve(file.parsed, request, ctx).map_err(|d| first_error(&d))?;
-    let sources = load_sources(file.parsed, request, &ctx.trust)?;
+    let sources = load_sources(file.parsed, request, &ctx.trust, file.workspace_root)?;
     let (redirect, redirect_secrets) = match redirect::plan(file.parsed, request, ctx)? {
         Some((target, secrets)) => (Some(target), secrets),
         None => (None, Vec::new()),
@@ -324,6 +335,8 @@ fn first_error(diagnostics: &[Diagnostic]) -> ResultError {
                 kind: DiagnosticKind::RequestInvalid.code().to_owned(),
                 message: "request could not be resolved".to_owned(),
                 location: None,
+                phase: None,
+                script_location: None,
             },
             diagnostic_error,
         )
@@ -337,6 +350,8 @@ fn diagnostic_error(diagnostic: &Diagnostic) -> ResultError {
             diagnostic.span.start.line, diagnostic.message
         ),
         location: Some(diagnostic.span),
+        phase: None,
+        script_location: None,
     }
 }
 

@@ -174,6 +174,7 @@ fn json_response() -> Response {
         headers: vec![("content-type".to_owned(), "application/json".to_owned())],
         body: body.to_string().into_bytes(),
         timings: Timings::default(),
+        redirects: Vec::new(),
     }
 }
 

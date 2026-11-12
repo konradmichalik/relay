@@ -48,6 +48,7 @@ fn kinds(sources: &[VariableSource]) -> Vec<&'static str> {
             VariableSource::Global => "global",
             VariableSource::Cli => "cli",
             VariableSource::CliPrivate => "cliPrivate",
+            VariableSource::Once => "once",
             VariableSource::Env(s) if s.visibility == Visibility::Private => "private",
             VariableSource::Env(_) => "public",
             VariableSource::Dynamic => "dynamic",

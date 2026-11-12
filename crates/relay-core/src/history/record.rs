@@ -5,8 +5,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::HistoryStore;
+use crate::engine::Phase;
+use crate::exchange::Redirect;
 use crate::report::json::millis;
-use crate::report::{Check, RequestResult};
+use crate::report::{Check, RequestResult, ScriptLocation};
 use crate::runner::{ReceivedResponse, RunEvent};
 
 /// One sent request and what came back, as handed to [`HistoryStore::append`].
@@ -26,6 +28,8 @@ pub struct Record {
     pub body: Vec<u8>,
     pub checks: Vec<Check>,
     pub error: Option<StoredError>,
+    /// Redirects followed before the response, masked like `url`.
+    pub redirects: Vec<Redirect>,
 }
 
 impl Record {
@@ -38,8 +42,8 @@ impl Record {
         response: Option<ReceivedResponse>,
     ) -> Option<Self> {
         let request = result.request.as_ref()?;
-        let (headers, body) = response
-            .map(|response| (response.headers, response.body))
+        let (headers, body, redirects) = response
+            .map(|response| (response.headers, response.body, response.redirects))
             .unwrap_or_default();
         Some(Self {
             timestamp: SystemTime::now(),
@@ -55,7 +59,10 @@ impl Record {
             error: result.error.as_ref().map(|error| StoredError {
                 kind: error.kind.clone(),
                 message: error.message.clone(),
+                phase: error.phase,
+                location: error.script_location.as_deref().cloned(),
             }),
+            redirects,
         })
     }
 }
@@ -79,6 +86,9 @@ pub struct Entry {
     pub body_truncated: bool,
     pub checks: Vec<Check>,
     pub error: Option<StoredError>,
+    /// Missing in entries stored before redirects were recorded.
+    #[serde(default)]
+    pub redirects: Vec<Redirect>,
 }
 
 impl Entry {
@@ -101,14 +111,21 @@ impl Entry {
             body_truncated,
             checks: record.checks.clone(),
             error: record.error.clone(),
+            redirects: record.redirects.clone(),
         }
     }
 }
 
+/// Serialized like `error` in the JSON report: `phase` and `location` only when known.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredError {
     pub kind: String,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<Phase>,
+    /// A handler file and line, for `script.*` errors of a `> handler.js`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<ScriptLocation>,
 }
 
 /// An entry with its position, `position` of `total` with 1 as the newest (`‹ n / m ›`).

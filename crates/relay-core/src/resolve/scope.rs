@@ -77,8 +77,9 @@ impl<'a> Scope<'a> {
     }
 
     /// Resolves `name` with the precedence observed in `ijhttp`: in-place,
-    /// globals, `-P`, private env, `-V`, public env. The first source that
-    /// defines the root name decides, even if the path below it is missing.
+    /// globals, `-P`, private env, `-V`, public env, with the app's once values above
+    /// all of them. The first source that defines the root name decides, even if the
+    /// path below it is missing.
     pub fn lookup(&mut self, name: &str, span: Span, globals: bool) -> Result<Found, Problem> {
         let found = self.find(name, span, globals)?;
         if found.source.is_secret() {
@@ -121,6 +122,9 @@ impl<'a> Scope<'a> {
         globals: bool,
     ) -> Result<Option<(Value, VariableSource)>, Problem> {
         let root = expr.root.as_str();
+        if let Some(value) = self.ctx.once_values.get(root) {
+            return Ok(Some((Value::String(value.clone()), VariableSource::Once)));
+        }
         if let Some(defs) = self.definitions.get(root).cloned() {
             let value = self.in_place(root).map_err(|why| match why {
                 Unresolved::Poisoned(message) => Problem::Missing(message),
@@ -142,12 +146,17 @@ impl<'a> Scope<'a> {
     /// Every source that defines the top-level name `root`, highest precedence first; the first
     /// one decides. Explanations list the rest as overridden.
     pub fn sources(&self, root: &str) -> Vec<VariableSource> {
+        let once = self
+            .ctx
+            .once_values
+            .contains_key(root)
+            .then_some(VariableSource::Once);
         let in_place = self
             .definitions
             .get(root)
             .map(|defs| VariableSource::InPlace { span: defs[0].span });
-        in_place
-            .into_iter()
+        once.into_iter()
+            .chain(in_place)
             .chain(
                 self.layers(root, true)
                     .into_iter()

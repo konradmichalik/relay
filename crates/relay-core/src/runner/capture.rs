@@ -1,5 +1,5 @@
 use super::events::ReceivedResponse;
-use crate::exchange::{ResolvedRequest, Response};
+use crate::exchange::{Redirect, ResolvedRequest, Response};
 use crate::report::{Exchange, LoggedBody};
 use crate::resolve::Masker;
 
@@ -47,6 +47,15 @@ pub(super) fn received(response: &Response, masker: &Masker) -> ReceivedResponse
         size_bytes: response.body.len(),
         timings: response.timings.clone(),
         headers: masked_headers(&response.headers, masker),
+        redirects: response
+            .redirects
+            .iter()
+            .map(|redirect| Redirect {
+                status: redirect.status,
+                url: masker.apply(&redirect.url),
+                location: masker.apply(&redirect.location),
+            })
+            .collect(),
         // Binary bodies stay as received: masking works on text, and a cut-up secret in binary
         // data is no more readable than the bytes around it.
         body: std::str::from_utf8(&response.body).map_or_else(

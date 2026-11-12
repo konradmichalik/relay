@@ -255,6 +255,7 @@ mod tests {
                 .collect(),
             body: Vec::new(),
             timings: Timings::default(),
+            redirects: Vec::new(),
         }
     }
 
