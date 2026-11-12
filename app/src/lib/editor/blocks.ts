@@ -8,7 +8,7 @@ import type { FileOutline } from '../ipc/contract';
 export interface CharSpan {
   index: number;
   from: number;
-  /** End of the block's last line, newline excluded (as the core reports it). */
+  /** End of the block's last line, newline excluded. */
   to: number;
   /** Start of the request line. */
   requestFrom: number;
@@ -58,7 +58,9 @@ export function requestSpans(outline: FileOutline | null, doc: Text): CharSpan[]
   const toChar = byteMapper(doc.toString());
   return outline.requests.map((request) => {
     const from = toChar(request.span.start);
-    const to = Math.max(from, toChar(request.span.end));
+    // The core's span ends after the trailing newline, on the next block's `###` line.
+    const end = Math.max(from, toChar(request.span.end));
+    const to = end > from && doc.sliceString(end - 1, end) === '\n' ? end - 1 : end;
     const lineNumber = Math.min(Math.max(request.line, 1), doc.lines);
     const requestFrom = Math.min(Math.max(doc.line(lineNumber).from, from), to);
     if (request.status === 'complete') return { index: request.index, from, to, requestFrom };

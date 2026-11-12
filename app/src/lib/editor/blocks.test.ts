@@ -11,6 +11,7 @@ import {
   requestAt,
   requestSpans,
   revealPosition,
+  visibleLines,
 } from './blocks';
 
 const source = ['@host = example.test', '', '### Login', 'POST {{host}}/login', '', 'GET {{host}}/me', ''].join('\n');
@@ -24,10 +25,26 @@ function outlineOf(requests: RequestOutline[], diagnostics: FileOutline['diagnos
   return { path: '/x.http', requestCount: requests.length, diagnosticCount: diagnostics.length, requests, diagnostics };
 }
 
-// Spans as the core reports them: from the block's first line to the end of its last, newline excluded.
+// Spans as the core reports them: the trailing newline included, ending where the next block starts.
 const login = source.indexOf('### Login');
 const me = source.indexOf('GET');
-const outline = outlineOf([request(0, login, me - 1, 4), request(1, me, source.length - 1, 6)]);
+const outline = outlineOf([request(0, login, me, 4), request(1, me, source.length, 6)]);
+
+describe('requestSpans with core spans', () => {
+  // The core's span ends after the block's trailing newline, at the start of the next `###` line.
+  const text = ['###', 'GET {{host}}/health', '', '###', 'GET {{host}}/import', ''].join('\n');
+  const file = Text.of(text.split('\n'));
+  const second = text.indexOf('###', 1);
+  const spans = requestSpans(outlineOf([request(0, 0, second, 2), request(1, second, text.length, 5)]), file);
+
+  it('keeps the next separator out of a block', () => {
+    expect(visibleLines(file, spans[0])).toEqual({ first: 1, last: 2 });
+  });
+
+  it('puts the cursor on a separator line into the block it opens', () => {
+    expect(requestAt(spans, file.line(4).from)?.index).toBe(1);
+  });
+});
 
 describe('byteMapper', () => {
   it('maps UTF-8 byte offsets to UTF-16 offsets', () => {
