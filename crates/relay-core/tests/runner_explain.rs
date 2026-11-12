@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use relay_core::engine::HttpEngine;
 use relay_core::env::Visibility;
 use relay_core::resolve::VariableSource;
-use relay_core::runner::{RunOptions, RunSession, Runner, Selector, explain_variable};
+use relay_core::runner::{
+    RunOptions, RunSession, Runner, Selector, explain_variable, list_variables,
+};
 use serde_json::json;
 use support::{options, start_echo, write};
 
@@ -93,4 +95,57 @@ async fn globals_of_the_session_are_readable_and_explained() {
     assert_eq!(session.globals().get("token"), Some(&json!("t-1")));
     assert_eq!(info.value.as_deref(), Some("t-1"));
     assert_eq!(info.source, Some(VariableSource::Global));
+}
+
+#[test]
+fn the_selected_environment_is_listed_by_name_with_private_values_masked() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().canonicalize().expect("root");
+    write(
+        &root,
+        "http-client.env.json",
+        r#"{"local": {"host": "public.example", "page": 2}, "staging": {"other": "x"}}"#,
+    );
+    write(
+        &root,
+        "http-client.private.env.json",
+        r#"{"local": {"host": "private.example", "password": "s3cret"}}"#,
+    );
+    let options = RunOptions {
+        environment: Some("local".to_owned()),
+        ..RunOptions::new(root.clone())
+    };
+
+    let listed =
+        list_variables(&options, &BTreeMap::default(), &root.join("api.http")).expect("context");
+
+    let shown: Vec<_> = listed
+        .iter()
+        .map(|info| (info.name.as_str(), info.value.as_deref(), info.masked))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("host", Some("***"), true),
+            ("page", Some("2"), false),
+            ("password", Some("***"), true),
+        ]
+    );
+    assert_eq!(listed[0].overrides.len(), 1);
+}
+
+#[test]
+fn without_an_environment_nothing_is_listed() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    write(
+        temp.path(),
+        "http-client.env.json",
+        r#"{"local": {"host": "h"}}"#,
+    );
+    let options = RunOptions::new(temp.path().to_path_buf());
+
+    let listed = list_variables(&options, &BTreeMap::default(), &temp.path().join("a.http"))
+        .expect("context");
+
+    assert!(listed.is_empty());
 }

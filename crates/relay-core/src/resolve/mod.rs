@@ -119,7 +119,7 @@ use crate::env::{EnvSet, ValueSource};
 use crate::exchange::ResolvedRequest;
 use crate::span::Span;
 
-pub use explain::{Explanation, explain};
+pub use explain::{Explanation, explain, explain_environment};
 pub use mask::{MASK, Masker};
 use request::{Missing, Resolver};
 pub use request::{resolve, resolve_text};

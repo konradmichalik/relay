@@ -2,8 +2,11 @@
 //! resolver would substitute it, the source that wins and the lower ones it overrides. The
 //! lookup is the resolver's own ([`Scope`]), so precedence cannot drift.
 
+use std::collections::BTreeSet;
+
 use crate::auth;
 use crate::diagnostic::DiagnosticKind;
+use crate::span::{Position, Span};
 use crate::syntax::{ParsedFile, VariableRef};
 
 use super::dynamic::{Dynamic, dynamic};
@@ -38,11 +41,37 @@ pub fn explain(file: &ParsedFile, ctx: &ResolveContext, offset: usize) -> Option
     Some(explain_ref(file, ctx, reference))
 }
 
+/// Every top-level name of the selected environment (public and private file), sorted, each
+/// explained as if `{{name}}` were written in `file`. Empty without a selected environment.
+#[must_use]
+pub fn explain_environment(file: &ParsedFile, ctx: &ResolveContext) -> Vec<Explanation> {
+    let names: BTreeSet<&String> = ctx
+        .env
+        .public
+        .keys()
+        .chain(ctx.env.private.keys())
+        .collect();
+    // There is no reference in the text; the span would only label diagnostics, none are shown.
+    let start = Position {
+        offset: 0,
+        line: 1,
+        column: 1,
+    };
+    let span = Span { start, end: start };
+    names
+        .into_iter()
+        .map(|name| explain_name(file, ctx, name.clone(), span))
+        .collect()
+}
+
 fn explain_ref(file: &ParsedFile, ctx: &ResolveContext, reference: &VariableRef) -> Explanation {
-    let name = reference.name.trim().to_owned();
+    explain_name(file, ctx, reference.name.trim().to_owned(), reference.span)
+}
+
+fn explain_name(file: &ParsedFile, ctx: &ResolveContext, name: String, span: Span) -> Explanation {
     let mut scope = Scope::new(file, ctx);
     let mut sources = candidates(&scope, &name).into_iter();
-    let found = scope.lookup(&name, reference.span, true);
+    let found = scope.lookup(&name, span, true);
     let source = sources.next();
     let mut info = Explanation {
         name,

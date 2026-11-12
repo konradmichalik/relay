@@ -36,7 +36,7 @@ pub use capture::{Capture, LOG_BODY_LIMIT};
 pub use error::{RunError, writing_summary};
 pub use events::{EventSink, PlannedRequest, ReceivedResponse, RunEvent};
 pub use execute::Session as RunSession;
-pub use explain::explain_variable;
+pub use explain::{explain_variable, list_variables};
 pub use files::{collect_http_files, trust_root};
 pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, WRITING_METHODS, is_writing};
 pub use select::{SelectError, Selector, select};

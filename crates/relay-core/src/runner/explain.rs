@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{RunError, RunOptions};
-use crate::resolve::{Explanation, explain};
+use crate::resolve::{Explanation, explain, explain_environment};
 use crate::syntax::parse_file;
 
 /// Explains the `{{…}}` at byte `offset` of `text`, read as the content of `path`, with the env
@@ -26,4 +26,21 @@ pub fn explain_variable(
     let mut ctx = options.context(path)?;
     ctx.globals.clone_from(globals);
     Ok(explain(&parse_file(path, text), &ctx, offset))
+}
+
+/// The variables of the selected environment as a Send from `path` would see them: env files
+/// found from its folder and the session's `globals`, but nothing defined in the file itself.
+/// The command palette lists names that have no reference in any text.
+///
+/// # Errors
+///
+/// An env file problem or an unknown environment, as when sending.
+pub fn list_variables(
+    options: &RunOptions,
+    globals: &BTreeMap<String, Value>,
+    path: &Path,
+) -> Result<Vec<Explanation>, RunError> {
+    let mut ctx = options.context(path)?;
+    ctx.globals.clone_from(globals);
+    Ok(explain_environment(&parse_file(path, ""), &ctx))
 }
