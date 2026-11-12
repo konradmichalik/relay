@@ -13,6 +13,7 @@ mod files;
 mod i18n;
 mod launch;
 mod menu;
+mod run_command;
 mod settings;
 mod state;
 
@@ -35,6 +36,8 @@ fn main() {
             commands::run::send,
             commands::run::run_paths,
             commands::run::cancel_run,
+            commands::run::run_command,
+            commands::run::export_junit,
             commands::history::history,
             commands::workspace::create_file,
             commands::variables::explain_variable,

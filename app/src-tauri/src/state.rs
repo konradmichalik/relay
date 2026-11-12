@@ -1,12 +1,13 @@
 //! What the main window keeps between commands. Only the main window exists for now; a state per
 //! window comes with multiple windows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use relay_core::history::HistoryStore;
+use relay_core::report::RunSummary;
 use relay_core::runner::{CancelToken, RunSession};
 use relay_core::workspace::{ContentHash, Watcher};
 
@@ -20,7 +21,12 @@ pub struct AppState {
     pub bodies: Arc<Mutex<BodyStore>>,
     runs: Mutex<HashMap<String, CancelToken>>,
     next_run: AtomicU64,
+    /// Summaries of finished runs for the `JUnit` export, oldest first.
+    reports: Mutex<VecDeque<(String, RunSummary)>>,
 }
+
+/// How many finished runs keep their summary for the `JUnit` export.
+const KEPT_REPORTS: usize = 20;
 
 /// Lives while the window shows one workspace. A run keeps its own `Arc`, so switching the
 /// workspace mid-run does not mix sessions or histories.
@@ -77,6 +83,7 @@ impl AppState {
             bodies: Arc::new(Mutex::new(BodyStore::default())),
             runs: Mutex::new(HashMap::new()),
             next_run: AtomicU64::new(1),
+            reports: Mutex::new(VecDeque::new()),
         }
     }
 
@@ -114,6 +121,24 @@ impl AppState {
 
     pub fn finish_run(&self, run_id: &str) {
         lock(&self.runs).remove(run_id);
+    }
+
+    /// Keeps the summary of a finished run; the oldest is dropped beyond [`KEPT_REPORTS`].
+    pub fn keep_report(&self, run_id: &str, summary: RunSummary) {
+        let mut reports = lock(&self.reports);
+        if reports.len() == KEPT_REPORTS {
+            reports.pop_front();
+        }
+        reports.push_back((run_id.to_owned(), summary));
+    }
+
+    /// The summary of a finished run; `None` while it runs, after it was dropped, or when the
+    /// id never existed.
+    pub fn report(&self, run_id: &str) -> Option<RunSummary> {
+        lock(&self.reports)
+            .iter()
+            .find(|(id, _)| id == run_id)
+            .map(|(_, summary)| summary.clone())
     }
 
     /// `false` when the run already finished or never existed.
@@ -168,6 +193,32 @@ mod tests {
 
         assert!(lock(&again.config).trusted);
         assert!(!lock(&other.config).trusted);
+    }
+
+    fn summary() -> RunSummary {
+        RunSummary {
+            tool_version: "0".to_owned(),
+            started_at: std::time::SystemTime::UNIX_EPOCH,
+            duration: std::time::Duration::ZERO,
+            environment: None,
+            workspace: PathBuf::from("/a"),
+            results: Vec::new(),
+            cancelled: false,
+            not_run: 0,
+        }
+    }
+
+    #[test]
+    fn reports_of_the_last_runs_are_kept_and_the_oldest_dropped() {
+        let state = AppState::new(PathBuf::from("/data"));
+        let running = state.register_run(CancelToken::default());
+        assert!(state.report(&running).is_none());
+        for n in 0..=KEPT_REPORTS {
+            state.keep_report(&format!("run-x{n}"), summary());
+        }
+        assert!(state.report("run-x0").is_none());
+        assert!(state.report("run-x1").is_some());
+        assert!(state.report(&format!("run-x{KEPT_REPORTS}")).is_some());
     }
 
     #[test]

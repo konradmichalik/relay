@@ -166,6 +166,12 @@ pub struct RunPaths {
     pub paths: Vec<String>,
     pub environment: Option<String>,
     pub confirmed_production: bool,
+    /// Only these result ids, in plan order ("re-run failed").
+    #[serde(default)]
+    pub requests: Option<Vec<String>>,
+    /// Stop after the first request that does not pass (`relay run --bail`).
+    #[serde(default)]
+    pub bail: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -306,6 +312,20 @@ mod tests {
             with.once_values.get("token").map(String::as_str),
             Some("abc")
         );
+    }
+
+    #[test]
+    fn run_paths_take_requests_and_bail_when_given() {
+        let base = json!({"paths": ["/w"], "environment": null, "confirmedProduction": false});
+        let without: RunPaths = serde_json::from_value(base.clone()).expect("without");
+        let mut given = base;
+        given["requests"] = json!(["a.http#One"]);
+        given["bail"] = json!(true);
+        let with: RunPaths = serde_json::from_value(given).expect("with");
+        assert_eq!(without.requests, None);
+        assert!(!without.bail);
+        assert_eq!(with.requests, Some(vec!["a.http#One".to_owned()]));
+        assert!(with.bail);
     }
 
     #[test]
