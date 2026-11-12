@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod diff;
+pub mod form;
 pub mod history;
 pub mod run;
 pub mod settings;

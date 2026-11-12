@@ -86,6 +86,8 @@ fn main() {
             commands::spec::reload_remote_spec,
             commands::spec::remove_remote_spec,
             commands::spec::ask_server,
+            commands::form::request_form,
+            commands::form::edit_request,
         ])
         .menu(menu::build)
         .on_menu_event(|app, event| menu::handle_event(app, event.id().as_ref()))

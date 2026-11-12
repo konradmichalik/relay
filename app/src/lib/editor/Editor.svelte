@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+  import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, undo } from '@codemirror/commands';
   import { setDiagnostics } from '@codemirror/lint';
   import { searchKeymap } from '@codemirror/search';
   import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state';
@@ -157,6 +157,36 @@
       created.destroy();
     };
   });
+
+  // The form view (`form/EditorPane.svelte`) keeps this editor mounted and edits through it, so
+  // form edits mark the tab dirty and undo like typing: one history step per form edit.
+  export function applyEdit(next: string): void {
+    if (!view) return;
+    const change = minimalChange(view.state.doc.toString(), next);
+    if (change) view.dispatch({ changes: change, userEvent: 'input.form', annotations: isolateHistory.of('full') });
+  }
+
+  export function undoEdit(): boolean {
+    return view ? undo(view) : false;
+  }
+
+  export function redoEdit(): boolean {
+    return view ? redo(view) : false;
+  }
+
+  /** Puts the cursor on request `index` without focus, so the active request follows the form. */
+  export function selectRequest(index: number): void {
+    if (!view) return;
+    const pos = revealPosition(requestSpans(outline, view.state.doc), index);
+    if (pos !== null) view.dispatch({ selection: { anchor: pos } });
+  }
+
+  /** "Edit in text": cursor and focus on a 1-based line. */
+  export function revealLine(line: number): void {
+    if (!view) return;
+    const doc = view.state.doc;
+    revealAt(view, doc.line(Math.max(1, Math.min(line, doc.lines))).from);
+  }
 
   // A new file starts with a fresh state, so undo history never crosses files.
   let shownPath: string | undefined;

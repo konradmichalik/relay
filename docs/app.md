@@ -7,6 +7,7 @@ Table of contents:
 - [Opening a folder](#opening-a-folder)
 - [Sending and running](#sending-and-running)
 - [Comparing responses](#comparing-responses)
+- [Form view](#form-view)
 - [API specs](#api-specs)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Settings](#settings)
@@ -48,6 +49,15 @@ The summary line reads like `Status 200 → 404 · 3 headers · 5 fields changed
 - **Binary or larger bodies** compare by size only.
 - **Stored values** are compared as stored: private values masked as `***` compare equal even when the secret behind them changed, and a body history cut at 1 MB makes the body comparison partial, which the tab says.
 
+## Form view
+
+The Text/Form toggle above the editor (⌥⌘F, View › Toggle Form View) shows the request under the cursor as a form. The choice is kept per tab. ⌘/ stays "toggle comment" in the text.
+
+- **Sections only when used:** name, method and URL are always there; Query parameters, Headers and Body appear when the request has them. "Add to the request" adds a missing one. Rows move up and down and are removed with the buttons at their end. With several requests in the file, the Request picker switches between them.
+- **Writes into the file:** a field is written when it loses focus or on ↵, as one change of the editor text: the tab turns dirty, ⌘S saves, and ⌘Z undoes the last form change (as long as the focused field holds nothing unwritten). Only the edited part changes in the file; comments, directives, blank lines, line endings and `{{variables}}` stay as written, and nothing is written that IntelliJ reads differently.
+- **Read-only parts:** handlers, `>>` redirects and bodies with `< file` parts (multipart uploads) show as text with "Edit in text", which switches to the text with the cursor on that line. A request with a syntax error opens in the text.
+- **Read-only files** keep the text view; the Form button shows a lock.
+
 ## API specs
 
 relay reads OpenAPI 3.0 and 3.1 and Swagger 2.0 specs as a layer over the `.http` files; nothing is imported and nothing is written into the files except what you choose to insert ([docs/spec.md](spec.md)).
@@ -82,6 +92,7 @@ relay reads OpenAPI 3.0 and 3.1 and Swagger 2.0 specs as a layer over the `.http
 | ⌘⇧A | Show all tabs |
 | ⌘⇧E | Show or hide the variables screen |
 | ⌘B / ⌘⌥R | Toggle sidebar / toggle response panel |
+| ⌥⌘F | Text or form view of the active tab |
 | ⌘F / ⌘⇧F | Search in the focused editor or body view / find in the response |
 | `[` / `]` | Older / newer response |
 | `{` / `}` | In the Diff tab: older / newer base to compare with |

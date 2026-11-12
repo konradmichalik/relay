@@ -6,6 +6,7 @@ pub mod curl;
 pub mod diagnostic;
 pub mod dialect;
 pub mod diff;
+pub mod edit;
 pub mod engine;
 pub mod env;
 pub mod exchange;

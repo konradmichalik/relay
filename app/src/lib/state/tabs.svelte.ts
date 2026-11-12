@@ -21,6 +21,8 @@ export interface Tab extends TabRef {
   history: History | null;
   /** 1-based history position, `null` for the live response. */
   position: number | null;
+  /** Text or form view of the editor, kept per tab (⌥⌘F). */
+  view: 'text' | 'form';
 }
 
 export const OUTLINE_DEBOUNCE_MS = 150;
@@ -41,6 +43,7 @@ function emptyTab(path: string): Tab {
     runId: null,
     history: null,
     position: null,
+    view: 'text',
   };
 }
 

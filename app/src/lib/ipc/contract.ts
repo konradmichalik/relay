@@ -439,11 +439,13 @@ export interface IjhttpInfo {
 
 import type { SpecIpc } from './spec-contract';
 import type { DiffIpc } from './diff-contract';
+import type { FormIpc } from './form-contract';
 
 export type * from './spec-contract';
 export type * from './diff-contract';
+export type * from './form-contract';
 
-export interface Ipc extends SpecIpc, DiffIpc {
+export interface Ipc extends SpecIpc, DiffIpc, FormIpc {
   openWorkspace(root: string): Promise<Workspace>;
   /** Native folder picker; `null` when cancelled. */
   pickFolder(): Promise<string | null>;

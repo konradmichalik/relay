@@ -229,6 +229,13 @@ fn view_menu<R: Runtime>(app: &AppHandle<R>, catalog: &Catalog) -> tauri::Result
             "view.toggleResponse",
             Some("CmdOrCtrl+Alt+R"),
         )?)
+        // Text/Form of the active tab; ⌘/ stays "toggle comment" in the editor (concept §6.3).
+        .item(&command(
+            app,
+            catalog,
+            "view.toggleForm",
+            Some("CmdOrCtrl+Alt+F"),
+        )?)
         .separator()
         .item(&command(app, catalog, "view.jumpTo", Some("CmdOrCtrl+K"))?)
         .item(&command(

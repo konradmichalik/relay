@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { dispatch } from './lib/commands';
-  import Editor from './lib/editor/Editor.svelte';
+  import EditorPane from './lib/form/EditorPane.svelte';
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
   import type { BodySource } from './lib/ipc/contract';
@@ -365,7 +365,12 @@
           />
         {:else if active?.loaded}
           {#key active.path}
-            <Editor
+            <EditorPane
+              view={active.view}
+              onView={(view) => app.tabs.update(active.path, { view })}
+              activeRequest={active.activeRequest}
+              loadForm={(text, index) => ipc.requestForm(active.path, text, index)}
+              editRequest={(text, index, edit) => ipc.editRequest({ path: active.path, text, index, edit }).then((result) => result.text)}
               path={active.path}
               text={active.text}
               outline={active.outline}

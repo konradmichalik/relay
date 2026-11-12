@@ -44,6 +44,8 @@ import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { mockInsertSchemaCheck } from './mock-specCheck';
 import { type MockSide, mockDiff, mockSeededHistory } from './mock-diff';
+import { mockEditRequest, mockRequestForm } from './mock-form';
+import type { RequestEditQuery, RequestForm } from './form-contract';
 import { MOCK_IJHTTP, MockCli } from './mock-terminal';
 import { MockSpecs } from './mock-spec';
 import type { AskServerQuery, AskServerResult, OperationChoice, OperationDocs, OperationRef, RequestSpecMatch, SpecCoverage, SpecCoverageQuery, SpecEvent, SpecMatchQuery, SpecOverview, SpecSummary } from './spec-contract';
@@ -402,6 +404,14 @@ export class MockIpc implements Ipc {
 
   async insertSchemaCheck(request: SchemaCheckRequest): Promise<SchemaCheckEdit> {
     return mockInsertSchemaCheck(request);
+  }
+
+  async requestForm(_path: string, text: string, index: number): Promise<RequestForm | null> {
+    return mockRequestForm(text, index);
+  }
+
+  async editRequest(query: RequestEditQuery): Promise<{ text: string }> {
+    return mockEditRequest(query);
   }
 
   async createFile(relativePath: string): Promise<HttpFile> {
