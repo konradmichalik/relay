@@ -4,6 +4,7 @@
 pub mod auth;
 pub mod curl;
 pub mod diagnostic;
+pub mod dialect;
 pub mod engine;
 pub mod env;
 pub mod exchange;

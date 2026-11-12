@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use relay_core::RequestStatus;
+use relay_core::dialect::Dialect;
 use relay_core::history::Entry;
 use relay_core::workspace::{self, ByteSpan, OutlineDiagnostic};
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,7 @@ pub struct FileOutline {
     pub diagnostic_count: usize,
     pub requests: Vec<RequestOutline>,
     pub diagnostics: Vec<OutlineDiagnostic>,
+    pub dialect: Dialect,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,6 +137,7 @@ impl From<workspace::FileOutline> for FileOutline {
                 })
                 .collect(),
             diagnostics: outline.diagnostics,
+            dialect: outline.dialect,
         }
     }
 }
@@ -298,6 +301,17 @@ mod tests {
         assert_eq!(json["requests"][0]["status"], "complete");
         assert_eq!(json["requests"][1]["status"], "incomplete");
         assert_eq!(json["diagnostics"][0]["severity"], "error");
+        assert_eq!(json["dialect"], "jetBrains");
+    }
+
+    #[test]
+    fn outline_carries_the_dialect_and_hint_severity() {
+        let text = "# @note\nGET http://h/{{$guid}}\n\n?? status == 200\n";
+        let outline = FileOutline::from(workspace::outline(Path::new("a.http"), text));
+        let json = serde_json::to_value(outline).expect("json");
+        assert_eq!(json["dialect"], "mixed");
+        assert_eq!(json["diagnostics"][0]["kind"], "dialect.rest_client.note");
+        assert_eq!(json["diagnostics"][0]["severity"], "hint");
     }
 
     #[test]

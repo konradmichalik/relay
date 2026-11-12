@@ -1,0 +1,17 @@
+# One file that borrows from both tools.
+@host = http://localhost:8787
+
+###
+# @name login
+POST {{host}}/session
+Content-Type: application/json
+
+{"user": "reader"}
+
+###
+# @ref login
+GET {{host}}/me
+Authorization: Bearer {{login.response.body.$.token}}
+X-Trace: {{$guid}}
+
+?? status == 200

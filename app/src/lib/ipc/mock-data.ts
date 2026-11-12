@@ -78,6 +78,19 @@ Content-Type: application/json
 # The mock refuses the connection, like a stopped DDEV project.
 GET http://localhost:9/unreachable
 `,
+  'imported/rest-client.http': `# Written for the VS Code REST Client; relay shows what does not port.
+# @name login
+POST {{host}}/session
+Content-Type: application/json
+
+{"user": "reader"}
+
+###
+# @note
+DELETE {{host}}/loans/7
+Authorization: Bearer {{login.response.body.$.token}}
+X-Request-Id: {{$guid}}
+`,
 };
 
 /** `http-client.env.json` of the mock workspace. */

@@ -30,15 +30,21 @@ export interface Diagnostic {
   line: number;
   /** Byte span in the file text. */
   span: ByteSpan;
-  severity: 'error' | 'warning';
+  /** `hint` for portability hints (`dialect.*` kinds) that never block a request. */
+  severity: 'error' | 'warning' | 'hint';
 }
+
+/** The tool a file appears to be written for (relay-core `dialect`). */
+export type Dialect = 'jetBrains' | 'restClient' | 'httpYac' | 'mixed';
 
 export interface FileOutline {
   path: string;
   requestCount: number;
   diagnosticCount: number;
   requests: RequestOutline[];
+  /** Parse diagnostics and dialect hints in source order. */
   diagnostics: Diagnostic[];
+  dialect: Dialect;
 }
 
 export interface HttpFile {

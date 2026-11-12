@@ -131,6 +131,16 @@ const theme = EditorView.theme({
   '.cm-lintRange-warning': { textDecorationColor: 'var(--warn)' },
   '.cm-lintPoint-error:after': { borderBottomColor: 'var(--risk)' },
   '.cm-lintPoint-warning:after': { borderBottomColor: 'var(--warn)' },
+  // Portability hints never block a request, so they get a quieter dotted line, not a wavy one.
+  '.cm-lintRange-hint': {
+    backgroundImage: 'none',
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'dotted',
+    textDecorationColor: 'var(--muted)',
+    textDecorationThickness: '1px',
+    textUnderlineOffset: '3px',
+  },
+  '.cm-lintPoint-hint:after': { borderBottomColor: 'var(--muted)' },
   '.cm-tooltip': {
     background: 'var(--content)',
     border: '1px solid var(--line)',
@@ -141,6 +151,7 @@ const theme = EditorView.theme({
   '.cm-diagnostic': { padding: '4px 8px' },
   '.cm-diagnostic-error': { borderLeft: '3px solid var(--risk)' },
   '.cm-diagnostic-warning': { borderLeft: '3px solid var(--warn)' },
+  '.cm-diagnostic-hint': { borderLeft: '3px solid var(--muted)' },
   '.cm-panels': { background: 'var(--bar)', color: 'var(--text)', borderColor: 'var(--line)' },
 });
 

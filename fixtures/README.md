@@ -14,6 +14,7 @@ All data is invented. The domain is a made-up "Bookshelf API". Hosts, paths, fie
 | `spec/bookshelf/` | OpenAPI 3.1 spec of the Bookshelf API in YAML, covering most paths of `project/` (the others are "not in spec" cases), with schemas in a second file that points back (`docs/spec.md`) |
 | `spec/swagger/` | A Swagger 2.0 variant in JSON (body, form and file parameters, `basePath`) |
 | `spec/broken/` | Specs that fail on purpose: invalid YAML and JSON, no root key, OpenAPI 4, broken references |
+| `dialects/` | Files written for VS Code REST Client and httpYac, for dialect detection and portability hints; not run |
 
 ## Environments
 
@@ -106,3 +107,14 @@ Each file covers one item from the verified facts in `docs/concept.md` §11.3.
 | `docs/status-and-headers.http` | 3 | `response.status` for 201 and 404, `response.headers.valueOf`, `client.log` |
 
 Observed `ijhttp` 2025.2 names: unnamed requests are reported as `#n` with their position in the file (`#1`, `#3`), and the two requests titled `Duplicate title` as `Duplicate title#1` and `Duplicate title#2`.
+
+## Dialect fixtures
+
+Synthetic files in the style of other tools, read by `crates/relay-core/tests/dialect_detect.rs`. They are not meant to run: most of their lines are what the portability hints of `relay check` point at, and `rest-client.http` and `httpyac.http` have parse or resolve errors on purpose.
+
+| File | Detected as | Models |
+|---|---|---|
+| `dialects/rest-client.http` | VS Code REST Client | `# @prompt`, `# @note`, request variables, `{{%name}}`, REST Client system variables, `X-REQUEST-TYPE: GraphQL`, `<@` file body |
+| `dialects/httpyac.http` | httpYac | `{{ }}` script blocks, `??` assertions, `@import`, `@ref`, `@loop`, `@no-reject-unauthorized`, other metadata, `$input` prompts, a named response reference, a GraphQL body, a JavaScript expression |
+| `dialects/mixed.http` | both | A REST Client request variable next to httpYac `@ref` and `??` |
+| `dialects/jetbrains.http` | JetBrains | The portable spelling: `$uuid`, `$timestamp`, `$env.NAME`, a response handler with `client.global.set`; no hints |

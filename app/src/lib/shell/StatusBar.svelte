@@ -1,16 +1,26 @@
 <script lang="ts">
   import { t } from '../i18n';
+  import type { Dialect } from '../ipc/contract';
   import { fileName } from '../state/files';
 
   let {
     unprotected,
     cursor = null,
+    dialect = null,
   }: {
     /** Private env files `.gitignore` does not cover. */
     unprotected: string[];
     /** 1-based cursor position in the active editor (concept §6.2). */
     cursor?: { line: number; column: number } | null;
+    /** Dialect of the active file; anything but `jetBrains` is named next to the format. */
+    dialect?: Dialect | null;
   } = $props();
+
+  const DIALECT_LABELS = {
+    restClient: 'status.dialect.restClient',
+    httpYac: 'status.dialect.httpYac',
+    mixed: 'status.dialect.mixed',
+  } as const;
 </script>
 
 <footer class="statusbar" aria-label={t('status.label')}>
@@ -18,6 +28,12 @@
     {t('status.format')}
     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v5h1" /></svg>
   </span>
+  {#if dialect && dialect !== 'jetBrains'}
+    <span class="dialect" title={t('status.dialect.hint')} data-dialect={dialect}>
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10M7 12h6M7 17h4" /><path d="M17 14l3 3-3 3" /></svg>
+      {t(DIALECT_LABELS[dialect])}
+    </span>
+  {/if}
   {#each unprotected as path (path)}
     <span class="warning" title={path}>
       <span class="square" aria-hidden="true"></span>
@@ -48,6 +64,16 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+
+  .dialect {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
   }
 
   .warning {

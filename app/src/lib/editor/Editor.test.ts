@@ -20,6 +20,7 @@ const me = text.indexOf('### Me');
 
 const outline: FileOutline = {
   path: '/a.http',
+  dialect: 'jetBrains',
   requestCount: 2,
   diagnosticCount: 1,
   requests: [

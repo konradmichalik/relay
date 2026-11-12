@@ -1,0 +1,55 @@
+# Bookshelf API as a VS Code REST Client user would write it.
+@host = http://localhost:8787
+@shelf = Science & Nature
+
+###
+# @name login
+# @prompt password Your bookshelf password
+POST {{host}}/session
+Content-Type: application/json
+
+{
+  "user": "{{$processEnv BOOKSHELF_USER}}",
+  "password": "{{password}}"
+}
+
+###
+# @note
+DELETE {{host}}/shelves/{{%shelf}}
+Authorization: Bearer {{login.response.body.$.token}}
+X-Request-Id: {{$guid}}
+
+###
+POST {{host}}/loans
+Content-Type: application/json
+
+{
+  "due": "{{$datetime iso8601 14 d}}",
+  "created": "{{$localDatetime rfc1123}}",
+  "copy": {{$randomInt 1 50}},
+  "since": {{$timestamp -1 d}},
+  "apiKey": "{{$dotenv BOOKSHELF_KEY}}"
+}
+
+###
+GET {{host}}/me
+Authorization: {{$aadToken}}
+
+###
+POST {{host}}/graphql
+Content-Type: application/json
+X-REQUEST-TYPE: GraphQL
+
+query Books($shelf: String!) {
+  books(shelf: $shelf) { title }
+}
+
+{
+  "shelf": "fiction"
+}
+
+###
+POST {{host}}/import
+Content-Type: application/xml
+
+<@ ./books.xml

@@ -24,7 +24,7 @@ A command that cannot do its work rejects its promise with `{ kind, message }`. 
 | `pickFolder()` | `pick_folder` | none | path or `null` when cancelled | none |
 | `readFile(path)` | `read_file` | `path` | `OpenedFile` (text, SHA-256 hex) | `usage.no_workspace`, `resolve.path_outside_workspace`, `usage.unreadable_file` |
 | `saveFile(path, text, baseHash)` | `save_file` | `path`, `text`, `baseHash` | `SaveResult` | `usage.no_workspace`, `resolve.path_outside_workspace`, `usage.unreadable_file`, `usage.unwritable_file` |
-| `outline(path, text)` | `outline` | `path`, `text` | `FileOutline` with `diagnostics` | none |
+| `outline(path, text)` | `outline` | `path`, `text` | `FileOutline` with `diagnostics` (severity `error`, `warning` or `hint`; dialect hints carry `dialect.*` kinds) and `dialect` (`jetBrains`, `restClient`, `httpYac` or `mixed`) | none |
 | `externalChange(baseHash, dirty, path)` | `external_change` | `baseHash`, `dirty`, `path` | `unchanged`, `reloadSilently` or `conflict` | `usage.no_workspace`, `resolve.path_outside_workspace`, `usage.unreadable_file` |
 | `send(request, onEvent)` | `send` | `request: SendRequest`, `onEvent: Channel` | `StartResult` | `usage.no_workspace` |
 | `run(request, onEvent)` | `run_paths` | `request: RunPaths`, `onEvent: Channel` | `StartResult` | `usage.no_workspace` |

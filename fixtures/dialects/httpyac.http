@@ -1,0 +1,47 @@
+# Bookshelf API as an httpYac user would write it.
+# @import ./shared.http
+@host = http://localhost:8787
+
+{{
+  exports.since = new Date(Date.now() - 86400000).toISOString();
+}}
+
+###
+# @name login
+POST {{host}}/session
+Content-Type: application/json
+
+{
+  "user": "{{$input Username}}",
+  "password": "{{$password Password}}"
+}
+
+?? status == 200
+?? js response.parsedBody.token isString
+
+###
+# @ref login
+# @no-reject-unauthorized
+# @sleep 500
+GET {{host}}/loans?since={{since}}
+Authorization: Bearer {{login.token}}
+
+{{@response
+  console.info(response.statusCode);
+}}
+
+###
+# @loop for 3
+# @title Paged shelves
+GET {{host}}/shelves?page=1
+
+###
+POST {{host}}/graphql
+Content-Type: application/json
+
+query Shelves {
+  shelves { name }
+}
+
+###
+GET {{host}}/books/{{ Math.floor(Math.random() * 10) }}

@@ -86,4 +86,20 @@ describe('mock ipc', () => {
     expect(await ipc.externalChange(opened.hash, true, CATALOG)).toBe('conflict');
     expect(await ipc.saveFile(CATALOG, 'GET http://mine\n', opened.hash)).toMatchObject({ saved: false, diskText: 'GET http://other\n' });
   });
+
+  it('outlines a REST Client file with its dialect and hint diagnostics', async () => {
+    const ipc = new MockIpc();
+    const path = `${MOCK_ROOT}/imported/rest-client.http`;
+    const { text } = await ipc.readFile(path);
+    const outline = await ipc.outline(path, text);
+    expect(outline.dialect).toBe('restClient');
+    expect(outline.diagnostics.map((d) => [d.kind, d.severity])).toEqual([
+      ['dialect.rest_client.note', 'hint'],
+      ['dialect.rest_client.request_variable', 'hint'],
+      ['dialect.rest_client.guid', 'hint'],
+    ]);
+    const guid = outline.diagnostics[2];
+    expect(new TextDecoder().decode(new TextEncoder().encode(text).slice(guid.span.start, guid.span.end))).toBe('{{$guid}}');
+    expect((await ipc.outline(AUTH, (await ipc.readFile(AUTH)).text)).dialect).toBe('jetBrains');
+  });
 });

@@ -22,7 +22,7 @@ function request(index: number, start: number, end: number, line: number): Reque
 }
 
 function outlineOf(requests: RequestOutline[], diagnostics: FileOutline['diagnostics'] = []): FileOutline {
-  return { path: '/x.http', requestCount: requests.length, diagnosticCount: diagnostics.length, requests, diagnostics };
+  return { path: '/x.http', requestCount: requests.length, diagnosticCount: diagnostics.length, requests, diagnostics, dialect: 'jetBrains' };
 }
 
 // Spans as the core reports them: the trailing newline included, ending where the next block starts.
@@ -89,6 +89,15 @@ describe('lintDiagnostics', () => {
       text,
     );
     expect(result).toEqual([{ from: 8, to: 13, severity: 'warning', message: 'x is not defined', source: 'unknownVariable' }]);
+  });
+
+  it('keeps dialect hints as hints, not errors', () => {
+    const text = Text.of(['GET {{$guid}}']);
+    const result = lintDiagnostics(
+      outlineOf([], [{ kind: 'dialect.rest_client.guid', message: 'use {{$uuid}}', line: 1, span: { start: 4, end: 13 }, severity: 'hint' }]),
+      text,
+    );
+    expect(result).toEqual([{ from: 4, to: 13, severity: 'hint', message: 'use {{$uuid}}', source: 'dialect.rest_client.guid' }]);
   });
 });
 

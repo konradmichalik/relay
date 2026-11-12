@@ -364,7 +364,7 @@
     {/if}
   </div>
 
-  <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} {cursor} />
+  <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} {cursor} dialect={active?.outline?.dialect ?? null} />
   <Toasts toasts={app.toasts} />
   <Settings settings={app.settings} trust={app.trust} terminal={app.terminal} workspaceName={workspace?.name ?? null} />
   <Palette {app} />

@@ -110,6 +110,42 @@ Heuristics, because nothing runs:
 - A missing variable is a warning instead of an error when a handler of an earlier request in the same check contains `client.global.set("<name>"` with that name (also with `'` or a backtick). The scan is textual; computed names are not recognised.
 - `{{$auth.token(...)}}` and `{{$auth.idToken(...)}}` are reported as warnings, because `check` acquires no tokens.
 
+### Dialect hints
+
+A file that uses syntax of the VS Code REST Client or httpYac gets a line `api.http: looks like httpYac (lines 3, 9)` (or `VS Code REST Client`, or both) and one diagnostic per line that runs differently in IntelliJ, `ijhttp` and relay. Each says what the other tools do and, where one exists, the JetBrains spelling, for example `{{$guid}}` to `{{$uuid}}`, `{{$processEnv NAME}}` to `{{$env.NAME}}` and `{{login.response.body.$.token}}` to `client.global.set` in the response handler of `login`. Hints never change the exit code and are counted separately in the summary (`2 requests, 0 errors, 1 warning, 1 hint`).
+
+Severity `warning` marks lines that are sent differently without any other diagnostic (`??` assertions and `{{ }}` script blocks sent as body text, `<@` file bodies, GraphQL bodies, `@ref`, `@import`, `@loop`, `@disabled`, `@no-reject-unauthorized`); severity `hint` marks lines that another diagnostic already reports or that only lose a convenience (`@note`, `@prompt`, httpYac metadata such as `@title`).
+
+| Code | Line | JetBrains equivalent |
+|---|---|---|
+| `dialect.rest_client.request_variable` | `{{login.response.body.$.token}}` | `client.global.set` in the response handler of `login` |
+| `dialect.rest_client.guid` | `{{$guid}}` | `{{$uuid}}` |
+| `dialect.rest_client.process_env` | `{{$processEnv NAME}}` | `{{$env.NAME}}` (relay: `--allow-env NAME`) |
+| `dialect.rest_client.dotenv` | `{{$dotenv NAME}}` | the value in `http-client.private.env.json` |
+| `dialect.rest_client.datetime` | `{{$datetime …}}`, `{{$localDatetime …}}` | `{{$isoTimestamp}}` for `$datetime iso8601`, else a pre-request handler |
+| `dialect.rest_client.random_int_range` | `{{$randomInt 1 50}}` | `{{$random.integer(1, 50)}}` (IntelliJ, `ijhttp`) |
+| `dialect.rest_client.timestamp_offset` | `{{$timestamp -1 d}}` | none |
+| `dialect.rest_client.aad_token` | `{{$aadToken}}`, `{{$oidcAccessToken}}` | `{{$auth.token("id")}}` with `Security.Auth` in the env file |
+| `dialect.rest_client.prompt` | `# @prompt name` | the value in the private env file or `-P name=value` |
+| `dialect.rest_client.note` | `# @note` | none (relay asks before production runs) |
+| `dialect.rest_client.percent_encoded_variable` | `{{%name}}` | `{{name}}` |
+| `dialect.rest_client.graphql_header` | `X-REQUEST-TYPE: GraphQL` | `GRAPHQL <url>` or a JSON body |
+| `dialect.rest_client.file_body_variables` | `<@ ./file` | `< ./file` |
+| `dialect.httpyac.script_block` | `{{` … `}}` | `< {% … %}` or `> {% … %}` |
+| `dialect.httpyac.assertion` | `?? status == 200` | `client.test` in a response handler |
+| `dialect.httpyac.expression` | `{{ Math.random() }}` | `request.variables.set` in a pre-request handler |
+| `dialect.httpyac.response_reference` | `{{login.token}}` | `client.global.set` in the response handler of `login` |
+| `dialect.httpyac.prompt_variable` | `{{$input …}}`, `{{$password …}}`, `{{$pick …}}` | the value in the private env file or `-P name=value` |
+| `dialect.httpyac.ref` | `# @ref`, `# @forceRef` | file order and `client.global.set` |
+| `dialect.httpyac.import` | `# @import ./file.http` | shared variables in `http-client.env.json` |
+| `dialect.httpyac.loop` | `# @loop` | one request per case |
+| `dialect.httpyac.no_reject_unauthorized` | `# @no-reject-unauthorized` | `SSLConfiguration.verifyHostCertificate` (IntelliJ, `ijhttp`; relay always verifies) |
+| `dialect.httpyac.disabled` | `# @disabled` | comment the request out |
+| `dialect.httpyac.metadata` | `# @title`, `# @sleep`, `# @jwt` and other httpYac metadata | `### title` for `@title`, else none |
+| `dialect.httpyac.graphql_body` | a body starting with `query`, `mutation` or `fragment` | `GRAPHQL <url>` or a JSON body |
+
+Environment files of the other tools (`rest-client.environmentVariables` in `settings.json`, `.env`, `httpyac.config.js`) are not read; move their values into `http-client.env.json` and `http-client.private.env.json`.
+
 ## `relay import curl`
 
 ```bash

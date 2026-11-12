@@ -23,12 +23,14 @@ fn collect_http_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// Every fixture round-trips; only the dialect fixtures, written for other tools, may have errors.
 #[test]
 fn every_fixture_round_trips_without_errors() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
     let mut files = Vec::new();
     collect_http_files(&root, &mut files);
     files.sort();
+    let dialects = root.join("dialects");
     for file in files {
         let text = fs::read_to_string(&file).expect("fixture is UTF-8");
         let parsed = parse_file(&file, &text);
@@ -39,7 +41,7 @@ fn every_fixture_round_trips_without_errors() {
             file.display()
         );
         assert!(
-            error_kinds(&parsed).is_empty(),
+            file.starts_with(&dialects) || error_kinds(&parsed).is_empty(),
             "{}: {:?}",
             file.display(),
             parsed.diagnostics

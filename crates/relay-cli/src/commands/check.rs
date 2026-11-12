@@ -5,11 +5,16 @@
 //! error, when a handler of an earlier request in the same check (files in the
 //! given order, as in `run`) contains `client.global.set("<name>"` with that
 //! name. The scan is textual; computed names are not recognised.
+//!
+//! Files that look written for VS Code REST Client or httpYac get a line naming the dialect and
+//! the portability hints of [`relay_core::dialect`]. Hints are warnings or hints, never errors,
+//! so they do not change the exit code.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use clap::Args;
+use relay_core::dialect::{Dialect, DialectReport, analyze};
 use relay_core::paths::{PathError, trusted_path};
 use relay_core::resolve::{ResolveContext, resolve};
 use relay_core::runner::collect_http_files;
@@ -42,6 +47,7 @@ struct Tally {
     requests: usize,
     errors: usize,
     warnings: usize,
+    hints: usize,
 }
 
 pub fn execute(args: &CheckArgs, style: Style) -> u8 {
@@ -53,10 +59,16 @@ pub fn execute(args: &CheckArgs, style: Style) -> u8 {
     let mut tally = Tally::default();
     let mut out = String::new();
     for file in &prepared {
-        for diagnostic in lint_file(file, &mut provided) {
+        let dialect = analyze(&file.parsed);
+        out.push_str(&dialect_line(file, &dialect, style));
+        let mut diagnostics = lint_file(file, &mut provided);
+        diagnostics.extend(dialect.hints);
+        diagnostics.sort_by_key(|d| d.span.start.offset);
+        for diagnostic in diagnostics {
             match diagnostic.severity {
                 Severity::Error => tally.errors += 1,
                 Severity::Warning => tally.warnings += 1,
+                Severity::Hint => tally.hints += 1,
             }
             out.push_str(&render(file, &diagnostic, style));
         }
@@ -248,10 +260,30 @@ fn render(file: &Prepared, diagnostic: &Diagnostic, style: Style) -> String {
             span: diagnostic.span,
             kind: diagnostic.kind.code(),
             message: &diagnostic.message,
-            warning: diagnostic.severity == Severity::Warning,
+            severity: diagnostic.severity,
         },
         style,
     )
+}
+
+/// `api.http: looks like httpYac (lines 3, 9)`, nothing for `JetBrains` files.
+fn dialect_line(file: &Prepared, report: &DialectReport, style: Style) -> String {
+    if report.dialect == Dialect::JetBrains {
+        return String::new();
+    }
+    let lines: Vec<_> = report
+        .evidence_lines()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let noun = if lines.len() == 1 { "line" } else { "lines" };
+    let line = format!(
+        "{}: looks like {} ({noun} {})",
+        file.display,
+        report.dialect.label(),
+        lines.join(", ")
+    );
+    format!("{}\n", style.dim(&line))
 }
 
 fn summary(tally: &Tally) -> String {
@@ -262,8 +294,13 @@ fn summary(tally: &Tally) -> String {
             format!("{n} {word}s")
         }
     };
+    let hints = if tally.hints > 0 {
+        format!(", {}", plural(tally.hints, "hint"))
+    } else {
+        String::new()
+    };
     format!(
-        "{}, {}, {}\n",
+        "{}, {}, {}{hints}\n",
         plural(tally.requests, "request"),
         plural(tally.errors, "error"),
         plural(tally.warnings, "warning")

@@ -147,3 +147,50 @@ fn oauth_tokens_are_warnings_because_check_does_not_fetch_them() {
     assert!(text.contains("warning resolve.auth_failed"), "{text}");
     assert!(text.contains("check does not fetch OAuth tokens"), "{text}");
 }
+
+#[test]
+fn dialect_hints_are_printed_and_keep_exit_code_zero() {
+    let ws =
+        Workspace::new("# @note\nDELETE {{host}}/a\n\n###\nGET {{host}}/b\n\n?? status == 200\n");
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    let text = stdout(&out);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(
+        text.contains("api.http: looks like VS Code REST Client and httpYac (lines 1, 7)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("api.http:1 hint dialect.rest_client.note"),
+        "{text}"
+    );
+    assert!(
+        text.contains("api.http:7 warning dialect.httpyac.assertion"),
+        "{text}"
+    );
+    assert!(
+        text.contains("2 requests, 0 errors, 1 warning, 1 hint"),
+        "{text}"
+    );
+}
+
+#[test]
+fn jetbrains_files_get_no_dialect_line() {
+    let ws = Workspace::new("### Ping\nGET {{host}}/ping\n");
+
+    let out = ws.relay(&["check", "api.http", "--env", "local"]);
+
+    assert!(!stdout(&out).contains("looks like"), "{}", stdout(&out));
+}
+
+#[test]
+fn hints_render_as_snippets_in_rich_style() {
+    let ws = Workspace::new("GET {{host}}/{{$guid}}\n");
+
+    let out = ws.relay(&["--color", "always", "check", "api.http", "--env", "local"]);
+
+    let text = stdout(&out);
+    assert!(text.contains("dialect.rest_client.guid"), "{text}");
+    assert!(text.contains("{{$uuid}}"), "{text}");
+}

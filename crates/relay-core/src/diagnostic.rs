@@ -1,9 +1,12 @@
+use crate::dialect::DialectHint;
 use crate::span::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Severity {
     Error,
     Warning,
+    /// Advice that never fails a check, such as a dialect portability hint.
+    Hint,
 }
 
 /// Stable diagnostic identifiers. The prefix of [`DiagnosticKind::code`]
@@ -40,6 +43,7 @@ pub enum DiagnosticKind {
     InvalidEnvFile,
     MissingEnvFile,
     EnvFileOutsideWorkspace,
+    Dialect(DialectHint),
 }
 
 impl DiagnosticKind {
@@ -76,6 +80,7 @@ impl DiagnosticKind {
             Self::InvalidEnvFile => "usage.invalid_env_file",
             Self::MissingEnvFile => "usage.missing_env_file",
             Self::EnvFileOutsideWorkspace => "usage.env_file_outside_workspace",
+            Self::Dialect(hint) => hint.code(),
         }
     }
 }

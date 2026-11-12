@@ -28,6 +28,7 @@ const outline = (path: string, requests: RequestOutline[]): FileOutline => ({
   diagnosticCount: 0,
   requests,
   diagnostics: [],
+  dialect: 'jetBrains',
 });
 
 describe('palette items', () => {

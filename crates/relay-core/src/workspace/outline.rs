@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::diagnostic::{Diagnostic, Severity};
+use crate::dialect::{Dialect, analyze};
 use crate::syntax::{Request, RequestStatus, parse_file};
 
 /// What the sidebar and the editor gutter show for one file.
@@ -13,8 +14,10 @@ pub struct FileOutline {
     pub request_count: usize,
     pub diagnostic_count: usize,
     pub requests: Vec<RequestOutline>,
-    /// Parse diagnostics, for editor markers.
+    /// Parse diagnostics and dialect hints, in source order, for editor markers.
     pub diagnostics: Vec<OutlineDiagnostic>,
+    /// The tool the file appears to be written for; hints explain the lines that do not port.
+    pub dialect: Dialect,
 }
 
 /// A parse diagnostic in the shape the editor needs.
@@ -35,6 +38,7 @@ pub struct OutlineDiagnostic {
 pub enum OutlineSeverity {
     Error,
     Warning,
+    Hint,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -68,12 +72,16 @@ pub struct ByteSpan {
 pub fn outline(path: &Path, text: &str) -> FileOutline {
     let parsed = parse_file(path, text);
     let requests: Vec<_> = parsed.requests.iter().map(request_outline).collect();
+    let report = analyze(&parsed);
+    let mut diagnostics: Vec<_> = parsed.diagnostics.iter().chain(&report.hints).collect();
+    diagnostics.sort_by_key(|d| d.span.start.offset);
     FileOutline {
         path: path.to_path_buf(),
         request_count: requests.len(),
-        diagnostic_count: parsed.diagnostics.len(),
+        diagnostic_count: diagnostics.len(),
         requests,
-        diagnostics: parsed.diagnostics.iter().map(outline_diagnostic).collect(),
+        diagnostics: diagnostics.into_iter().map(outline_diagnostic).collect(),
+        dialect: report.dialect,
     }
 }
 
@@ -89,6 +97,7 @@ fn outline_diagnostic(diagnostic: &Diagnostic) -> OutlineDiagnostic {
         severity: match diagnostic.severity {
             Severity::Error => OutlineSeverity::Error,
             Severity::Warning => OutlineSeverity::Warning,
+            Severity::Hint => OutlineSeverity::Hint,
         },
     }
 }

@@ -1,7 +1,7 @@
 //! Parse and resolve errors with the offending source line and a caret, drawn by `miette`.
 
 use miette::{GraphicalReportHandler, GraphicalTheme, LabeledSpan, MietteDiagnostic, NamedSource};
-use relay_core::Span;
+use relay_core::{Severity, Span};
 
 use crate::style::Style;
 
@@ -12,7 +12,7 @@ pub struct Located<'a> {
     pub span: Span,
     pub kind: &'a str,
     pub message: &'a str,
-    pub warning: bool,
+    pub severity: Severity,
 }
 
 /// The rendered report, ending with a newline.
@@ -22,10 +22,10 @@ pub fn render(located: &Located<'_>, style: Style) -> String {
     } else {
         GraphicalTheme::unicode_nocolor()
     };
-    let severity = if located.warning {
-        miette::Severity::Warning
-    } else {
-        miette::Severity::Error
+    let severity = match located.severity {
+        Severity::Error => miette::Severity::Error,
+        Severity::Warning => miette::Severity::Warning,
+        Severity::Hint => miette::Severity::Advice,
     };
     let start = located.span.start.offset.min(located.source.len());
     let len = located.span.len().min(located.source.len() - start);
@@ -64,7 +64,7 @@ mod tests {
                 span,
                 kind: "resolve.missing_variable",
                 message: "variable missing is not defined",
-                warning: false,
+                severity: Severity::Error,
             },
             Style {
                 color: false,

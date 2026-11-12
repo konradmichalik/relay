@@ -1,0 +1,18 @@
+# The portable spelling of the same requests: no hints expected.
+@host = http://localhost:8787
+
+### Login
+# @name login
+POST {{host}}/session
+Content-Type: application/json
+
+{"user": "reader", "id": "{{$uuid}}", "at": {{$timestamp}}, "n": {{$randomInt}}}
+
+> {%
+  client.global.set("token", response.body.token);
+%}
+
+### Me
+# @no-redirect
+GET {{host}}/me?user={{$env.USER}}
+Authorization: Bearer {{token}}

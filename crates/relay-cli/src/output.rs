@@ -136,7 +136,7 @@ fn write_error(
                 span,
                 kind: &error.kind,
                 message: without_line(&error.message),
-                warning: false,
+                severity: relay_core::Severity::Error,
             },
             style,
         );
