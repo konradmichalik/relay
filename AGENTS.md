@@ -13,7 +13,7 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
 
 - `crates/relay-core/src/`: one module per stage, in the order a request passes them
   - `syntax/`: lossless parser, `parse_file` never fails, diagnostics with spans
-  - `env/`: env file lookup and loading
+  - `env/`: env file lookup and loading, writing a private value (`write.rs`, the app's missing-variable action)
   - `resolve/`: variable resolution with provenance, URL encoding, trust checks, secret masking (`mask.rs`); module docs list the `ijhttp` rules it follows
   - `auth/`: OAuth 2.0 token pre-pass (Mock, Client Credentials, Password) that runs before `resolve`
   - `engine/`: HTTP/1.1 on hyper with platform TLS, phase timings, cookie jar, Basic/Digest, proxy
@@ -28,7 +28,7 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - `src/lib/ipc/`: `contract.ts` (the IPC types, documented in `docs/ipc.md`), `client.ts` (Tauri), `mock.ts` (browser and tests, chosen in `index.ts`)
   - `src/lib/state/` (stores and pure logic), `shell/` (title bar, sidebar, tabs, environments), `editor/` (CodeMirror), `response/` (response panel); shared props in `views.ts`
   - `src/lib/i18n/` message catalogs (en, de; a test fails on missing keys), `src/lib/styles/` design tokens
-  - `src-tauri/`: crate `relay-app`, commands in `src/commands/`, `relay-body://` in `body_protocol.rs`, `relay://open` in `launch.rs`, trust and settings in `settings.rs`, menu in `menu.rs`; file commands reach only the open folder
+  - `src-tauri/`: crate `relay-app`, commands in `src/commands/`, `relay-body://` in `body_protocol.rs`, `relay://open` in `launch.rs`, trust and settings in `settings.rs`, menu in `menu.rs`, the bundled example workspace in `example.rs` (`resources/example/`); file commands reach only the open folder
 - `app/lang-http/`: CodeMirror 6 language package for `.http` (Lezer grammar, highlighting only; `src/tokens.ts` mirrors `relay-core/src/syntax`, change both together)
 - `conformance/echo-server/`: echo server for tests and the conformance suite (contract in its README)
 - `fixtures/`: synthetic `.http` files, all checks pass under `ijhttp` and relay
