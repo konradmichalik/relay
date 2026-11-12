@@ -1,0 +1,7 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Broken on purpose", "version": "1" },
+  "paths": {
+    "/books": { "get": { "responses": {} } },
+  }
+}

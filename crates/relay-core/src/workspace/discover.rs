@@ -50,7 +50,8 @@ pub fn scan(root: &Path) -> WorkspaceScan {
     }
 }
 
-fn walker(root: &Path) -> ignore::Walk {
+/// The walk every workspace listing shares: same skipped names, `.gitignore` only.
+pub(crate) fn walker(root: &Path) -> ignore::Walk {
     WalkBuilder::new(root)
         .standard_filters(false)
         .git_ignore(true)

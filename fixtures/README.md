@@ -11,6 +11,9 @@ All data is invented. The domain is a made-up "Bookshelf API". Hosts, paths, fie
 | `project/` | Four files shaped like a real project, with public and private env files |
 | `docs/` | Small single-topic files derived from the JetBrains HTTP Client documentation, with their own env file |
 | `docs/handlers/` | JavaScript response handler used by `docs/handler-from-file.http` |
+| `spec/bookshelf/` | OpenAPI 3.1 spec of the Bookshelf API in YAML, covering most paths of `project/` (the others are "not in spec" cases), with schemas in a second file that points back (`docs/spec.md`) |
+| `spec/swagger/` | A Swagger 2.0 variant in JSON (body, form and file parameters, `basePath`) |
+| `spec/broken/` | Specs that fail on purpose: invalid YAML and JSON, no root key, OpenAPI 4, broken references |
 
 ## Environments
 

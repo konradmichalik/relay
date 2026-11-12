@@ -14,6 +14,7 @@ pub mod resolve;
 pub mod runner;
 pub mod script;
 pub mod span;
+pub mod spec;
 pub mod syntax;
 pub mod workspace;
 

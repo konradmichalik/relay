@@ -1,0 +1,100 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Bookshelf API",
+    "version": "0.9.0"
+  },
+  "host": "api.bookshelf.example",
+  "basePath": "/v0",
+  "schemes": ["https", "http"],
+  "consumes": ["application/json"],
+  "produces": ["application/json"],
+  "paths": {
+    "/catalog/books": {
+      "get": {
+        "operationId": "listBooks",
+        "summary": "List books",
+        "parameters": [
+          { "$ref": "#/parameters/Limit" },
+          {
+            "name": "genre",
+            "in": "query",
+            "type": "array",
+            "items": { "type": "string", "enum": ["fiction", "poetry"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of books",
+            "schema": { "type": "array", "items": { "$ref": "#/definitions/Book" } },
+            "examples": { "application/json": [{ "id": "b-1042", "title": "The Lighthouse Keeper" }] }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addBook",
+        "parameters": [
+          { "name": "book", "in": "body", "required": true, "schema": { "$ref": "#/definitions/Book" } }
+        ],
+        "responses": {
+          "201": { "description": "Created", "schema": { "$ref": "#/definitions/Book" } },
+          "default": { "$ref": "#/responses/Problem" }
+        }
+      }
+    },
+    "/catalog/books/{bookId}": {
+      "parameters": [
+        { "name": "bookId", "in": "path", "required": true, "type": "string" }
+      ],
+      "get": {
+        "operationId": "getBook",
+        "responses": {
+          "200": { "description": "The book", "schema": { "$ref": "#/definitions/Book" } }
+        }
+      }
+    },
+    "/catalog/books/{bookId}/cover": {
+      "put": {
+        "operationId": "uploadCover",
+        "consumes": ["multipart/form-data"],
+        "parameters": [
+          { "name": "bookId", "in": "path", "required": true, "type": "string" },
+          { "name": "image", "in": "formData", "type": "file", "required": true },
+          { "name": "caption", "in": "formData", "type": "string" }
+        ],
+        "responses": { "204": { "description": "Stored" } }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "login",
+        "consumes": ["application/x-www-form-urlencoded"],
+        "parameters": [
+          { "name": "user", "in": "formData", "type": "string", "required": true },
+          { "name": "password", "in": "formData", "type": "string", "required": true }
+        ],
+        "responses": { "200": { "description": "Signed in" } }
+      }
+    }
+  },
+  "parameters": {
+    "Limit": { "name": "limit", "in": "query", "type": "integer", "maximum": 50, "default": 10 }
+  },
+  "responses": {
+    "Problem": { "description": "Problem details", "schema": { "$ref": "#/definitions/Problem" } }
+  },
+  "definitions": {
+    "Book": {
+      "type": "object",
+      "required": ["id", "title"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" }
+      }
+    },
+    "Problem": {
+      "type": "object",
+      "properties": { "title": { "type": "string" } }
+    }
+  }
+}

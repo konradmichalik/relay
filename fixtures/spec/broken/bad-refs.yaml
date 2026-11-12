@@ -1,0 +1,50 @@
+openapi: 3.0.3
+info:
+  title: Broken references on purpose
+  version: "1"
+paths:
+  /books:
+    get:
+      responses:
+        "200":
+          description: Missing local target
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Missing"
+  /loans:
+    get:
+      responses:
+        "200":
+          description: Missing file
+          content:
+            application/json:
+              schema:
+                $ref: "missing.yaml#/Loan"
+  /shelves:
+    get:
+      responses:
+        "200":
+          description: Outside the workspace when the root is this folder
+          content:
+            application/json:
+              schema:
+                $ref: "../bookshelf/schemas/book.yaml#/Book"
+  /authors:
+    get:
+      responses:
+        "200":
+          description: Remote, never fetched
+          content:
+            application/json:
+              schema:
+                $ref: "https://schemas.example/author.json"
+  /genres:
+    get:
+      responses:
+        "200":
+          description: Broken referenced file
+          content:
+            application/json:
+              schema:
+                $ref: "invalid-yaml.yaml#/components"

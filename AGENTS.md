@@ -19,6 +19,7 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - `engine/`: HTTP/1.1 on hyper with platform TLS, phase timings, cookie jar, Basic/Digest, proxy
   - `script/`: QuickJS response handlers (`prelude.js` is the JS API); module docs list the observed `ijhttp` semantics
   - `runner/`: `plan` reads and checks every file before anything is sent (production guard, `production.rs`), `plan_request` picks one request (`select.rs`), `execute_with` runs them in order and emits `RunEvent`s (`events.rs`) (cancel token, `-L` capture, `>>` redirects), carries globals, cookies and tokens, builds the `RunSummary`
+  - `spec/`: OpenAPI 3.0/3.1 and Swagger 2.0 detection, loading with `$ref` trust checks, operation index and request matching (`docs/spec.md`); YAML through `saphyr-parser` to keep line positions
   - `workspace/`: file discovery with the shared ignore list and `.gitignore`, outline per file, external-change conflict check, file watching (cargo feature `watch`, off for the CLI)
   - `history/`: response history per request, masked, capped, stored in a folder the caller passes in
   - `report/`: JSON (`docs/output-schema.md`) and JUnit output, exit codes

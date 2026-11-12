@@ -1,0 +1,18 @@
+# Referenced from ../openapi.yaml; points back into it for the author.
+Book:
+  type: object
+  required: [id, title]
+  properties:
+    id:
+      type: string
+    title:
+      type: string
+    author:
+      $ref: "../openapi.yaml#/components/schemas/Author"
+    genres:
+      type: array
+      items:
+        $ref: "#/Genre"
+Genre:
+  type: string
+  enum: [fiction, poetry, history]

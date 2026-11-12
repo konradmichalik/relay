@@ -53,15 +53,29 @@ Measured on 2026-11-11, same machine, locally built unsigned bundle (commit `fbe
 scripts/measure-app.sh        # MEASURE_RUNS=10; quits a running relay app
 ```
 
+### Spec index (M5)
+
+Measured on 2026-11-12, same machine, criterion in the release profile (commit `a1c3d17` plus the uncommitted `spec` module), load average about 12.
+
+| Measurement | Result | Concept §7.6 target | Verdict |
+|---|---|---|---|
+| Load and index a synthetic 5.0 MB OpenAPI 3.1 spec, pretty JSON (1,512 paths, 3,024 operations) | 41.7 ms | Huge spec (several MB) < 300 ms for 5 MB | met |
+| The same shape as block YAML, 5.0 MB (2,003 paths, 4,006 operations) | 100.0 ms | < 300 ms for 5 MB | met |
+| Match one request against the 3,024 operations of the JSON spec | 21.7 µs | none | not applicable |
+
+- The spec is generated in memory (`crates/relay-core/benches/spec.rs`): per path one GET and one PUT with path, query and `$ref` parameters, a `$ref` response, an inline example, and one component schema with nine properties. Loading includes parsing, recording key lines up to five levels deep, checking every `$ref` and building the index and the matcher.
+- YAML is about 2.4 times slower than JSON for the same size, because `saphyr-parser` works per character and the YAML has more keys per megabyte.
+
 ## Reproduce
 
 ```bash
-cargo bench -p relay-core                  # criterion: parse, resolve, script, request
+cargo bench -p relay-core                  # criterion: parse, resolve, script, request, spec
 scripts/bench.sh                           # hyperfine: startup, relay run vs. curl vs. ijhttp
 ```
 
 - `crates/relay-core/benches/core.rs`: parse, resolve and script benches. The 1,000-line file is built from the four `fixtures/project/*.http` files, repeated as whole blocks and padded with comment lines.
 - `crates/relay-core/benches/engine.rs`: `HttpEngine` against `relay_echo_server::spawn` and a raw hyper round trip on a current-thread runtime, the runtime the CLI uses.
+- `crates/relay-core/benches/spec.rs`: loading a synthetic 5 MB spec as JSON and as YAML, and matching one request against it. Run alone with `cargo bench -p relay-core --bench spec`.
 - `scripts/bench.sh` builds the release binaries, starts `relay-echo-server` on `127.0.0.1:18787` (`BENCH_PORT`), runs the fixtures with `--env ci -V host=…`, derives the curl request lists from the `relay run --json` report, and stops the server on exit. Results go to `target/bench/` as Markdown and JSON. `BENCH_RUNS` and `BENCH_IJHTTP_RUNS` set the run counts; ijhttp is skipped when it is not installed.
 
 ## `relay open` handoff (D13)

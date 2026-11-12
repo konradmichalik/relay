@@ -1,0 +1,4 @@
+name: bookshelf
+services:
+  web:
+    image: example/bookshelf

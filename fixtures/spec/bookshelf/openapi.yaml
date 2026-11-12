@@ -1,0 +1,338 @@
+# Synthetic spec for the invented Bookshelf API of fixtures/project.
+openapi: 3.1.0
+info:
+  title: Bookshelf API
+  version: 1.4.0
+  description: Catalog, loans and shelves of a made-up lending library.
+servers:
+  - url: https://{region}.bookshelf.example/{base}
+    description: Hosted
+    variables:
+      region:
+        default: eu
+        enum: [eu, us]
+      base:
+        default: v1
+  - url: http://localhost:8787
+    description: Local echo server
+tags:
+  - name: catalog
+  - name: loans
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Health check
+      responses:
+        "200":
+          description: Service is up
+  /auth/login:
+    post:
+      operationId: login
+      summary: Sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+            example:
+              user: reader
+              password: fixture-password
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          $ref: "#/components/responses/Problem"
+  /auth/session:
+    get:
+      operationId: getSession
+      summary: Current session
+      parameters:
+        - $ref: "#/components/parameters/Authorization"
+      responses:
+        "200":
+          description: Session details
+  /catalog/books:
+    get:
+      operationId: listBooks
+      summary: List books
+      tags: [catalog]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of books
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "schemas/book.yaml#/Book"
+  /catalog/books/{bookId}:
+    parameters:
+      - $ref: "#/components/parameters/BookId"
+    get:
+      operationId: getBook
+      summary: Get a book
+      tags: [catalog]
+      responses:
+        "200":
+          description: The book
+          content:
+            application/json:
+              schema:
+                $ref: "schemas/book.yaml#/Book"
+              examples:
+                lighthouse:
+                  summary: A novel
+                  value:
+                    id: b-1042
+                    title: The Lighthouse Keeper
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /catalog/books/{bookId}/cover:
+    get:
+      operationId: getCover
+      summary: Book cover
+      parameters:
+        - $ref: "#/components/parameters/BookId"
+      responses:
+        "200":
+          description: Cover image
+          content:
+            image/png: {}
+  /catalog/authors:
+    get:
+      operationId: listAuthors
+      parameters:
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [family, given]
+      responses:
+        "200":
+          description: Authors
+  /catalog/authors/{authorId}:
+    get:
+      operationId: getAuthor
+      parameters:
+        - name: authorId
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The author
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Author"
+  /catalog/search:
+    get:
+      operationId: search
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "2XX":
+          description: Results
+  /loans:
+    get:
+      operationId: listLoans
+      tags: [loans]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              enum: [open, returned, overdue]
+      responses:
+        "200":
+          description: Loans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Loan"
+  /loans/overdue:
+    get:
+      operationId: listOverdueLoans
+      tags: [loans]
+      responses:
+        "200":
+          description: Overdue loans
+  /loans/{loanId}:
+    get:
+      operationId: getLoan
+      tags: [loans]
+      parameters:
+        - $ref: "#/components/parameters/LoanId"
+      responses:
+        "200":
+          description: The loan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Loan"
+    delete:
+      operationId: returnLoan
+      tags: [loans]
+      parameters:
+        - $ref: "#/components/parameters/LoanId"
+      responses:
+        "204":
+          description: Returned
+  /loans/{loanId}/extension:
+    put:
+      operationId: extendLoan
+      deprecated: true
+      parameters:
+        - $ref: "#/components/parameters/LoanId"
+        - name: days
+          in: query
+          schema:
+            type: integer
+            maximum: 28
+      responses:
+        "200":
+          description: Extended
+  /shelves:
+    get:
+      operationId: listShelves
+      responses:
+        "200":
+          description: Shelves
+  /shelves/shared:
+    get:
+      operationId: listSharedShelves
+      responses:
+        "200":
+          description: Shared shelves
+  /shelves/{shelf}:
+    delete:
+      operationId: deleteShelf
+      parameters:
+        - name: shelf
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+  /shelves/{shelf}/books:
+    get:
+      operationId: listShelfBooks
+      parameters:
+        - name: shelf
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Books on the shelf
+components:
+  parameters:
+    Authorization:
+      name: Authorization
+      in: header
+      required: true
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      description: Page size
+      schema:
+        type: integer
+        maximum: 50
+        default: 10
+    BookId:
+      name: bookId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^b-[0-9]+$"
+    LoanId:
+      name: loanId
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    Problem:
+      description: Problem details
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Credentials:
+      type: object
+      required: [user, password]
+      properties:
+        user:
+          type: string
+        password:
+          type: string
+    LoginResponse:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: Bearer token for later requests
+    Author:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        books:
+          type: array
+          items:
+            $ref: "schemas/book.yaml#/Book"
+    Loan:
+      type: object
+      properties:
+        id:
+          type: string
+        book:
+          $ref: "schemas/book.yaml#/Book"
+        status:
+          type: string
+          enum: [open, returned, overdue]
+    Problem:
+      type: object
+      properties:
+        title:
+          type: string
+        status:
+          type: integer
