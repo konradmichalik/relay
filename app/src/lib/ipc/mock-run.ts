@@ -2,7 +2,7 @@
 // (`crates/relay-core/src/runner/events.rs`, asserted in `tests/runner_events.rs`): `runStarted`,
 // then per request `requestStarted`, `responseReceived` (only with a response), `checkResult` per
 // check, `globalSet` per name, `requestFinished`; `runFinished` always ends the run.
-import type { Check, PlannedRequest, ReceivedResponse, Redirect, RequestError, RequestResult, RunEvent } from './contract';
+import type { Check, PlannedRequest, ReceivedResponse, Redirect, RequestError, RequestResult, RunEvent, RunSummary } from './contract';
 import type { MockRequest } from './mock-outline';
 
 export interface MockStep {
@@ -156,9 +156,10 @@ function outcomeOf(result: RequestResult): 'passed' | 'failed' | 'transport' | '
 }
 
 /** Same shape as the JSON report (`docs/output-schema.md`). */
-export function summary(results: RequestResult[], environment: string | null, workspace: string, startedAt: number) {
+export function summary(results: RequestResult[], environment: string | null, workspace: string, startedAt: number, cancelled = false): RunSummary {
   const outcomes = results.map(outcomeOf);
-  const exitCode = outcomes.includes('parse') ? 3 : outcomes.includes('transport') ? 2 : outcomes.includes('failed') ? 1 : 0;
+  const failedCode = outcomes.includes('parse') ? 3 : outcomes.includes('transport') ? 2 : outcomes.includes('failed') ? 1 : 0;
+  const exitCode = cancelled ? 130 : failedCode;
   const count = (wanted: string[]) => outcomes.filter((outcome) => wanted.includes(outcome)).length;
   return {
     schemaVersion: 1,

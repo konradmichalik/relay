@@ -57,6 +57,8 @@ export class MockIpc implements Ipc {
   private readonly runBodies = new Map<string, MockBody>();
   private readonly historyBodies = new Map<string, MockBody>();
   private readonly historyEntries = new Map<string, HistoryEntry[]>();
+  /** Runs that sent `runFinished`; only those can be exported. */
+  private readonly finishedRuns = new Set<string>();
   /** Values written by `savePrivateVariable`, per environment. */
   private readonly savedPrivate = new Map<string, Record<string, string>>();
   private readonly cancelled = new Set<string>();
@@ -135,14 +137,31 @@ export class MockIpc implements Ipc {
   }
 
   async run(request: RunPaths, onEvent: (event: RunEvent) => void): Promise<StartResult> {
+    const steps = this.runSteps(request);
+    if (steps.length === 0) {
+      return { started: false, error: { kind: 'usage.no_requests', message: `no requests found in ${request.paths.join(', ')}` } };
+    }
+    return this.guard(steps, request.environment, request.confirmedProduction) ?? this.start(steps, request.environment, onEvent, {}, request.bail ?? false);
+  }
+
+  async runCommand(request: RunPaths): Promise<string> {
+    const steps = this.runSteps(request);
+    const paths = request.paths.map((path) => (path === MOCK_ROOT ? '.' : this.relative(path)));
+    const flags = [request.environment ? `--env ${request.environment}` : null, request.bail ? '--bail' : null];
+    if (this.session.trusted && steps.some((step) => step.request.block.includes('{{$env.'))) flags.push('--allow-env');
+    return ['relay run', ...paths, ...flags.filter((flag) => flag !== null)].join(' ');
+  }
+
+  async exportJunit(runId: string): Promise<string | null> {
+    return this.finishedRuns.has(runId) ? '/Users/mock/Downloads/report.xml' : null;
+  }
+
+  private runSteps(request: RunPaths): MockStep[] {
     const files = [...this.disk.keys()].sort().filter((path) => request.paths.some((p) => path === p || path.startsWith(`${p}/`)));
     const steps = files.flatMap((path) =>
       mockRequests(this.diskText(path)).requests.map((r) => ({ planned: { id: plannedId(this.relative(path), r), file: this.relative(path), line: r.line, name: r.name }, request: r })),
     );
-    if (steps.length === 0) {
-      return { started: false, error: { kind: 'usage.no_requests', message: `no requests found in ${request.paths.join(', ')}` } };
-    }
-    return this.guard(steps, request.environment, request.confirmedProduction) ?? this.start(steps, request.environment, onEvent);
+    return request.requests ? steps.filter((step) => request.requests?.includes(step.planned.id)) : steps;
   }
 
   async cancel(runId: string): Promise<void> {
@@ -247,10 +266,16 @@ export class MockIpc implements Ipc {
     return { started: false, error: { kind: 'usage.production_confirmation_required', message, writingMethods } };
   }
 
-  private start(steps: MockStep[], environment: string | null, onEvent: (event: RunEvent) => void, onceValues: Record<string, string> = {}): StartResult {
+  private start(
+    steps: MockStep[],
+    environment: string | null,
+    onEvent: (event: RunEvent) => void,
+    onceValues: Record<string, string> = {},
+    bail = false,
+  ): StartResult {
     this.runCounter += 1;
     const runId = `mock-run-${this.runCounter}`;
-    void this.execute(runId, steps, environment, onEvent, onceValues);
+    void this.execute(runId, steps, environment, onEvent, onceValues, bail);
     return { started: true, runId };
   }
 
@@ -260,14 +285,19 @@ export class MockIpc implements Ipc {
     environment: string | null,
     onEvent: (event: RunEvent) => void,
     onceValues: Record<string, string>,
+    bail: boolean,
   ): Promise<void> {
     const startedAt = Date.now();
+    let cancelled = false;
     const env = { ...this.env(environment), ...onceValues };
     const results: RequestResult[] = [];
     await sleep(0);
     onEvent({ type: 'runStarted', requests: steps.map((step) => step.planned) });
     for (const step of steps) {
-      if (this.cancelled.has(runId)) break;
+      if (this.cancelled.has(runId)) {
+        cancelled = true;
+        break;
+      }
       onEvent({ type: 'requestStarted', request: step.planned });
       // Phases as the engine reports them; the mock has no TLS and no measurable download.
       onEvent({ type: 'requestPhase', id: step.planned.id, phase: 'connect' });
@@ -279,9 +309,11 @@ export class MockIpc implements Ipc {
       for (const event of stepEvents(outcome)) onEvent(event);
       results.push(outcome.result);
       this.record(step, outcome, environment);
+      if (bail && (outcome.result.error !== null || outcome.result.checks.some((check) => check.status === 'failed'))) break;
     }
     this.cancelled.delete(runId);
-    onEvent({ type: 'runFinished', summary: summary(results, environment, MOCK_ROOT, startedAt) });
+    this.finishedRuns.add(runId);
+    onEvent({ type: 'runFinished', summary: summary(results, environment, MOCK_ROOT, startedAt, cancelled) });
   }
 
   private record(step: MockStep, outcome: StepOutcome, environment: string | null): void {

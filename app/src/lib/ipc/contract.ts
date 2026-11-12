@@ -167,7 +167,24 @@ export type RunEvent =
   | { type: 'checkResult'; id: string; check: Check }
   | { type: 'globalSet'; id: string; name: string }
   | { type: 'requestFinished'; result: RequestResult }
-  | { type: 'runFinished'; summary: unknown };
+  | { type: 'runFinished'; summary: RunSummary };
+
+/** The JSON report of a run (docs/output-schema.md), as `relay run --json` writes it. */
+export interface RunSummary {
+  schemaVersion: number;
+  tool: { name: string; version: string };
+  run: {
+    startedAt: string;
+    durationMs: number;
+    environment: string | null;
+    workspace: string;
+    status: 'passed' | 'failed';
+    /** docs/implementation.md §9; `130` when the run was cancelled. */
+    exitCode: number;
+    counts: { requests: number; passed: number; failed: number; skipped: number; errors: number };
+  };
+  results: RequestResult[];
+}
 
 export interface HistoryEntry {
   id: string;
@@ -210,9 +227,14 @@ export interface SendRequest {
 }
 
 export interface RunPaths {
+  /** Absolute files or folders, run in this order. */
   paths: string[];
   environment: string | null;
   confirmedProduction: boolean;
+  /** Only these request ids (`file#key`, as in `RequestResult.id`), in plan order; for "re-run failed". */
+  requests?: string[];
+  /** Stop after the first request that does not pass, as `relay run --bail`. */
+  bail?: boolean;
 }
 
 /** A refused start: usage errors that stop a run before anything is sent. */
@@ -339,6 +361,13 @@ export interface Ipc {
   exampleWorkspace(): Promise<string>;
   /** Writes a response body to a path the user picks in a save dialog; `null` when cancelled. */
   saveBody(source: BodySource, suggestedName: string): Promise<string | null>;
+  /**
+   * The `relay run` command line equivalent to `request`, relative to the workspace, with `--env`,
+   * `--bail` and the trust flags (`--allow-env`, `--allow-outside-workspace`) the run needs (concept §8).
+   */
+  runCommand(request: RunPaths): Promise<string>;
+  /** Writes the JUnit report of a finished run to a path chosen in a save dialog; `null` when cancelled. */
+  exportJunit(runId: string): Promise<string | null>;
   /** `relay open <path>` / `relay://open?path=…` asked this app to open a folder or file. */
   onOpenRequest(listener: (path: string) => void): Promise<() => void>;
 }

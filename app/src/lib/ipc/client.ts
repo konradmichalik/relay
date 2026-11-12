@@ -47,6 +47,8 @@ export const tauriIpc: Ipc = {
   savePrivateVariable: (variable) => invoke('save_private_variable', { variable }),
   exampleWorkspace: () => invoke('example_workspace'),
   saveBody: (source, suggestedName) => invoke('save_body', { source, suggestedName }),
+  runCommand: (request) => invoke('run_command', { request }),
+  exportJunit: (runId) => invoke('export_junit', { runId }),
   onOpenRequest: async (listener) => {
     const unlisten = await listen<string>(OPEN_REQUEST_EVENT, (event) => listener(event.payload));
     // A cold start's path arrives before the webview listens; the app keeps it until taken.
