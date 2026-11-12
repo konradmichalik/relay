@@ -36,6 +36,7 @@ export const tauriIpc: Ipc = {
   run: (request, onEvent) => invoke<StartResult>('run_paths', { request, onEvent: channel(onEvent) }),
   cancel: (runId) => invoke('cancel_run', { runId }),
   history: (key) => invoke('history', { key }),
+  diffHistory: (key, currentId, baseId) => invoke('diff_history', { key, currentId, baseId }),
   bodyUrl: (source) => convertFileSrc(bodyPath(source), BODY_PROTOCOL),
   onWorkspaceEvent: (listener) => listen(WORKSPACE_EVENT, (event) => listener(event.payload as Parameters<typeof listener>[0])),
   onMenu: (listener) => listen<string>(MENU_EVENT, (event) => listener(event.payload)),

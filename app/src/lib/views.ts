@@ -1,6 +1,6 @@
 // Props shared between the shell (state, App.svelte) and the editor and response components, so
 // they can be built in parallel. Data shapes come from ipc/contract.ts.
-import type { BodySource, FileOutline, History, PlannedRequest, ReceivedResponse, RequestOutline, RequestResult, StartError, TransportPhase } from './ipc/contract';
+import type { BodySource, FileOutline, History, PlannedRequest, ReceivedResponse, RequestOutline, RequestResult, ResponseDiff, StartError, TransportPhase } from './ipc/contract';
 import type { OperationDocs, OperationRef, RequestSpecMatch, SpecEndpoint } from './ipc/spec-contract';
 import type { RunOutcome, RunView } from './state/runner';
 
@@ -96,6 +96,8 @@ export interface ResponsePanelProps {
   onInsertSchemaCheck?: () => void;
   /** Spec docs for the request; absent when no spec matches anything. */
   spec?: SpecView | null;
+  /** Compares two history entries of `key` for the Diff tab; absent hides the tab. */
+  diffHistory?: (key: string, currentId: string, baseId: string) => Promise<ResponseDiff>;
 }
 
 /** The "Last run" entry in the response header: the runner keeps its last run after "‹ Response". */

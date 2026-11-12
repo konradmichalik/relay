@@ -448,6 +448,7 @@
             {lastRun}
             onInsertSchemaCheck={() => void insertSchemaCheck(ipc, app.tabs, app.toasts, active.path)}
             spec={specView}
+            diffHistory={(key, currentId, baseId) => ipc.diffHistory(key, currentId, baseId)}
           />
         {:else if !app.runs.confirmation}
           <div class="pane-bar">

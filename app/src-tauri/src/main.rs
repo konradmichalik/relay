@@ -47,6 +47,7 @@ fn main() {
             commands::run::export_junit,
             commands::history::history,
             commands::history::clear_history,
+            commands::diff::diff_history,
             commands::workspace::create_file,
             commands::variables::explain_variable,
             commands::variables::list_variables,

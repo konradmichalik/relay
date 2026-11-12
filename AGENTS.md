@@ -22,6 +22,7 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - `dialect/`: detects files written for VS Code REST Client or httpYac and emits portability hints (`Severity::Hint`, codes `dialect.*`, table in `docs/cli.md`)
   - `spec/`: OpenAPI 3.0/3.1 and Swagger 2.0 detection, loading with `$ref` trust checks, operation index and request matching, schema validation with `jsonschema` after OpenAPI 3.0/Swagger translation (`validate.rs`, `translate.rs`), pre-send hints, coverage and the generated `client.test` check (`docs/spec.md`); the runner hook is `runner/schema.rs`; YAML through `saphyr-parser` to keep line positions
   - `workspace/`: file discovery with the shared ignore list and `.gitignore`, outline per file, external-change conflict check, file watching (cargo feature `watch`, off for the CLI)
+  - `diff/`: structural diff of two stored responses (status, headers with volatile ones flagged, JSON pointers, text lines), reusable by the CLI
   - `history/`: response history per request, masked, capped, stored in a folder the caller passes in
   - `report/`: JSON (`docs/output-schema.md`) and JUnit output, exit codes
   - `exchange.rs`: types passed between resolver, engine and script runtime

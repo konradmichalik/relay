@@ -438,10 +438,12 @@ export interface IjhttpInfo {
 }
 
 import type { SpecIpc } from './spec-contract';
+import type { DiffIpc } from './diff-contract';
 
 export type * from './spec-contract';
+export type * from './diff-contract';
 
-export interface Ipc extends SpecIpc {
+export interface Ipc extends SpecIpc, DiffIpc {
   openWorkspace(root: string): Promise<Workspace>;
   /** Native folder picker; `null` when cancelled. */
   pickFolder(): Promise<string | null>;

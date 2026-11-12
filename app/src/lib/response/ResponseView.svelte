@@ -4,6 +4,7 @@
   import SchemaLine from './SchemaLine.svelte';
   import type { BodySource } from '../ipc/contract';
   import { headerValue, suggestedFileName } from './contentType';
+  import type { DiffTab } from './diff';
   import { formatDuration, formatSize } from './format';
   import RedirectChain from './RedirectChain.svelte';
   import ResponseBody from './ResponseBody.svelte';
@@ -20,12 +21,14 @@
     onSaveBody,
     onInsertSchemaCheck,
     spec = null,
+    diffTab = null,
   }: {
     shown: Shown;
     onLatest: () => void;
     onSaveBody: (source: BodySource, suggestedName: string) => void;
     onInsertSchemaCheck?: () => void;
     spec?: SpecView | null;
+    diffTab?: DiffTab | null;
   } = $props();
 
   const id = $props.id();
@@ -134,6 +137,8 @@
     {spec}
     {deviations}
     {reveal}
+    diff={diffTab}
+    onReveal={(pointer) => (reveal = { pointer, seq: (reveal?.seq ?? 0) + 1 })}
   />
 {:else}
   <div class="spacer"></div>

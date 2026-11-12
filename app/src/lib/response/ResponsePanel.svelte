@@ -4,6 +4,7 @@
   import EmptyState from '../shell/EmptyState.svelte';
   import DocsView from '../spec/DocsView.svelte';
   import type { ResponsePanelProps } from '../views';
+  import { type DiffTab, diffCurrent } from './diff';
   import { formatDuration } from './format';
   import ResponseHeader from './ResponseHeader.svelte';
   import MissingVariables from './MissingVariables.svelte';
@@ -25,6 +26,7 @@
     lastRun = null,
     onInsertSchemaCheck,
     spec = null,
+    diffHistory,
   }: ResponsePanelProps = $props();
 
   const total = $derived(history?.entries.length ?? 0);
@@ -35,6 +37,19 @@
   const browsing = $derived(position !== null && shown !== null);
   const method = $derived(shown?.method ?? (current.kind === 'sending' ? current.method : null));
   const url = $derived(shown?.url ?? (current.kind === 'sending' ? current.url : null));
+
+  // The Diff tab stays chosen while `[` and `]` step through history, which re-creates the view.
+  let diffOpen = $state(false);
+  const diffTab = $derived.by<DiffTab | null>(() => {
+    const at = diffCurrent(position, total, hasLive);
+    if (!history || at === null || !diffHistory) return null;
+    const key = history.key;
+    return {
+      source: { history, current: at, load: (currentId, baseId) => diffHistory(key, currentId, baseId) },
+      open: diffOpen,
+      onOpen: (open) => (diffOpen = open),
+    };
+  });
 
   // One live region for the whole panel: it announces the start and the outcome of a send, never the
   // elapsed time or each phase, which change faster than a screen reader can speak them.
@@ -123,7 +138,7 @@
 
   {#if shown && (browsing || current.kind === 'done')}
     {#key `${position}:${shown.url}:${shown.bodyUrl}`}
-      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} {onInsertSchemaCheck} {spec} />
+      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} {onInsertSchemaCheck} {spec} {diffTab} />
     {/key}
   {:else if current.kind === 'sending'}
     <StatusRow tone={null} label={t(phaseLabel(current.phase))} busy>

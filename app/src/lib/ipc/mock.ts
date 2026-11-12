@@ -21,6 +21,7 @@ import type {
   PrivateVariable,
   RecentFolder,
   RequestResult,
+  ResponseDiff,
   RunEvent,
   RunPaths,
   SaveResult,
@@ -42,6 +43,7 @@ import { MOCK_APP_INFO, MOCK_DEFAULT_NETWORK, MOCK_DEFAULT_PRODUCTION_PATTERN, M
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { mockInsertSchemaCheck } from './mock-specCheck';
+import { type MockSide, mockDiff, mockSeededHistory } from './mock-diff';
 import { MOCK_IJHTTP, MockCli } from './mock-terminal';
 import { MockSpecs } from './mock-spec';
 import type { AskServerQuery, AskServerResult, OperationChoice, OperationDocs, OperationRef, RequestSpecMatch, SpecCoverage, SpecCoverageQuery, SpecEvent, SpecMatchQuery, SpecOverview, SpecSummary } from './spec-contract';
@@ -64,6 +66,8 @@ export interface MockOptions {
   cliBundled?: boolean;
   /** The local `ijhttp` (default `MOCK_IJHTTP`). */
   ijhttp?: IjhttpInfo | null;
+  /** Earlier responses of `List books` and `Cover image` for the Diff tab (`mock-diff.ts`); the dev server turns it on. */
+  seedHistory?: boolean;
 }
 
 export async function sha256(text: string): Promise<string> {
@@ -112,6 +116,12 @@ export class MockIpc implements Ipc {
     this.stepDelayMs = options.stepDelayMs ?? 120;
     this.cli = new MockCli(options.cliState, options.cliBundled);
     this.ijhttp = options.ijhttp === undefined ? MOCK_IJHTTP : options.ijhttp;
+    if (options.seedHistory) {
+      for (const [key, seeds] of mockSeededHistory()) {
+        this.historyEntries.set(key, seeds.map((seed) => seed.entry));
+        for (const seed of seeds) this.historyBodies.set(seed.entry.id, seed.body);
+      }
+    }
     for (const [relative, text] of Object.entries(MOCK_FILES)) this.disk.set(`${MOCK_ROOT}/${relative}`, text);
   }
 
@@ -220,6 +230,16 @@ export class MockIpc implements Ipc {
 
   async history(key: string): Promise<History> {
     return { key, entries: [...(this.historyEntries.get(key) ?? [])] };
+  }
+
+  async diffHistory(key: string, currentId: string, baseId: string): Promise<ResponseDiff> {
+    const entries = this.historyEntries.get(key) ?? [];
+    const side = (id: string): MockSide => {
+      const entry = entries.find((candidate) => candidate.id === id);
+      if (!entry) throw { kind: 'usage.unknown_body', message: 'the response is no longer stored' };
+      return { status: entry.status, headers: entry.headers, body: this.historyBodies.get(id) ?? null, truncated: entry.bodyTruncated };
+    };
+    return mockDiff(side(baseId), side(currentId));
   }
 
   bodyUrl(source: { runId: string; requestId: string } | { historyKey: string; entryId: string }): string {

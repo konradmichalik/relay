@@ -6,6 +6,7 @@ Table of contents:
 
 - [Opening a folder](#opening-a-folder)
 - [Sending and running](#sending-and-running)
+- [Comparing responses](#comparing-responses)
 - [API specs](#api-specs)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Settings](#settings)
@@ -29,10 +30,23 @@ A folder you open is untrusted until you trust it in the banner. Untrusted folde
 
 - **Send** the request under the cursor with ⌘↵ or the send chip in the active request block. The response panel shows status, checks, timing, headers and the body. JSON, text, XML and HTML source get a read-only view with folding and ⌘F search.
 - **History:** `[` and `]` in the response panel step through the stored responses of the request (the last 50, private values masked, `# @no-log` requests not stored).
+- **Diff:** the Diff tab compares the shown response with an earlier one of the same request ([Comparing responses](#comparing-responses)).
 - **Run a file or folder** with ⌘⇧R, Test File in the tab bar, or Test in the sidebar context menu. The runner replaces the response panel and shows live progress, results grouped by file, a failures-only filter (kept, like Stop at first failure, until the window closes), Re-run Failed, JUnit export and the equivalent `relay run` command to copy. ⎋ or "‹ Response" goes back.
 - **Variables:** hovering `{{name}}` (or ⌘I) shows its value, source and what it overrides. A name the request's pre-request handler sets shows "Set by the pre-request handler"; its value is known only when the request is sent.
 - **Variables screen:** View › Variables (⌘⇧E, or "Variables" in the command palette) replaces the response panel, like the runner, and lists every name the active file can see in the selected environment: public and private env file, in-place `@name = value` lines, runtime globals of this window and names the file's pre-request handlers set. Each row shows the effective value, the source that decides it with file and line, and the sources it overrides. Names the file uses but nothing defines come first, marked "missing", with a field to save a value into the private env file. Private values show as `***`; Reveal shows one value until you hide it, reload or close the screen. An in-place variable's location opens the file at that line; env file locations show as `path:line` with a copy button, since the editor opens only `.http` files. The environment switches in place, the list filters by search (name, visible value, file), "Missing only" or the deciding source, and Clear session globals forgets the `client.global` values. Values given with Use once are never kept and do not appear. ⎋ or "‹ Response" goes back.
 - **Production guard:** an environment whose name matches `prod|production|live` (configurable per folder) asks before `POST`, `PUT`, `PATCH` and `DELETE`. Confirm with ⇧⌘↵, cancel with ⎋.
+
+## Comparing responses
+
+The Diff tab sits next to Body, Header and Raw once the request has an earlier response in history. It compares the shown response (the latest, or the one `[` and `]` stepped to) with the response before it; ‹ and › (or `{` and `}`) pick an older base. The tab stays open while `[` and `]` step through history, so each response can be compared with its predecessor.
+
+The summary line reads like `Status 200 → 404 · 3 headers · 5 fields changed`, followed by sections for status, headers and body. Every change carries `+` (added), `−` (removed) or `~` (changed) and the word for screen readers; colour only repeats it.
+
+- **Headers** compare by name without case; a repeated header compares as one list in order. Headers that change on every response (`Date`, `Age`, `ETag`, `Expires`, `Last-Modified`, request and trace ids, rate limit counters) are hidden until you tick Volatile headers.
+- **JSON bodies** compare field by field. Each change lists its JSON pointer with the old and the new value side by side; arrays compare by index, and a length change is noted. Clicking the pointer of an added or changed field shows it in the JSON body.
+- **Text bodies** up to 256 KB compare line by line, with two lines of context around each change.
+- **Binary or larger bodies** compare by size only.
+- **Stored values** are compared as stored: private values masked as `***` compare equal even when the secret behind them changed, and a body history cut at 1 MB makes the body comparison partial, which the tab says.
 
 ## API specs
 
@@ -70,6 +84,7 @@ relay reads OpenAPI 3.0 and 3.1 and Swagger 2.0 specs as a layer over the `.http
 | ⌘B / ⌘⌥R | Toggle sidebar / toggle response panel |
 | ⌘F / ⌘⇧F | Search in the focused editor or body view / find in the response |
 | `[` / `]` | Older / newer response |
+| `{` / `}` | In the Diff tab: older / newer base to compare with |
 | ⌘, | Settings |
 | ⎋ | Close the runner, cancel a running send, close sheets |
 

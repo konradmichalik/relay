@@ -7,6 +7,8 @@
   import { DISPLAY_LIMIT, decodeText, formatSize } from './format';
   import { statusLine } from './status';
   import DocsView from '../spec/DocsView.svelte';
+  import DiffView from './DiffView.svelte';
+  import type { DiffTab } from './diff';
   import { jsonContent, responseFor } from '../spec/schema';
   import type { SpecView } from '../views';
   import type { BodySchema } from './bodyHover';
@@ -21,6 +23,8 @@
     spec = null,
     deviations = [],
     reveal = null,
+    diff = null,
+    onReveal,
   }: {
     status: number;
     headers: [string, string][];
@@ -35,15 +39,23 @@
     deviations?: BodyDeviation[];
     /** A deviation to show: switches to the JSON body and selects its field. */
     reveal?: { pointer: string; seq: number } | null;
+    /** Adds the Diff tab: this response compared with an earlier one of the same request. */
+    diff?: DiffTab | null;
+    /** A path in the Diff tab asked to be shown in the body. */
+    onReveal?: (pointer: string) => void;
   } = $props();
 
-  type Tab = 'body' | 'header' | 'raw' | 'docs';
+  type Tab = 'body' | 'header' | 'raw' | 'docs' | 'diff';
   const BASE_TABS: { id: Tab; label: MessageKey }[] = [
     { id: 'body', label: 'response.tab.body' },
     { id: 'header', label: 'response.tab.header' },
     { id: 'raw', label: 'response.tab.raw' },
   ];
-  const TABS = $derived<{ id: Tab; label: MessageKey }[]>(spec ? [...BASE_TABS, { id: 'docs', label: 'response.tab.docs' }] : BASE_TABS);
+  const TABS = $derived<{ id: Tab; label: MessageKey }[]>([
+    ...BASE_TABS,
+    ...(spec ? [{ id: 'docs' as const, label: 'response.tab.docs' as const }] : []),
+    ...(diff ? [{ id: 'diff' as const, label: 'response.tab.diff' as const }] : []),
+  ]);
   // The schema the spec documents for this status, for the hover in the JSON body.
   const schema = $derived.by<BodySchema | null>(() => {
     const documented = spec?.bodyDocs ? responseFor(spec.bodyDocs.responses, status) : null;
@@ -60,7 +72,12 @@
   };
 
   const id = $props.id();
-  let chosenTab = $state<Tab>('body');
+  let chosenTab = $state<Tab>(untrack(() => (diff?.open ? 'diff' : 'body')));
+  // Only the user's choice decides what the next response opens with; a tab that disappears does not.
+  function choose(next: Tab): void {
+    chosenTab = next;
+    untrack(() => diff?.onOpen(next === 'diff'));
+  }
   // A tab that disappeared (no spec any more) falls back to the body.
   const tab = $derived(TABS.some((item) => item.id === chosenTab) ? chosenTab : 'body');
   // Only requests made after this panel appeared switch the tab. The spec can arrive after the
@@ -69,7 +86,7 @@
   $effect(() => {
     const request = spec?.docsRequest;
     if (request === undefined) return;
-    if (seenDocsRequest !== null && request !== seenDocsRequest) chosenTab = 'docs';
+    if (seenDocsRequest !== null && request !== seenDocsRequest) choose('docs');
     seenDocsRequest = request;
   });
   let chosenView = $state<BodyView | null>(null);
@@ -113,7 +130,7 @@
 
   $effect(() => {
     if (!reveal) return;
-    chosenTab = 'body';
+    choose('body');
     chosenView = 'json';
   });
 
@@ -140,7 +157,7 @@
     }
     event.preventDefault();
     const next = TABS[(index + step + TABS.length) % TABS.length];
-    chosenTab = next.id;
+    choose(next.id);
     document.getElementById(`${id}-tab-${next.id}`)?.focus();
   }
 </script>
@@ -156,7 +173,7 @@
         aria-selected={tab === item.id}
         aria-controls="{id}-panel"
         tabindex={tab === item.id ? 0 : -1}
-        onclick={() => (chosenTab = item.id)}
+        onclick={() => choose(item.id)}
         onkeydown={(event) => onTabKey(event, index)}>{t(item.label)}</button
       >
     {/each}
@@ -180,11 +197,13 @@
 </div>
 
 <div class="panel" role="tabpanel" id="{id}-panel" aria-labelledby="{id}-tab-{tab}" tabindex="0">
-  {#if bodyTruncated && tab !== 'header' && tab !== 'docs'}
+  {#if bodyTruncated && tab !== 'header' && tab !== 'docs' && tab !== 'diff'}
     <p class="notice">{t('response.body.historyTruncated')}</p>
   {/if}
   {#if tab === 'docs' && spec}
     <DocsView match={spec.match} docs={spec.docs} onChoose={spec.onChoose} />
+  {:else if tab === 'diff' && diff}
+    <DiffView source={diff.source} {onReveal} />
   {:else if tab === 'header'}
     <table class="headers selectable">
       <tbody>

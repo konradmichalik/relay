@@ -2,6 +2,7 @@
 //! `docs/ipc.md`; the TypeScript side is `app/src/lib/ipc/client.ts`.
 
 pub mod app;
+pub mod diff;
 pub mod history;
 pub mod run;
 pub mod settings;

@@ -8,6 +8,6 @@ export function inTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-export const ipc: Ipc = inTauri() ? tauriIpc : new MockIpc();
+export const ipc: Ipc = inTauri() ? tauriIpc : new MockIpc({ seedHistory: true });
 
 export type * from './contract';
