@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n';
   import type { FileOutline, HttpFile, RequestOutline } from '../ipc/contract';
-  import { buildTree, type TreeNode } from '../state/files';
+  import { buildTree, requestPath, type TreeNode } from '../state/files';
   import { GLYPHS, type LastRun } from '../state/glyphs';
   import { isWritingMethod } from '../state/guard';
 
@@ -57,7 +57,7 @@
   }
 
   function requestLabel(request: RequestOutline): string {
-    return request.name ?? request.url;
+    return request.name ?? requestPath(request.url);
   }
 
   function glyphTitle(file: HttpFile): string {
@@ -110,6 +110,7 @@
                 class:active={current}
                 aria-current={current ? 'true' : undefined}
                 style:--depth={depth + 1}
+                title={request.url}
                 onclick={() => onOpenRequest(node.path, request.index, false)}
                 ondblclick={() => onOpenRequest(node.path, request.index, true)}
               >

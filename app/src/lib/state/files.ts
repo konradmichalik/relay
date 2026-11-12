@@ -62,3 +62,16 @@ export function externalAction(change: ExternalChange): ExternalAction {
 export function fileName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
+
+/**
+ * The path of a request URL for the sidebar (concept §6.7, unnamed requests show `METHOD path`):
+ * scheme and host, or a leading host variable such as `{{host}}`, are left out.
+ */
+export function requestPath(url: string): string {
+  if (url.startsWith('/')) return url;
+  const authority = url.replace(/^[^/?#]*:\/\//, '');
+  const start = authority.search(/[/?#]/);
+  if (start < 0) return '/';
+  const rest = authority.slice(start);
+  return rest.startsWith('/') ? rest : `/${rest}`;
+}

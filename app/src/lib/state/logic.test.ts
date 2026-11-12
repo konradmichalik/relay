@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Check, HttpFile, RequestResult } from '../ipc/contract';
 import { environmentTone, reconcileEnvironment } from './environment';
-import { buildTree, externalAction } from './files';
+import { buildTree, externalAction, requestPath } from './files';
 import { clearFiles, fileGlyph, recordResult } from './glyphs';
 import { guardKeyAction, isWritingMethod, needsConfirmation } from './guard';
 import { requestId } from './history';
@@ -158,5 +158,20 @@ describe('webview shortcuts', () => {
     expect(shortcutFor({ ...key('3', { metaKey: true }), code: 'Digit3' }, true)).toEqual({ kind: 'tab', digit: 3 });
     expect(shortcutFor(key('a', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'allTabs' });
     expect(shortcutFor(key('s'), true)).toBeNull();
+  });
+});
+
+describe('requestPath', () => {
+  it('leaves out a host variable or scheme and host (concept §6.7: METHOD path)', () => {
+    expect(requestPath('{{host}}/health')).toBe('/health');
+    expect(requestPath('{{scheme}}://{{host}}:{{port}}/api/import?full=1')).toBe('/api/import?full=1');
+    expect(requestPath('https://meine.example.de/swagger/open_api_schema.yaml')).toBe('/swagger/open_api_schema.yaml');
+    expect(requestPath('http://localhost:8787')).toBe('/');
+    expect(requestPath('{{host}}')).toBe('/');
+  });
+
+  it('keeps a URL that starts with its path, and variables inside the path', () => {
+    expect(requestPath('/books/{{id}}')).toBe('/books/{{id}}');
+    expect(requestPath('{{host}}/books/{{id}}')).toBe('/books/{{id}}');
   });
 });
