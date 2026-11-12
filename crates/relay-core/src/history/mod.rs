@@ -139,6 +139,15 @@ impl HistoryStore {
         }
     }
 
+    /// Removes the history of every request in this store's folder (Settings › Privacy).
+    pub fn clear_all(&self) -> io::Result<()> {
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        match std::fs::remove_dir_all(&self.dir) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
     /// Keys are paths and names from the repository; hashing keeps them out of file names.
     fn key_dir(&self, key: &str) -> PathBuf {
         let digest = Sha256::digest(key.as_bytes());

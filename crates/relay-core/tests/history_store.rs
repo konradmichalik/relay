@@ -140,6 +140,26 @@ fn clearing_a_key_leaves_other_keys() {
 }
 
 #[test]
+fn clearing_everything_removes_every_key_and_the_store_still_appends() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let dir = temp.path().join("history");
+    let store = HistoryStore::new(&dir);
+    store.clear_all().expect("clear before the first append");
+    store.append("a", &record("http://h/a", b"a")).expect("a");
+    store.append("b", &record("http://h/b", b"b")).expect("b");
+
+    store.clear_all().expect("clear");
+
+    assert!(store.list("a").expect("list a").is_empty());
+    assert!(store.list("b").expect("list b").is_empty());
+    assert!(!dir.exists());
+    store
+        .append("a", &record("http://h/a", b"a"))
+        .expect("append again");
+    assert_eq!(store.list("a").expect("list a").len(), 1);
+}
+
+#[test]
 fn concurrent_appends_keep_every_entry() {
     let temp = tempfile::tempdir().expect("tempdir");
     let store = Arc::new(HistoryStore::new(temp.path()));
