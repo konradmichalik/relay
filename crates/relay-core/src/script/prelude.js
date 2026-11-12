@@ -333,9 +333,17 @@
     });
     stub(request, "request.", ["iteration", "templateValue"]);
   } else {
-    stub(request, "request.", [
-      "url", "body", "headers", "variables", "iteration", "templateValue",
-    ]);
+    // Read-only, as in ijhttp: no `set`, `null` for names the pre-request handlers did not set,
+    // the same object on every call, and a value set to null or undefined reads as "null".
+    const requestVariables = recordOf(input.requestVariables || {});
+    request.variables = {
+      get(name) {
+        const key = String(name);
+        if (!(key in requestVariables)) return null;
+        return requestVariables[key] === null ? "null" : requestVariables[key];
+      },
+    };
+    stub(request, "request.", ["url", "body", "headers", "iteration", "templateValue"]);
   }
 
   // Bytes travel as hex between here and crypto.rs; failures throw in the handler's frame.

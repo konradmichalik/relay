@@ -6,7 +6,7 @@
 mod support;
 
 use relay_core::engine::HttpEngine;
-use relay_core::report::{CheckStatus, Outcome, exit_code};
+use relay_core::report::{CheckStatus, Outcome, ScriptPhase, exit_code};
 use relay_core::runner::{RunSession, Runner, Selector};
 use support::{error_kind, options, recorded, run, start_echo, write};
 
@@ -169,4 +169,71 @@ async fn the_app_check_counts_variables_a_pre_request_handler_sets() {
     let plan = runner.plan_request(&http, &Selector::Only).expect("plan");
 
     assert_eq!(plan.missing_variables(&RunSession::default()), ["other"]);
+}
+
+#[tokio::test]
+async fn response_handlers_read_the_request_variables_of_their_request() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let http = write(
+        temp.path(),
+        "read.http",
+        "@inplace = IP\n\n### One\n< {%\n  request.variables.set(\"pv\", \"PV\");\n  request.variables.set(\"num\", 42);\n  request.variables.set(\"obj\", { a: [1] });\n  request.variables.set(\"nl\", null);\n%}\nGET {{host}}/one?pv={{pv}}\n\n> {%\n  const v = request.variables;\n  client.test(\"values\", () => {\n    client.assert(v.get(\"pv\") === \"PV\", \"pv \" + v.get(\"pv\"));\n    client.assert(v.get(\"num\") === 42, \"num \" + v.get(\"num\"));\n    client.assert(v.get(\"obj\").a[0] === 1, \"obj\");\n    client.assert(v.get(\"obj\") === v.get(\"obj\"), \"same object\");\n    client.assert(v.get(\"nl\") === \"null\", \"null as text \" + typeof v.get(\"nl\"));\n    client.assert(v.get(\"inplace\") === null, \"in-place \" + v.get(\"inplace\"));\n    client.assert(v.get(\"host\") === null, \"env \" + v.get(\"host\"));\n    client.assert(v.get(\"unknown\") === null, \"unknown \" + v.get(\"unknown\"));\n    client.assert(typeof v.set === \"undefined\", \"set \" + typeof v.set);\n  });\n%}\n\n### Two\nGET {{host}}/two\n\n> {% client.test(\"other request\", () => client.assert(request.variables.get(\"pv\") === null, \"pv\")); %}\n",
+    );
+
+    let summary = run(options(temp.path(), &host), &[http])
+        .await
+        .expect("run");
+
+    assert!(
+        failed_checks(&summary).is_empty(),
+        "{:?}",
+        failed_checks(&summary)
+    );
+    assert_eq!(error_kind(&summary, 0), None);
+    assert_eq!(error_kind(&summary, 1), None);
+    assert_eq!(summary.results[0].checks.len(), 1);
+    assert_eq!(summary.results[1].checks.len(), 1);
+}
+
+#[tokio::test]
+async fn handler_logs_are_kept_in_order_and_masked() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let private = write(
+        temp.path(),
+        "http-client.private.env.json",
+        r#"{"local": {"secret": "s3cr3t-value"}}"#,
+    );
+    let http = write(
+        temp.path(),
+        "logs.http",
+        "### Logs\n< {%\n  client.log(\"pre\", 1);\n  console.log(\"token\", request.environment.get(\"secret\"));\n%}\nGET {{host}}/logs\n\n> {%\n  client.log(\"status\", response.status);\n  console.log({ a: 1 });\n%}\n\n### Fails\n< {%\n  client.log(\"before \" + request.environment.get(\"secret\"));\n  throw new Error(\"boom\");\n%}\nGET {{host}}/fails\n",
+    );
+    let mut options = options(temp.path(), &host);
+    options.private_env_file = Some(private);
+
+    let summary = run(options, &[http]).await.expect("run");
+
+    let logs = |index: usize| -> Vec<(ScriptPhase, String)> {
+        summary.results[index]
+            .logs
+            .iter()
+            .map(|log| (log.handler, log.message.clone()))
+            .collect()
+    };
+    assert_eq!(
+        logs(0),
+        [
+            (ScriptPhase::PreRequest, "pre 1".to_owned()),
+            (ScriptPhase::PreRequest, "token ***".to_owned()),
+            (ScriptPhase::Response, "status 200".to_owned()),
+            (ScriptPhase::Response, r#"{"a":1}"#.to_owned()),
+        ]
+    );
+    assert_eq!(error_kind(&summary, 1), Some("script.exception"));
+    assert_eq!(
+        logs(1),
+        [(ScriptPhase::PreRequest, "before ***".to_owned())]
+    );
 }

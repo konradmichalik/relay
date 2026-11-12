@@ -1,0 +1,2 @@
+description = "Response handlers read with request.variables.get what the request's pre-request handler set: types kept, null as \"null\", null for every other name, no set"
+tags = ["pre-request", "variables", "handlers"]

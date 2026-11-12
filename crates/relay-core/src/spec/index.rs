@@ -48,6 +48,7 @@ pub(crate) fn build(
         diagnostics,
         docs,
         matcher,
+        validators: super::validators::Validators::default(),
     })
 }
 

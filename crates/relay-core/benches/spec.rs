@@ -1,12 +1,12 @@
-//! Indexing a synthetic 5 MB spec (concept §7.6: < 300 ms for 5 MB) and
-//! matching one request against it. Results in `docs/benchmarks.md`.
+//! Indexing a synthetic 5 MB spec (concept §7.6: < 300 ms for 5 MB),
+//! matching one request against it and validating one response. Results in `docs/benchmarks.md`.
 
 use std::fmt::Write as _;
 use std::hint::black_box;
 use std::time::Duration;
 
-use criterion::{Criterion, criterion_group, criterion_main};
-use relay_core::spec::{Spec, load_bytes};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use relay_core::spec::{SchemaOutcome, Spec, check_response, load_bytes};
 use serde_json::{Map, Value, json};
 
 const TARGET_BYTES: usize = 5_000_000;
@@ -189,5 +189,36 @@ fn bench_spec(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_spec);
+/// One response checked against a freshly loaded spec (the validator is compiled) and against
+/// one that checked the same operation before (the cached validator is reused).
+fn bench_validate(c: &mut Criterion) {
+    let text = json_text(&spec(100));
+    let url = "https://eu.api.example/v1/group7/resources7/r-1";
+    let body = serde_json::to_vec(&json!({
+        "field0": "a", "field1": "b", "field2": "c", "owner": {"name": "Owner"}
+    }))
+    .unwrap();
+    let validate =
+        |spec: &Spec| check_response(spec, "GET", url, 200, Some("application/json"), &body);
+    let mut group = c.benchmark_group("spec");
+    group.bench_function("validate one response, first of its operation", |b| {
+        b.iter_batched(
+            || load_bytes(text.as_bytes(), "bench.json").unwrap(),
+            // Returning the spec keeps dropping it out of the measurement.
+            |spec| {
+                let check = validate(black_box(&spec));
+                (spec, check)
+            },
+            BatchSize::LargeInput,
+        );
+    });
+    let warm = load_bytes(text.as_bytes(), "bench.json").unwrap();
+    assert_eq!(validate(&warm).outcome, SchemaOutcome::Matches);
+    group.bench_function("validate one response, operation seen before", |b| {
+        b.iter(|| validate(black_box(&warm)));
+    });
+    group.finish();
+}
+
+criterion_group!(benches, bench_spec, bench_validate);
 criterion_main!(benches);

@@ -71,6 +71,7 @@ pub fn input<'a>(
         globals,
         global_headers,
         environment,
+        variables: &NO_ENVIRONMENT,
         origin: HandlerOrigin {
             path: Path::new("test.http"),
             first_line: FIRST_LINE,

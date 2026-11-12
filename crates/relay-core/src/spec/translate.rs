@@ -20,7 +20,7 @@ use serde_json::{Map, Value};
 use super::model::SpecVersion;
 
 /// Which side of the exchange a schema describes; decides the `readOnly`/`writeOnly` rule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {
     Request,
     Response,

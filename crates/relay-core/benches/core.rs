@@ -194,6 +194,7 @@ fn bench_script(c: &mut Criterion) {
         globals: &globals,
         global_headers: &[],
         environment: &environment,
+        variables: &Globals::new(),
         origin: HandlerOrigin {
             path: Path::new("bench.http"),
             first_line: 1,

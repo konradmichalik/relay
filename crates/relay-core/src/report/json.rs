@@ -67,6 +67,10 @@ pub(crate) fn result_json(result: &RequestResult) -> Value {
         })).collect::<Vec<_>>(),
         "error": result.error.as_ref().map(error_json),
         "schema": result.schema.as_ref().map(schema_json),
+        "logs": result.logs.iter().map(|log| json!({
+            "handler": log.handler.code(),
+            "message": log.message,
+        })).collect::<Vec<_>>(),
     })
 }
 

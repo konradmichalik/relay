@@ -150,6 +150,8 @@ pub fn apply_pre_request(
         globals: &mut globals,
         global_headers: &mut global_headers,
         environment: &environment,
+        // `relay send` shows the request and the response only.
+        logs: &mut Vec::new(),
     };
     pre_request::apply(parsed, request, ctx, workspace_root, &mut shared).map_err(|error| {
         let masker = pre_request::secret_masker(ctx);

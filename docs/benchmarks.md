@@ -66,6 +66,18 @@ Measured on 2026-11-12, same machine, criterion in the release profile (commit `
 - The spec is generated in memory (`crates/relay-core/benches/spec.rs`): per path one GET and one PUT with path, query and `$ref` parameters, a `$ref` response, an inline example, and one component schema with nine properties. Loading includes parsing, recording key lines up to five levels deep, checking every `$ref` and building the index and the matcher.
 - YAML is about 2.4 times slower than JSON for the same size, because `saphyr-parser` works per character and the YAML has more keys per megabyte.
 
+### Spec check per response (M6)
+
+Measured on 2026-11-12, same machine, criterion in the release profile (commit `ff3cf6b` plus the uncommitted validator cache), load average about 7.
+
+| Measurement | Result |
+|---|---|
+| Check one 200 response (`check_response`: match, documented response, media type, JSON parse, validation) against a spec loaded just before, so the validator is compiled | 27.0 µs |
+| The same response against a spec that checked this operation before, so the cached validator is reused | 2.5 µs |
+
+- The spec is the generator of the index bench with 100 paths; the schema is one component with nine string properties and a `$ref` to a second component. The first number excludes loading and dropping the spec (`iter_batched`).
+- Compiled validators are cached in the `Spec` per schema location and direction (`spec/validators.rs`), so the cache lives as long as the run (CLI) or the spec in the app's state. Bundling, translating and compiling take about 90 % of a first check; larger schemas shift the share further. `spec::validate::tests` proves with a counter that a second response of an operation does not compile again.
+
 ## Reproduce
 
 ```bash
@@ -75,7 +87,7 @@ scripts/bench.sh                           # hyperfine: startup, relay run vs. c
 
 - `crates/relay-core/benches/core.rs`: parse, resolve and script benches. The 1,000-line file is built from the four `fixtures/project/*.http` files, repeated as whole blocks and padded with comment lines.
 - `crates/relay-core/benches/engine.rs`: `HttpEngine` against `relay_echo_server::spawn` and a raw hyper round trip on a current-thread runtime, the runtime the CLI uses.
-- `crates/relay-core/benches/spec.rs`: loading a synthetic 5 MB spec as JSON and as YAML, and matching one request against it. Run alone with `cargo bench -p relay-core --bench spec`.
+- `crates/relay-core/benches/spec.rs`: loading a synthetic 5 MB spec as JSON and as YAML, matching one request against it, and checking one response with a fresh and with a cached validator. Run alone with `cargo bench -p relay-core --bench spec`.
 - `scripts/bench.sh` builds the release binaries, starts `relay-echo-server` on `127.0.0.1:18787` (`BENCH_PORT`), runs the fixtures with `--env ci -V host=…`, derives the curl request lists from the `relay run --json` report, and stops the server on exit. Results go to `target/bench/` as Markdown and JSON. `BENCH_RUNS` and `BENCH_IJHTTP_RUNS` set the run counts; ijhttp is skipped when it is not installed.
 
 ## `relay open` handoff (D13)

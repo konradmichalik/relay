@@ -170,6 +170,8 @@ runFinished               always last; summary is the JSON report
 
 `requestFinished.result.schema` is the spec check of the response (`docs/output-schema.md`), `null` when the workspace has no spec that loads. Send and run use the spec `commands::spec_check::loaded_spec` returns: for now the first spec below the workspace root that loads (`relay_core::spec::detect`), read on each start; files a symlink leads out of the root count only in a trusted workspace. The app never runs strict: a deviation is shown, it does not fail the request.
 
+`requestFinished.result.logs` lists what the handlers wrote with `client.log` and `console.log`, each `{ handler, message }` with `handler` `preRequest` or `response`, in call order and masked like the rest of the result (`docs/output-schema.md`). It is also filled when a handler failed, and for a pre-request handler that stopped the request.
+
 A parse or resolve error gives `requestStarted`, `requestFinished`, with nothing sent. Requests skipped because of cancel or `bail` get no events. Response bodies are not part of the events; use `bodyUrl`.
 
 ## Response bodies: `relay-body`

@@ -103,6 +103,32 @@ async fn a_failing_check_is_reported_before_the_result() {
 }
 
 #[tokio::test]
+async fn the_finished_result_carries_the_handler_logs() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let file = write(
+        temp.path(),
+        "api.http",
+        "< {% client.log(\"before\"); %}\nGET {{host}}/x\n\n> {% console.log(\"after\", response.status); %}\n",
+    );
+
+    let events = events(support::options(temp.path(), &host), &[file]).await;
+
+    let finished = events
+        .iter()
+        .map(json)
+        .find(|event| event["type"] == "requestFinished")
+        .expect("requestFinished");
+    assert_eq!(
+        finished["result"]["logs"],
+        serde_json::json!([
+            { "handler": "preRequest", "message": "before" },
+            { "handler": "response", "message": "after 200" },
+        ])
+    );
+}
+
+#[tokio::test]
 async fn a_transport_error_finishes_the_request_without_a_response() {
     let temp = tempfile::tempdir().expect("tempdir");
     let file = write(temp.path(), "api.http", "GET {{host}}/x\n");

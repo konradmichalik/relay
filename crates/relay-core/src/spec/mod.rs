@@ -53,6 +53,7 @@ mod source;
 mod swagger;
 mod translate;
 mod validate;
+mod validators;
 mod yaml;
 
 use serde_json::Value;
@@ -92,6 +93,8 @@ pub struct Spec {
     pub diagnostics: Vec<SpecDiagnostic>,
     docs: refs::Documents,
     matcher: matching::Matcher,
+    /// Compiled response and request body validators, reused for the lifetime of the spec.
+    validators: validators::Validators,
 }
 
 impl std::fmt::Debug for Spec {

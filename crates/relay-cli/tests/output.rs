@@ -164,6 +164,30 @@ fn show_secrets_unmasks_the_log() {
     assert!(stdout(&out).contains("  > X-Token: TOPSECRET\n"));
 }
 
+const LOGGING: &str = "### Logs\n< {%\n  client.log(\"signing \" + request.environment.get(\"key\"));\n%}\nGET {{host}}/logs\n\n> {%\n  console.log(\"got\", response.status, { a: 1 });\n%}\n\n### Stopped\n< {%\n  client.log(\"first\\nsecond\");\n  throw new Error(\"boom\");\n%}\nGET {{host}}/stopped\n";
+
+#[test]
+fn handler_logs_show_with_the_exchange_log_only() {
+    let ws = Workspace::new(LOGGING);
+    std::fs::write(
+        ws.path().join("http-client.private.env.json"),
+        r#"{"local": {"key": "PRIVATEKEY"}}"#,
+    )
+    .expect("private env");
+
+    let quiet = stdout(&ws.relay(&["run", "api.http", "--env", "local"]));
+    let text = stdout(&ws.relay(&["run", "api.http", "--env", "local", "-L", "BASIC"]));
+
+    assert!(!quiet.contains("signing"), "{quiet}");
+    let pre = text.find("  | signing ***\n").expect("pre-request log");
+    let request = text.find("  > GET ").expect("request line");
+    let status = text.find("  < 200 ").expect("status line");
+    let response = text.find("  | got 200 {\"a\":1}\n").expect("response log");
+    assert!(pre < request && status < response, "{text}");
+    assert!(text.contains("  | first\n  | second\n"), "{text}");
+    assert!(!text.contains("PRIVATEKEY"), "{text}");
+}
+
 #[test]
 fn response_redirect_writes_the_body_next_to_the_file() {
     let ws = Workspace::new("GET {{host}}/echo?n=7\n\n>> out/body.json\n");

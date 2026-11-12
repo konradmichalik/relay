@@ -14,7 +14,8 @@
 //!   do not see it (`@x = [{{pv}}]` sent `[]`). Values render like environment values: `42`,
 //!   `true`, `null`, `1.50` as `1.5`, objects pretty-printed.
 //! - `request.variables.get(name)` returns only what a pre-request handler of this request set,
-//!   `undefined` otherwise (also for environment names).
+//!   `undefined` otherwise (also for environment names). The request's response handlers read
+//!   the same values, but `null` for unknown names (rules in `script/mod.rs`).
 //! - `client.global.set` in a pre-request handler is visible to the same request and to later
 //!   ones.
 //! - `request.url.getRaw()` is the URL as written with `http://` added when the scheme is
@@ -48,6 +49,8 @@
 //!   `request.variables`, and warns (`parse.multiple_pre_request_handlers`).
 //! - `crypto.subtle`, `request.iteration()` and `request.templateValue()` raise
 //!   `script.unsupported_api`.
+//! - `client.log` output, which `ijhttp` does not print, goes into the request's result
+//!   (`RequestResult::logs`), also when the handler fails.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -65,6 +68,8 @@ pub(super) struct Shared<'a> {
     pub globals: &'a mut BTreeMap<String, Value>,
     pub global_headers: &'a mut Vec<(String, String)>,
     pub environment: &'a BTreeMap<String, Value>,
+    /// `client.log` and `console.log` lines, kept also when a handler fails.
+    pub logs: &'a mut Vec<String>,
 }
 
 /// Runs the request's pre-request handlers in order and returns the context to resolve the
@@ -110,6 +115,7 @@ pub(super) fn apply(
         };
         let outcome = run_pre_request_handler(&source.code, &input);
         *shared.global_headers = outcome.global_headers;
+        shared.logs.extend(outcome.logs);
         if let Some(error) = &outcome.error {
             return Err(script_error(source, error, "pre-request handler: "));
         }
@@ -122,7 +128,8 @@ pub(super) fn apply(
     Ok(ctx)
 }
 
-/// Masks values from secret sources in an error raised before the request was resolved.
+/// Masks every value from a secret source: in an error raised before the request was resolved,
+/// and in handler logs, which can print private values the request itself does not use.
 pub(super) fn secret_masker(ctx: &ResolveContext) -> Masker {
     let render = |value: &Value| match value {
         Value::String(text) => text.clone(),

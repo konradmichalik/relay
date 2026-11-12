@@ -210,6 +210,7 @@ fn response_json(input: &HandlerInput<'_>) -> String {
         "headers": input.response.headers,
         "body": String::from_utf8_lossy(&input.response.body),
         "method": input.method,
+        "requestVariables": input.variables,
         "globals": input.globals,
         "globalHeaders": input.global_headers,
         "environment": input.environment,

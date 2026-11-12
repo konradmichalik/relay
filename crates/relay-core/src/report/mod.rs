@@ -9,5 +9,5 @@ pub use json::{SCHEMA_VERSION, to_json};
 pub use junit::to_junit;
 pub use model::{
     Check, CheckStatus, Exchange, LoggedBody, Outcome, RequestInfo, RequestResult, ResponseInfo,
-    ResultError, ResultWarning, RunSummary, ScriptLocation, exit_code,
+    ResultError, ResultWarning, RunSummary, ScriptLocation, ScriptLog, ScriptPhase, exit_code,
 };

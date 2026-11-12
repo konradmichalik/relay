@@ -60,7 +60,7 @@ Every file is read, parsed and given its environment before the first request is
 | `--bail` | Stop after the first request that does not pass |
 | `--spec <FILE>` | Compare each response with this OpenAPI or Swagger file, see [Spec checks](#spec-checks) |
 | `--spec-strict` | With `--spec`: schema deviations and undocumented status codes fail the request (exit `1`) |
-| `-L`, `--log-level <LEVEL>` | Log each exchange above its result: `BASIC`, `HEADERS` or `VERBOSE` |
+| `-L`, `--log-level <LEVEL>` | Log each exchange and the handlers' `client.log` output above its result: `BASIC`, `HEADERS` or `VERBOSE` |
 | `--no-progress` | Accepted for `ijhttp` scripts and ignored |
 
 The JSON format is described in [`output-schema.md`](output-schema.md). Reports are written even when requests fail; the summary ends with `Report: <path>`. The report file is not written through a symlink.
@@ -271,15 +271,17 @@ Colour always repeats what a glyph or word already says; plain output is the sam
 
 `--json` prints the JSON report on stdout and replaces the human summary; `--report json` writes the same document to `reports/report.json`. Both carry `schemaVersion`.
 
-`-L` logs each exchange above its result, `>` for what was sent and `<` for what came back:
+`-L` logs each exchange above its result, `>` for what was sent, `<` for what came back and `|` for what the handlers wrote with `client.log` or `console.log` (pre-request handlers before the request line, response handlers after the response):
 
 | Level | Content |
 |---|---|
-| `BASIC` | Request line and status |
+| `BASIC` | Request line, status and handler output |
 | `HEADERS` | Plus headers |
 | `VERBOSE` | Plus bodies, cut at 64 KiB |
 
-`# @no-log` does not affect this log, as in `ijhttp`.
+`# @no-log` does not affect this log, as in `ijhttp`. `ijhttp` 2025.2 prints no handler output at any level; relay shows it with every `-L` level and always writes it to `results[].logs` of the JSON report, private values masked.
+
+In the JUnit report, a request whose pre-request handler threw has a skipped `Response` testcase (`<skipped message="not sent: the pre-request handler failed"/>`) next to the handler's failure, because the request was never sent; `testsuite` and `testsuites` count these in `skipped`.
 
 ## Environments and env files
 

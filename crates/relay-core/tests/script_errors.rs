@@ -73,6 +73,7 @@ fn handler_file_lines_start_at_one() {
         globals: &Globals::new(),
         global_headers: &[],
         environment: &Globals::new(),
+        variables: &Globals::new(),
         origin: HandlerOrigin {
             path: Path::new("handlers/check.js"),
             first_line: 1,
@@ -175,7 +176,6 @@ const UNSUPPORTED: &[(&str, &str)] = &[
     ("request.url()", "request.url"),
     ("request.body()", "request.body"),
     ("request.headers.all()", "request.headers"),
-    ("request.variables.get(\"a\")", "request.variables"),
     ("request.iteration()", "request.iteration"),
     ("request.templateValue(0)", "request.templateValue"),
     ("crypto.sha256()", "crypto"),

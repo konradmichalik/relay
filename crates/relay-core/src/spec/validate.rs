@@ -19,6 +19,7 @@ use super::check::{Deviation, MatchedOperation, SchemaCheck, SchemaOutcome};
 use super::describe::{actual, describe, display_path};
 use super::model::{MediaType, Operation, ResponseSpec, Schema, SpecVersion};
 use super::translate::{Direction, translate};
+use super::validators::Compiled;
 use super::{Spec, SpecMatch};
 
 /// Bodies above this size are not parsed for the check; the engine allows up to 100 MiB.
@@ -236,12 +237,40 @@ fn with_deviations(base: SchemaCheck, found: Found) -> SchemaCheck {
 }
 
 /// Validates `instance` against `schema`; `Err` is a note when the schema cannot be compiled.
+/// The compiled validator is cached in `spec` (`validators.rs`).
 pub(crate) fn validate(
     spec: &Spec,
     schema: &Schema,
     instance: &Value,
     direction: Direction,
 ) -> Result<Found, String> {
+    let entry = spec
+        .validators
+        .get_or_compile(schema, direction, || compile(spec, schema, direction));
+    let compiled = entry.as_ref().as_ref().map_err(Clone::clone)?;
+    let mut deviations: Vec<Deviation> = compiled
+        .validator
+        .iter_errors(instance)
+        .map(|error| deviation(&error, &compiled.schema, instance))
+        .collect();
+    deviations.sort_by(|a, b| a.pointer.cmp(&b.pointer));
+    deviations.dedup();
+    let more = deviations.len().saturating_sub(MAX_DEVIATIONS);
+    deviations.truncate(MAX_DEVIATIONS);
+    let note = (!compiled.unresolved.is_empty()).then(|| {
+        format!(
+            "not checked, the reference does not resolve: {}",
+            compiled.unresolved.join(", ")
+        )
+    });
+    Ok(Found {
+        deviations,
+        more,
+        note,
+    })
+}
+
+fn compile(spec: &Spec, schema: &Schema, direction: Direction) -> Result<Compiled, String> {
     let bundled = spec.bundle_schema(schema);
     let translated = translate(&bundled, spec.version, direction);
     let draft = match spec.version {
@@ -253,24 +282,10 @@ pub(crate) fn validate(
         .should_validate_formats(true)
         .build(&translated.schema)
         .map_err(|error| format!("the documented schema cannot be used: {error}"))?;
-    let mut deviations: Vec<Deviation> = validator
-        .iter_errors(instance)
-        .map(|error| deviation(&error, &translated.schema, instance))
-        .collect();
-    deviations.sort_by(|a, b| a.pointer.cmp(&b.pointer));
-    deviations.dedup();
-    let more = deviations.len().saturating_sub(MAX_DEVIATIONS);
-    deviations.truncate(MAX_DEVIATIONS);
-    let note = (!translated.unresolved.is_empty()).then(|| {
-        format!(
-            "not checked, the reference does not resolve: {}",
-            translated.unresolved.join(", ")
-        )
-    });
-    Ok(Found {
-        deviations,
-        more,
-        note,
+    Ok(Compiled {
+        validator,
+        schema: translated.schema,
+        unresolved: translated.unresolved,
     })
 }
 
@@ -341,4 +356,58 @@ fn one_of(options: &Value) -> String {
 fn compact(value: &Value) -> String {
     let text = value.to_string();
     super::describe::shorten(&text)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::Ordering;
+
+    use super::check_response;
+    use crate::spec::{SchemaOutcome, Spec, load_bytes};
+
+    const fn shareable<T: Send + Sync>() {}
+    // The app keeps the spec, and with it the cache, in state shared across threads.
+    const _: () = shareable::<Spec>();
+
+    const SPEC: &str = r##"{
+      "openapi": "3.1.0",
+      "info": {"title": "Cache", "version": "1"},
+      "paths": {
+        "/books/{id}": {"get": {"responses": {"200": {"description": "A book",
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Book"}}}}}}},
+        "/authors/{id}": {"get": {"responses": {"200": {"description": "An author",
+          "content": {"application/json": {"schema": {"type": "object", "required": ["name"]}}}}}}}
+      },
+      "components": {"schemas": {"Book": {"type": "object", "required": ["title"],
+        "properties": {"title": {"type": "string"}}}}}
+    }"##;
+
+    #[test]
+    fn a_second_response_of_an_operation_reuses_the_compiled_validator() {
+        let spec = load_bytes(SPEC.as_bytes(), "cache.json").expect("spec");
+        let check = |url: &str, body: &str| {
+            check_response(
+                &spec,
+                "GET",
+                url,
+                200,
+                Some("application/json"),
+                body.as_bytes(),
+            )
+            .outcome
+        };
+
+        assert_eq!(
+            check("/books/1", r#"{"title": "A"}"#),
+            SchemaOutcome::Matches
+        );
+        assert_eq!(
+            check("/books/2", r#"{"title": 2}"#),
+            SchemaOutcome::Deviates
+        );
+        assert_eq!(spec.validators.compiled.load(Ordering::Relaxed), 1);
+
+        assert_eq!(check("/authors/1", "{}"), SchemaOutcome::Deviates);
+        assert_eq!(spec.validators.compiled.load(Ordering::Relaxed), 2);
+    }
 }

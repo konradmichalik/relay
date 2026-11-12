@@ -21,6 +21,8 @@ pub(super) struct HandlerRun<'a> {
     pub sent: &'a ResolvedRequest,
     pub response: &'a Response,
     pub environment: &'a BTreeMap<String, Value>,
+    /// What the request's pre-request handlers set, for `request.variables.get`.
+    pub variables: &'a BTreeMap<String, Value>,
 }
 
 pub(super) struct HandlersOutcome {
@@ -28,6 +30,8 @@ pub(super) struct HandlersOutcome {
     pub globals: BTreeMap<String, Value>,
     pub global_headers: Vec<(String, String)>,
     pub globals_set: Vec<String>,
+    /// `client.log` and `console.log` lines of every handler that ran, the failing one included.
+    pub logs: Vec<String>,
     pub error: Option<ResultError>,
 }
 
@@ -121,6 +125,7 @@ pub(super) fn run_handlers(
         globals,
         global_headers,
         globals_set: Vec::new(),
+        logs: Vec::new(),
         error: None,
     };
     for source in sources {
@@ -128,6 +133,7 @@ pub(super) fn run_handlers(
         state.globals.clone_from(&outcome.globals);
         state.global_headers.clone_from(&outcome.global_headers);
         state.checks.extend(checks(&outcome));
+        state.logs.extend(outcome.logs);
         if let Some(error) = outcome.error {
             state.error = Some(script_error(source, &error, ""));
             break;
@@ -167,6 +173,7 @@ fn execute(
         globals,
         global_headers,
         environment: run.environment,
+        variables: run.variables,
         origin: HandlerOrigin {
             path: &source.path,
             first_line: source.first_line,

@@ -48,6 +48,19 @@
 //!   exits and are not touched by `client.global.clearAll()`.
 //! - `request.environment.get(name)` returns the value of the selected
 //!   environment (private over public), `null` for unknown names.
+//! - `request.variables.get(name)` returns what the request's pre-request
+//!   handlers set with `request.variables.set`, with its type (`42`, `true`,
+//!   objects and arrays), and the same object on every call. A value set to
+//!   `null` or `undefined` reads as the text `"null"`. Every other name is
+//!   `null`: in-place, environment, `-V` and global values, dynamic variables,
+//!   and names of another request. There is no `set` (calling it is a
+//!   `TypeError`). Probed on 2026-11-12; `ijhttp`'s shim
+//!   (`js-graalvm-response-handler.js`) reads `getSessionVariable(name)`.
+//! - `client.log` and `console.log` output does not appear on `ijhttp`'s
+//!   command line at any `-L` level, nor in its `JUnit` report; with the
+//!   progress bar on, only fragments of multi-line JSON values flicker past.
+//!   relay keeps it in [`HandlerOutcome::logs`] (the runner masks it and puts
+//!   it into the result).
 //! - `ijhttp` 2025.2 defines neither `sleep`, `setTimeout` nor top-level
 //!   `await`, and has no `client.global.headers.clear`, `response.cookies`,
 //!   `response.cookiesByName`, `client.variables` or `crypto` (all
@@ -60,8 +73,8 @@
 //!   [`run_response_handler`] (no async executor), so the call blocks the
 //!   thread while a handler sleeps.
 //! - Unimplemented `JetBrains` members (`client.variables`,
-//!   `response.cookies*`, in response handlers `request.*` except `method`
-//!   and `environment` and `crypto`, in pre-request handlers
+//!   `response.cookies*`, in response handlers `request.*` except `method`,
+//!   `environment` and `variables`, and `crypto`, in pre-request handlers
 //!   `request.iteration`, `request.templateValue` and `crypto.subtle`,
 //!   `jsonPath` beyond `$.a['b'][0]`) raise `script.unsupported_api`, even
 //!   when the handler catches the error.
@@ -104,6 +117,9 @@ pub struct HandlerInput<'a> {
     pub global_headers: &'a [(String, String)],
     /// Values of the selected environment for `request.environment.get`.
     pub environment: &'a Globals,
+    /// What the request's pre-request handlers set with `request.variables.set`, for
+    /// `request.variables.get`.
+    pub variables: &'a Globals,
     pub origin: HandlerOrigin<'a>,
     pub limits: Limits,
 }
@@ -159,7 +175,7 @@ pub struct HandlerOutcome {
     /// Global headers after the handler; kept even when the handler failed.
     pub global_headers: Vec<(String, String)>,
     /// `request.variables` after a pre-request handler, equal to the input when it failed;
-    /// always empty for response handlers.
+    /// always empty for response handlers, which can only read them.
     pub variables: Globals,
     pub error: Option<ScriptError>,
 }

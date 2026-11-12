@@ -12,8 +12,8 @@ Rule: a member relay does not implement raises `script.unsupported_api` with the
 |---|---|---|---|---|
 | `client.test(name, fn)` | Named test, executed after the handler | P0 | M0 | 22 / 17 |
 | `client.assert(cond, message)` | Assertion | P0 | M0 | 22 / 19 |
-| `client.log(text)` | Script output | P0 | M0 | 0 / 1 |
-| `console.log(...)` | Script output | P0 | M0 | 0 / 0 |
+| `client.log(text)` | Script output in pre-request and response handlers: arguments joined with spaces, objects as JSON. Shown with `relay run -L`, in `results[].logs` of the JSON report and in the app's run events, private values masked. `ijhttp` 2025.2 prints none of it on the command line | P0 | M0, v0.2 (output) | 0 / 1 |
+| `console.log(...)` | Same as `client.log` | P0 | M0, v0.2 (output) | 0 / 0 |
 | `client.global.set(name, value)` | Store a variable for later requests | P0 | M0 | 4 / 1 |
 | `client.global.get(name)` | Read a stored variable | P0 | M0 | 0 / 1 |
 | `client.global.isEmpty/clear/clearAll` | Global housekeeping | P1 | M1 | 0 / 0 |
@@ -25,7 +25,7 @@ Rule: a member relay does not implement raises `script.unsupported_api` with the
 | `response.headers.valueOf/valuesOf` | Header access | P0 | M0 | 0 / 2 (`valueOf`) |
 | `response.contentType.mimeType/charset` | Content type | P1 | M1 | 0 / 0 |
 | `response.cookies()`, `response.cookiesByName(name)` | Cookies from `Set-Cookie`; missing in `ijhttp` 2025.2, so relay keeps reporting `script.unsupported_api` | P1 | deferred | 0 / 0 |
-| `request.variables.get/set` | Per-request variables in pre-request handlers: visible to `{{name}}` in that request only, above in-place variables; `get` returns only what a pre-request handler of the request set. In response handlers still `script.unsupported_api` | P1 | v0.2, done | 0 / 6 |
+| `request.variables.get/set` | Per-request variables in pre-request handlers: visible to `{{name}}` in that request only, above in-place variables; `get` returns only what a pre-request handler of the request set. Response handlers have `get` only (`set` is undefined, as in `ijhttp` 2025.2): it returns what the request's pre-request handlers set with its type, a value set to `null` as the text `"null"`, and `null` for every other name | P1 | v0.2, done | 0 / 6 |
 | `request.environment.get(name)` | Value from the selected environment (private over public), `null` when unknown | P1 | M1, done | 0 / 0 |
 | `request.url`, `request.body`, `request.headers`, `request.method` | Request inspection in pre-request handlers: `url.getRaw/tryGetSubstituted`, `body.getRaw/tryGetSubstituted` (`null` without a body), `headers.all/findByName` with `name`, `getRawValue`, `tryGetSubstitutedValue`. Raw is the text as written (URL with `http://` added), substituted has what was known before the handler ran, unknown references as written, not percent-encoded. In response handlers only `method` | P2 | v0.2, done | 0 / 6 |
 | `request.iteration()`, `request.templateValue(i)` | Collection iteration | P2 | later | 0 / 0 |

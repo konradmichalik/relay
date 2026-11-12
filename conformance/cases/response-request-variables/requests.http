@@ -1,0 +1,42 @@
+@inPlace = IP
+
+### Set before the request
+< {%
+    request.variables.set("pv", "PV");
+    request.variables.set("num", 42);
+    request.variables.set("obj", { a: [1, "b"] });
+    request.variables.set("nothing", null);
+    request.variables.set("twice", "first");
+    request.variables.set("twice", "second");
+%}
+GET {{host}}/read?pv={{pv}}
+
+> {%
+    const vars = request.variables;
+    client.test("Values keep their type", function () {
+        client.assert(vars.get("pv") === "PV", "pv " + vars.get("pv"));
+        client.assert(vars.get("num") === 42, "num " + vars.get("num"));
+        client.assert(vars.get("obj").a[1] === "b", "obj " + JSON.stringify(vars.get("obj")));
+        client.assert(vars.get("twice") === "second", "twice " + vars.get("twice"));
+    });
+    client.test("Null reads as text", function () {
+        client.assert(vars.get("nothing") === "null", typeof vars.get("nothing"));
+    });
+    client.test("Other sources are not visible", function () {
+        client.assert(vars.get("inPlace") === null, "in-place " + vars.get("inPlace"));
+        client.assert(vars.get("host") === null, "host " + vars.get("host"));
+        client.assert(vars.get("unknown") === null, "unknown " + vars.get("unknown"));
+    });
+    client.test("There is no set", function () {
+        client.assert(typeof vars.set === "undefined", typeof vars.set);
+    });
+%}
+
+### Next request
+GET {{host}}/next
+
+> {%
+    client.test("Values stay in their request", function () {
+        client.assert(request.variables.get("pv") === null, "pv " + request.variables.get("pv"));
+    });
+%}

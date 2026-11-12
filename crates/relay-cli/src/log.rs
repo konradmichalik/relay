@@ -1,13 +1,16 @@
 //! `-L BASIC|HEADERS|VERBOSE`: each exchange above its result line, `>` for what was sent and
-//! `<` for what came back. Values are masked by the runner unless `--show-secrets`.
+//! `<` for what came back, `|` for what the handlers logged. Values are masked by the runner
+//! unless `--show-secrets`.
 //!
 //! `ijhttp` 2025.2 prints the request line at `BASIC` and adds headers and bodies at the higher
-//! levels; `# @no-log` does not change its CLI log, so relay ignores it here as well.
+//! levels; `# @no-log` does not change its CLI log, so relay ignores it here as well. It prints
+//! no `client.log` or `console.log` output at any level (probed 2026-11-12); relay shows it at
+//! every level, because the log is where a user looks when a handler does not do what it should.
 
 use std::fmt::Write as _;
 
 use clap::ValueEnum;
-use relay_core::report::{LoggedBody, RequestResult};
+use relay_core::report::{LoggedBody, RequestResult, ScriptPhase};
 use relay_core::runner::Capture;
 
 use crate::style::Style;
@@ -34,8 +37,10 @@ impl LogLevel {
     }
 }
 
-/// The log lines of one result; empty when the request was never sent.
+/// The log lines of one result: pre-request handler output (`|`), the exchange, response
+/// handler output. Only handler output when the request was never sent.
 pub fn exchange(out: &mut String, result: &RequestResult, style: Style) {
+    script_logs(out, result, ScriptPhase::PreRequest);
     let Some(request) = &result.request else {
         return;
     };
@@ -53,6 +58,19 @@ pub fn exchange(out: &mut String, result: &RequestResult, style: Style) {
     if let Some(exchange) = exchange {
         headers(out, '<', &exchange.response_headers);
         body(out, '<', exchange.response_body.as_ref());
+    }
+    script_logs(out, result, ScriptPhase::Response);
+}
+
+/// `client.log` and `console.log` output; `ijhttp` 2025.2 prints none of it at any level.
+fn script_logs(out: &mut String, result: &RequestResult, phase: ScriptPhase) {
+    let lines = result
+        .logs
+        .iter()
+        .filter(|log| log.handler == phase)
+        .flat_map(|log| log.message.lines());
+    for line in lines {
+        let _ = writeln!(out, "  | {line}");
     }
 }
 

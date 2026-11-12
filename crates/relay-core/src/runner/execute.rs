@@ -14,7 +14,10 @@ use crate::diagnostic::{Diagnostic, DiagnosticKind, Severity};
 use crate::engine::{CookieJar, Engine};
 use crate::env::EnvSet;
 use crate::exchange::ResolvedRequest;
-use crate::report::{Check, RequestInfo, RequestResult, ResponseInfo, ResultError, ResultWarning};
+use crate::report::{
+    Check, RequestInfo, RequestResult, ResponseInfo, ResultError, ResultWarning, ScriptLog,
+    ScriptPhase,
+};
 use crate::resolve::{Masker, ResolveContext, Resolved, resolve};
 use crate::spec::Spec;
 use crate::syntax::{ParsedFile, Request, RequestStatus};
@@ -75,8 +78,16 @@ pub(super) async fn run_request<E: Engine>(
 ) -> RequestResult {
     let before = session.globals.clone();
     let result = run_steps(engine, file, request, ctx, session, events).await;
+    // A handler can print a private value the request does not use, which the request's own
+    // masker does not know; logs get every private value masked, whatever step ended the request.
+    let secrets = if file.show_secrets {
+        Masker::default()
+    } else {
+        pre_request::secret_masker(ctx)
+    };
     RequestResult {
         globals_set: changed(&before, &session.globals),
+        logs: masked_logs(result.logs, &secrets),
         ..result
     }
 }
@@ -94,23 +105,26 @@ async fn run_steps<E: Engine>(
         result.error = Some(diagnostic_error(diagnostic));
         return result;
     }
+    let mut pre_logs = Vec::new();
     let mut shared = Shared {
         globals: &mut session.globals,
         global_headers: &mut session.global_headers,
         environment: file.environment,
+        logs: &mut pre_logs,
     };
-    let mut ctx =
-        match pre_request::apply(file.parsed, request, ctx, file.workspace_root, &mut shared) {
-            Ok(ctx) => ctx,
-            Err(error) => {
-                result.error = Some(error);
-                return if file.show_secrets {
-                    result
-                } else {
-                    masked(result, &pre_request::secret_masker(ctx))
-                };
-            }
-        };
+    let applied = pre_request::apply(file.parsed, request, ctx, file.workspace_root, &mut shared);
+    result.logs = script_logs(ScriptPhase::PreRequest, pre_logs);
+    let mut ctx = match applied {
+        Ok(ctx) => ctx,
+        Err(error) => {
+            result.error = Some(error);
+            return if file.show_secrets {
+                result
+            } else {
+                masked(result, &pre_request::secret_masker(ctx))
+            };
+        }
+    };
     if let Err(diagnostics) = session
         .tokens
         .prepare(engine, file.parsed, request, &mut ctx)
@@ -141,9 +155,27 @@ async fn run_steps<E: Engine>(
     masked(result, &masker)
 }
 
+fn script_logs(handler: ScriptPhase, lines: Vec<String>) -> Vec<ScriptLog> {
+    lines
+        .into_iter()
+        .map(|message| ScriptLog { handler, message })
+        .collect()
+}
+
+fn masked_logs(logs: Vec<ScriptLog>, masker: &Masker) -> Vec<ScriptLog> {
+    logs.into_iter()
+        .map(|log| ScriptLog {
+            message: masker.apply(&log.message),
+            ..log
+        })
+        .collect()
+}
+
 /// What [`prepare`] checked before anything is sent.
 struct Prepared {
     resolved: Resolved,
+    /// What the pre-request handlers set, for `request.variables.get` in response handlers.
+    variables: BTreeMap<String, Value>,
     sources: Vec<Source>,
     redirect: Option<Target>,
     redirect_secrets: Vec<String>,
@@ -202,6 +234,7 @@ async fn send<E: Engine>(
         sent: &sent,
         response: &response,
         environment: file.environment,
+        variables: &prepared.variables,
     };
     let outcome = run_handlers(
         &run,
@@ -213,6 +246,9 @@ async fn send<E: Engine>(
     session.global_headers = outcome.global_headers;
     result.checks = outcome.checks;
     result.globals_set = outcome.globals_set;
+    result
+        .logs
+        .extend(script_logs(ScriptPhase::Response, outcome.logs));
     if let Some(spec) = file.spec {
         let check = schema::check(spec, &sent, &response);
         result
@@ -271,6 +307,7 @@ fn masked(result: RequestResult, masker: &Masker) -> RequestResult {
             ..error
         }),
         schema: result.schema.map(|check| schema::masked(check, masker)),
+        logs: masked_logs(result.logs, masker),
         ..result
     }
 }
@@ -294,6 +331,7 @@ fn prepare(
     };
     Ok(Prepared {
         resolved,
+        variables: ctx.request_variables.clone(),
         sources,
         redirect,
         redirect_secrets,
@@ -316,6 +354,7 @@ pub(super) fn orphan_result(file: &FileContext<'_>, diagnostic: &Diagnostic) -> 
         error: Some(diagnostic_error(diagnostic)),
         exchange: None,
         schema: None,
+        logs: Vec::new(),
     }
 }
 
@@ -334,6 +373,7 @@ fn empty_result(file: &FileContext<'_>, request: &Request) -> RequestResult {
         error: None,
         exchange: None,
         schema: None,
+        logs: Vec::new(),
     }
 }
 

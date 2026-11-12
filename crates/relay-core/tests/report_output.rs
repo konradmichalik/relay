@@ -3,7 +3,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use relay_core::report::{
     Check, CheckStatus, RequestInfo, RequestResult, ResponseInfo, ResultError, ResultWarning,
-    RunSummary, exit_code, to_json, to_junit,
+    RunSummary, ScriptLog, ScriptPhase, exit_code, to_json, to_junit,
 };
 
 fn passed(name: &str) -> Check {
@@ -36,6 +36,7 @@ fn result(id: &str) -> RequestResult {
         error: None,
         exchange: None,
         schema: None,
+        logs: vec![],
     }
 }
 
@@ -210,4 +211,54 @@ fn json_report_lists_warnings_without_changing_the_outcome() {
     assert_eq!(json["results"][1]["warnings"], serde_json::json!([]));
     assert_eq!(json["run"]["exitCode"], 0);
     assert_eq!(json["run"]["counts"]["passed"], 2);
+}
+
+#[test]
+fn json_report_lists_handler_logs_with_their_handler() {
+    let mut logged = result("api/books.http#1");
+    logged.logs = vec![
+        ScriptLog {
+            handler: ScriptPhase::PreRequest,
+            message: "signing".to_owned(),
+        },
+        ScriptLog {
+            handler: ScriptPhase::Response,
+            message: "status 200".to_owned(),
+        },
+    ];
+    let json = to_json(&summary(vec![logged, result("api/books.http#2")]));
+
+    assert_eq!(
+        json["results"][0]["logs"],
+        serde_json::json!([
+            { "handler": "preRequest", "message": "signing" },
+            { "handler": "response", "message": "status 200" },
+        ])
+    );
+    assert_eq!(json["results"][1]["logs"], serde_json::json!([]));
+}
+
+#[test]
+fn junit_report_skips_the_response_of_a_request_its_pre_request_handler_stopped() {
+    let mut stopped = result("api/books.http#1");
+    stopped.request = None;
+    stopped.response = None;
+    stopped.checks.clear();
+    stopped.error = Some(error("script.exception"));
+    let xml = to_junit(&summary(vec![stopped, result("api/books.http#2")]));
+
+    assert!(
+        xml.contains(
+            "name=\"Response\" time=\"0.000\">\n      <skipped message=\"not sent: the pre-request handler failed\"/>"
+        ),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<failure type=\"script.exception\" message=\"boom\"/>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("tests=\"4\" failures=\"1\" errors=\"0\" skipped=\"1\""),
+        "{xml}"
+    );
 }

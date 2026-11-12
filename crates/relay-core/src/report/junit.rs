@@ -8,12 +8,17 @@ struct Case<'a> {
     classname: &'a str,
     name: &'a str,
     seconds: f64,
-    failure: Option<Failure<'a>>,
+    failure: Option<Element<'a>>,
     /// Spec findings of the `Response` case; advisory unless the run was strict.
     system_out: Option<String>,
 }
 
-enum Failure<'a> {
+/// What a testcase that did not pass contains.
+enum Element<'a> {
+    /// The request was not sent, so its `Response` neither passed nor failed.
+    Skipped {
+        message: &'a str,
+    },
     Failure {
         kind: Option<&'a str>,
         message: &'a str,
@@ -30,12 +35,16 @@ pub fn to_junit(summary: &RunSummary) -> String {
     let suites = group_by_file(&summary.results);
     let cases: Vec<Vec<Case>> = suites.iter().map(|(_, rs)| cases(rs)).collect();
     let all = cases.iter().flatten();
-    let (failures, errors) = tally(all.clone());
+    let Tally {
+        failures,
+        errors,
+        skipped,
+    } = tally(all.clone());
 
     let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     let _ = writeln!(
         xml,
-        "<testsuites name=\"relay\" tests=\"{}\" failures=\"{failures}\" errors=\"{errors}\" time=\"{:.3}\">",
+        "<testsuites name=\"relay\" tests=\"{}\" failures=\"{failures}\" errors=\"{errors}\" skipped=\"{skipped}\" time=\"{:.3}\">",
         all.count(),
         summary.duration.as_secs_f64()
     );
@@ -61,6 +70,10 @@ fn group_by_file(results: &[RequestResult]) -> Vec<(String, Vec<&RequestResult>)
 /// Like `ijhttp`, every request gets a `Response` testcase that carries the error when it was not sent.
 const RESPONSE: &str = "Response";
 
+/// The `Response` of a request whose pre-request handler threw: the handler's own testcase
+/// carries the failure, so the response is skipped rather than failed a second time.
+const NOT_SENT: &str = "not sent: the pre-request handler failed";
+
 fn cases<'a>(results: &[&'a RequestResult]) -> Vec<Case<'a>> {
     let mut cases = Vec::new();
     for result in results {
@@ -72,18 +85,26 @@ fn cases<'a>(results: &[&'a RequestResult]) -> Vec<Case<'a>> {
             Some(error) if error.kind.starts_with("script.") => (Some(error), None),
             other => (None, other.as_ref()),
         };
+        // Response handlers run only after a response, so a script error without one is the
+        // pre-request handler's.
+        let not_sent = script_error.is_some() && result.response.is_none();
+        let response = match request_error {
+            Some(error) => Some(Element::Error {
+                kind: &error.kind,
+                message: &error.message,
+            }),
+            None if not_sent => Some(Element::Skipped { message: NOT_SENT }),
+            None => None,
+        };
         cases.push(Case {
             classname: &result.id,
             name: RESPONSE,
             seconds,
-            failure: request_error.map(|error| Failure::Error {
-                kind: &error.kind,
-                message: &error.message,
-            }),
+            failure: response,
             system_out: result.schema.as_ref().and_then(schema_out),
         });
         for check in &result.checks {
-            let failure = (check.status == CheckStatus::Failed).then(|| Failure::Failure {
+            let failure = (check.status == CheckStatus::Failed).then(|| Element::Failure {
                 kind: None,
                 message: check.message.as_deref().unwrap_or(""),
             });
@@ -100,7 +121,7 @@ fn cases<'a>(results: &[&'a RequestResult]) -> Vec<Case<'a>> {
                 classname: &result.id,
                 name: result.name.as_deref().unwrap_or(&result.id),
                 seconds,
-                failure: Some(Failure::Failure {
+                failure: Some(Element::Failure {
                     kind: Some(&error.kind),
                     message: &error.message,
                 }),
@@ -134,19 +155,40 @@ fn schema_out(check: &SchemaCheck) -> Option<String> {
     Some(out)
 }
 
-fn tally<'a>(cases: impl Iterator<Item = &'a Case<'a>>) -> (usize, usize) {
-    cases.fold((0, 0), |(f, e), case| match case.failure {
-        Some(Failure::Failure { .. }) => (f + 1, e),
-        Some(Failure::Error { .. }) => (f, e + 1),
-        None => (f, e),
+#[derive(Default)]
+struct Tally {
+    failures: usize,
+    errors: usize,
+    skipped: usize,
+}
+
+fn tally<'a>(cases: impl Iterator<Item = &'a Case<'a>>) -> Tally {
+    cases.fold(Tally::default(), |tally, case| match case.failure {
+        Some(Element::Failure { .. }) => Tally {
+            failures: tally.failures + 1,
+            ..tally
+        },
+        Some(Element::Error { .. }) => Tally {
+            errors: tally.errors + 1,
+            ..tally
+        },
+        Some(Element::Skipped { .. }) => Tally {
+            skipped: tally.skipped + 1,
+            ..tally
+        },
+        None => tally,
     })
 }
 
 fn write_suite(xml: &mut String, file: &str, cases: &[Case]) {
-    let (failures, errors) = tally(cases.iter());
+    let Tally {
+        failures,
+        errors,
+        skipped,
+    } = tally(cases.iter());
     let _ = writeln!(
         xml,
-        "  <testsuite name=\"{}\" tests=\"{}\" failures=\"{failures}\" errors=\"{errors}\">",
+        "  <testsuite name=\"{}\" tests=\"{}\" failures=\"{failures}\" errors=\"{errors}\" skipped=\"{skipped}\">",
         escape(file),
         cases.len()
     );
@@ -174,15 +216,16 @@ fn write_suite(xml: &mut String, file: &str, cases: &[Case]) {
     xml.push_str("  </testsuite>\n");
 }
 
-fn element(failure: &Failure) -> String {
+fn element(failure: &Element) -> String {
     match failure {
-        Failure::Failure {
+        Element::Skipped { message } => format!("<skipped message=\"{}\"/>", escape(message)),
+        Element::Failure {
             kind: None,
             message,
         } => {
             format!("<failure message=\"{}\"/>", escape(message))
         }
-        Failure::Failure {
+        Element::Failure {
             kind: Some(kind),
             message,
         } => {
@@ -192,7 +235,7 @@ fn element(failure: &Failure) -> String {
                 escape(message)
             )
         }
-        Failure::Error { kind, message } => {
+        Element::Error { kind, message } => {
             format!(
                 "<error type=\"{}\" message=\"{}\"/>",
                 escape(kind),

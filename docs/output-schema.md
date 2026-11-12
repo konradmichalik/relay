@@ -31,7 +31,8 @@
       "globalsSet": [],
       "warnings": [],
       "error": null,
-      "schema": null
+      "schema": null,
+      "logs": [{ "handler": "response", "message": "created 403" }]
     }
   ]
 }
@@ -61,8 +62,11 @@
 | `results[].warnings[].kind` | Stable code such as `resolve.missing_variable` |
 | `results[].warnings[].line` | Line where the problem was found; for an in-place variable its definition line |
 | `results[].schema` | The response compared with the spec of `--spec`; `null` without `--spec` or when no response arrived. See below |
+| `results[].logs` | What the handlers wrote with `client.log` and `console.log`, in call order: pre-request handlers first, then response handlers. Always an array, also kept when a handler failed. Added in version 1 without a version change (a new key) |
+| `results[].logs[].handler` | `preRequest` or `response` |
+| `results[].logs[].message` | The arguments of one call joined with spaces, strings as they are, other values as JSON |
 
-Values from the private env file, from `-P` and from `$env.*` appear as `***` in `results[].request.url`, `checks[].message`, `warnings[].message` and `error.message`, unless `--show-secrets` is given. They are replaced by value, including their URL-encoded forms; values shorter than 4 characters are not masked.
+Values from the private env file, from `-P` and from `$env.*` appear as `***` in `results[].request.url`, `checks[].message`, `warnings[].message`, `error.message` and `logs[].message`, unless `--show-secrets` is given. In `logs[].message` every private value of the environment is masked, also one the request does not use. They are replaced by value, including their URL-encoded forms; values shorter than 4 characters are not masked.
 
 ### `results[].schema`
 

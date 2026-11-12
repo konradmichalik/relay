@@ -41,6 +41,34 @@ pub struct RequestResult {
     pub exchange: Option<Exchange>,
     /// The response compared with the spec; `None` when the run has no spec or no response arrived.
     pub schema: Option<SchemaCheck>,
+    /// `client.log` and `console.log` lines of the pre-request and response handlers, in call
+    /// order, masked like the rest of the result. Also kept when a handler failed.
+    pub logs: Vec<ScriptLog>,
+}
+
+/// One `client.log` or `console.log` call; arguments joined with spaces, objects as JSON.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptLog {
+    pub handler: ScriptPhase,
+    pub message: String,
+}
+
+/// Which handler of a request wrote a log line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptPhase {
+    PreRequest,
+    Response,
+}
+
+impl ScriptPhase {
+    /// The name in the JSON report and the run events.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::PreRequest => "preRequest",
+            Self::Response => "response",
+        }
+    }
 }
 
 /// What went over the wire, masked like the rest of the result.
