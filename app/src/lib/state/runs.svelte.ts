@@ -1,11 +1,11 @@
 // Send and "Test file" (concept §6.3): response state per tab from `ipc.send` events, the
-// production guard, history of the active request and last-run glyphs.
+// production guard, history of the active request and last-run glyphs. Runs live in `runner`.
 import { t } from '../i18n';
-import type { Ipc, ReceivedResponse, RequestOutline, RunEvent, StartResult } from '../ipc/contract';
+import type { Ipc, ReceivedResponse, RequestOutline, RunEvent } from '../ipc/contract';
 import { errorMessage } from './errors';
-import { fileName } from './files';
 import { needsConfirmation, PRODUCTION_CONFIRMATION_KIND } from './guard';
 import { requestId } from './history';
+import { RunnerStore } from './runner.svelte';
 import type { TabsStore } from './tabs.svelte';
 import type { Toasts } from './toasts.svelte';
 import type { WorkspaceStore } from './workspace.svelte';
@@ -23,12 +23,19 @@ export type Confirmation =
       /** Values entered once for missing variables; sent with the confirmed request, never stored. */
       onceValues?: Record<string, string>;
     }
-  | { kind: 'run'; environment: string; paths: string[]; methods: string[] };
+  | {
+      kind: 'run';
+      environment: string;
+      paths: string[];
+      methods: string[];
+      /** Only these request ids (re-run failed). */
+      requests?: string[];
+    };
 
 export class RunStore {
   /** Shown while a writing request in production waits for ⇧⌘↵. */
   confirmation = $state<Confirmation | null>(null);
-  testing = $state(false);
+  readonly runner: RunnerStore;
   #lastSend: { path: string; index: number; at: number } | null = null;
   /** Per file, the request whose last send was refused for missing variables. */
   readonly #refused = new Map<string, number>();
@@ -46,6 +53,10 @@ export class RunStore {
     this.workspace = workspace;
     this.toasts = toasts;
     this.onError = onError;
+    this.runner = new RunnerStore(ipc, tabs, workspace, toasts, onError, {
+      blocked: () => this.confirmation !== null,
+      ask: (confirmation) => (this.confirmation = confirmation),
+    });
   }
 
   /** ⌘↵, the inline Send action or the Run menu. Ignored while a confirmation is shown. */
@@ -93,7 +104,7 @@ export class RunStore {
         void this.#send(pending.path, request, true, pending.onceValues);
       }
     } else if (pending?.kind === 'run') {
-      void this.#run(pending.paths, true);
+      void this.runner.start(pending.paths, true, pending.requests);
     }
   }
 
@@ -243,46 +254,11 @@ export class RunStore {
     await this.#loadHistory(path, requestId(file.relative, request.key));
   }
 
-  /** "Test file": runs the active file from disk and updates the sidebar badges (runner view is M3). */
+  /** "Test file" (⌘⇧R, tab bar): runs the active file in the runner. */
   async testFile(): Promise<void> {
     const tab = this.tabs.active;
-    if (!tab || this.confirmation || this.testing) {
-      return;
+    if (tab && !this.confirmation) {
+      await this.runner.test([tab.path]);
     }
-    await this.#run([tab.path], false);
-  }
-
-  async #run(paths: string[], confirmed: boolean): Promise<void> {
-    const relatives = paths.flatMap((p) => this.workspace.fileByPath(p)?.relative ?? []);
-    this.testing = true;
-    this.workspace.startFileRun(relatives);
-    let started: StartResult;
-    try {
-      started = await this.ipc.run({ paths, environment: this.workspace.environmentName, confirmedProduction: confirmed }, (event) => {
-        if (event.type === 'requestFinished') {
-          this.workspace.recordResult(event.result);
-          if (event.result.error) {
-            this.onError(event.result.error.kind);
-          }
-        } else if (event.type === 'runFinished') {
-          this.testing = false;
-        }
-      });
-    } catch (error) {
-      this.testing = false;
-      throw error;
-    }
-    if (started.started) {
-      return;
-    }
-    this.testing = false;
-    if (started.error.kind === PRODUCTION_CONFIRMATION_KIND) {
-      const environment = this.workspace.environmentName ?? '';
-      this.confirmation = { kind: 'run', environment, paths, methods: started.error.writingMethods ?? [] };
-      return;
-    }
-    this.onError(started.error.kind);
-    const name = paths.map(fileName).join(', ');
-    this.toasts.show({ tone: 'warn', title: t('run.refused', { name }), message: started.error.message, actions: [] });
   }
 }

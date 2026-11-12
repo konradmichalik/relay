@@ -1,6 +1,7 @@
 // Props shared between the shell (state, App.svelte) and the editor and response components, so
 // they can be built in parallel. Data shapes come from ipc/contract.ts.
-import type { BodySource, FileOutline, History, ReceivedResponse, RequestResult, StartError, TransportPhase } from './ipc/contract';
+import type { BodySource, FileOutline, History, PlannedRequest, ReceivedResponse, RequestOutline, RequestResult, StartError, TransportPhase } from './ipc/contract';
+import type { RunOutcome, RunView } from './state/runner';
 
 /** What the response panel shows for the request the user last sent from the active tab. */
 export type ResponseState =
@@ -57,6 +58,35 @@ export interface ResponsePanelProps {
   onSaveBody: (source: BodySource, suggestedName: string) => void;
   /** Actions of a send refused for missing variables (concept §6.7); without them only the names show. */
   missing?: MissingVariableActions;
+  /** Reopens the runner with the last run; absent before the first run. */
+  lastRun?: LastRunLink | null;
+}
+
+/** The "Last run" entry in the response header: the runner keeps its last run after "‹ Response". */
+export interface LastRunLink {
+  label: string;
+  outcome: RunOutcome;
+  onOpen: () => void;
+}
+
+/** Props of `runner/RunnerPanel.svelte`, shown in place of the response panel (D9). */
+export interface RunnerPanelProps {
+  run: RunView;
+  /** "Stop at first failure" for the next run (`bail`). */
+  bail: boolean;
+  onBail: (bail: boolean) => void;
+  /** The outline entry of a planned request (method, URL); `null` until its file's outline is loaded. */
+  requestFor: (planned: PlannedRequest) => RequestOutline | null;
+  /** "‹ Response" and ⎋. */
+  onBack: () => void;
+  onCancel: () => void;
+  onRerunFailed: () => void;
+  onRunAgain: () => void;
+  onExportJunit: () => void;
+  /** Opens the file of a row with the cursor on its request. */
+  onOpenRow: (planned: PlannedRequest) => void;
+  /** Writes the CLI command to the clipboard. */
+  copy: (text: string) => Promise<void>;
 }
 
 export interface MissingVariableActions {

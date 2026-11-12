@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { dispatch } from './lib/commands';
   import Editor from './lib/editor/Editor.svelte';
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
   import type { BodySource } from './lib/ipc/contract';
   import ResponsePanel from './lib/response/ResponsePanel.svelte';
+  import LastRunButton from './lib/runner/LastRunButton.svelte';
+  import RunnerPanel from './lib/runner/RunnerPanel.svelte';
   import { listenForDrops } from './lib/platform';
   import EmptyFolder from './lib/shell/EmptyFolder.svelte';
   import EmptyState from './lib/shell/EmptyState.svelte';
@@ -25,13 +27,16 @@
   import { guardKeyAction } from './lib/state/guard';
   import { shortcutFor } from './lib/state/keys';
   import { clampResponse, RESPONSE_MIN,SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
+  import { runOutcome } from './lib/state/runner';
   import { tabForDigit } from './lib/state/tabs';
+  import type { LastRunLink } from './lib/views';
 
   const app = new AppState(ipc);
   const nativeMenu = inTauri();
   const KEY_STEP = 16;
 
   const layout = app.layout;
+  const runner = app.runs.runner;
   const workspace = $derived(app.workspace.workspace);
   const active = $derived(app.tabs.active);
   const showSidebar = $derived(!layout.narrow && layout.prefs.sidebarVisible);
@@ -44,7 +49,18 @@
   // Only the editor of the active file moves the cursor; another file's last report is stale.
   const cursor = $derived(app.cursor && app.cursor.path === active?.path ? app.cursor : null);
   const reveal = $derived(app.tabs.reveal && app.tabs.reveal.path === active?.path ? app.tabs.reveal : null);
+  const lastRun: LastRunLink | null = $derived(
+    runner.run ? { label: runner.run.label, outcome: runOutcome(runner.run), onOpen: () => runner.show() } : null,
+  );
   let columns: HTMLDivElement | undefined = $state();
+  let responsePane: HTMLElement | undefined = $state();
+
+  // A run opens the runner in the response column, so a hidden column comes back (D9).
+  $effect(() => {
+    if (runner.open && untrack(() => !layout.prefs.responseVisible)) {
+      layout.toggleResponse();
+    }
+  });
   let dropEnabled = $state(false);
   let dropActive = $state(false);
 
@@ -98,6 +114,10 @@
       layout.overlayOpen = false;
       return;
     }
+    if (event.key === 'Escape' && runner.open) {
+      closeRunner();
+      return;
+    }
     // The production confirmation took ⎋ in the capture phase already, so it has priority.
     if (event.key === 'Escape' && active?.response.kind === 'sending') {
       void app.runs.cancel();
@@ -120,6 +140,12 @@
         app.tabs.activate(app.tabs.tabs[index].path);
       }
     }
+  }
+
+  /** "‹ Response" and ⎋: focus moves to the "Last run" entry that reopens the runner. */
+  function closeRunner(): void {
+    runner.close();
+    void tick().then(() => responsePane?.querySelector<HTMLElement>('.last-run')?.focus());
   }
 
   function columnsLeft(): number {
@@ -209,7 +235,7 @@
           tabs={app.tabs.tabs}
           activePath={app.tabs.activePath}
           allTabsRequest={app.allTabsRequest}
-          testing={app.runs.testing}
+          testing={runner.testing}
           onActivate={(path) => app.tabs.activate(path)}
           onClose={(path) => app.tabs.close(path)}
           onCloseOthers={(path) => app.tabs.closeOthers(path)}
@@ -259,6 +285,7 @@
         aria-label={t('response.label')}
         style:width={layout.narrow ? null : `${responseWidth}px`}
         style:flex-grow={layout.narrow ? 1 - layout.prefs.split : 0}
+        bind:this={responsePane}
       >
         {#if app.runs.confirmation}
           <ProductionConfirm
@@ -267,7 +294,22 @@
             onCancel={() => app.runs.dismissConfirmation()}
           />
         {/if}
-        {#if active}
+        {#if runner.open && runner.run}
+          <RunnerPanel
+            run={runner.run}
+            bail={runner.bail}
+            onBail={(bail) => (runner.bail = bail)}
+            requestFor={(planned) => runner.requestFor(planned)}
+            onBack={closeRunner}
+            onCancel={() => void runner.cancel()}
+            onRerunFailed={() => void runner.rerunFailed()}
+            onRunAgain={() => void runner.runAgain()}
+            onExportJunit={() => void runner.exportJunit()}
+            onOpenRow={(planned) =>
+              void runner.openRow(planned).then((opened) => opened && app.runs.activeRequestChanged(opened.path, opened.index))}
+            copy={(text) => navigator.clipboard.writeText(text)}
+          />
+        {:else if active}
           <ResponsePanel
             state={active.response}
             history={active.history}
@@ -281,9 +323,14 @@
               onUseOnce: (values) => void app.runs.sendOnce(active.path, values),
               onSave: (values) => app.runs.savePrivate(active.path, values),
             }}
+            {lastRun}
           />
         {:else if !app.runs.confirmation}
-          <div class="pane-bar"></div>
+          <div class="pane-bar">
+            {#if lastRun}
+              <LastRunButton link={lastRun} />
+            {/if}
+          </div>
           <EmptyState title={t('response.empty.title')} hint={t('response.empty.hint')} />
         {/if}
       </section>
@@ -354,6 +401,10 @@
 
   .pane-bar {
     flex: 0 0 var(--bar-height);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 8px;
     background: var(--bar);
     border-bottom: 1px solid var(--line);
   }

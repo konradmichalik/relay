@@ -1,5 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n';
+  import LastRunButton from '../runner/LastRunButton.svelte';
+  import type { LastRunLink } from '../views';
   import { methodColor } from './status';
 
   let {
@@ -9,6 +11,7 @@
     total,
     onPrevious,
     onNext,
+    lastRun = null,
   }: {
     method: string | null;
     url: string | null;
@@ -17,6 +20,7 @@
     total: number;
     onPrevious: (() => void) | null;
     onNext: (() => void) | null;
+    lastRun?: LastRunLink | null;
   } = $props();
 
   // The host is dimmed so the path, which differs between requests, stands out (MainV2 board).
@@ -37,6 +41,9 @@
       <span>{t('response.history.position', { n: String(position), m: String(total) })}</span>
       <button type="button" aria-label={t('response.history.next')} disabled={!onNext} onclick={() => onNext?.()}>›</button>
     </div>
+  {/if}
+  {#if lastRun}
+    <LastRunButton link={lastRun} />
   {/if}
 </div>
 

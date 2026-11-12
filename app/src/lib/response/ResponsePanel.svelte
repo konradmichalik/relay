@@ -11,7 +11,7 @@
   import { errorLook, phaseLabel } from './status';
   import StatusRow from './StatusRow.svelte';
 
-  let { state: current, history, position, onNavigate, onCancel, historyBodyUrl, onSaveBody, missing }: ResponsePanelProps =
+  let { state: current, history, position, onNavigate, onCancel, historyBodyUrl, onSaveBody, missing, lastRun = null }: ResponsePanelProps =
     $props();
 
   const total = $derived(history?.entries.length ?? 0);
@@ -85,6 +85,7 @@
     {total}
     onPrevious={previous === undefined ? null : () => onNavigate(previous)}
     onNext={next === undefined ? null : () => onNavigate(next)}
+    {lastRun}
   />
 
   {#if shown && (browsing || current.kind === 'done')}

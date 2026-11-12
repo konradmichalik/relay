@@ -4,6 +4,7 @@
   import { buildTree, requestPath, type TreeNode } from '../state/files';
   import { GLYPHS, type LastRun } from '../state/glyphs';
   import { methodColor } from '../response/status';
+  import TabMenu from './TabMenu.svelte';
 
   let {
     files,
@@ -14,6 +15,8 @@
     onOpenFile,
     onOpenRequest,
     onExpand,
+    root,
+    onTest,
   }: {
     files: HttpFile[];
     outlineFor: (path: string) => FileOutline | null;
@@ -24,6 +27,10 @@
     onOpenFile: (path: string, keep: boolean) => void;
     onOpenRequest: (path: string, index: number, keep: boolean) => void;
     onExpand: (path: string) => void;
+    /** Absolute workspace root; folder paths in the tree are relative to it. */
+    root: string;
+    /** "Test" in the context menu: runs a file or folder (absolute path) in the runner. */
+    onTest: (path: string) => void;
   } = $props();
 
   const tree = $derived(buildTree(files));
@@ -49,7 +56,37 @@
     collapsedFolders = { ...collapsedFolders, [path]: !collapsedFolders[path] };
   }
 
+  // Context menu of files and folders (concept §6.3: "Test"). Right click, the context menu key or
+  // ⇧F10 open it; focus returns to the row it was opened from.
+  let menu = $state<{ x: number; y: number; path: string; name: string } | null>(null);
+  let menuTrigger: HTMLElement | null = null;
 
+  function onContextMenu(event: MouseEvent, path: string, name: string): void {
+    event.preventDefault();
+    menuTrigger = event.currentTarget as HTMLElement;
+    menu = { x: event.clientX, y: event.clientY, path, name };
+  }
+
+  function onRowKey(event: KeyboardEvent, path: string, name: string): void {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) {
+      return;
+    }
+    event.preventDefault();
+    menuTrigger = event.currentTarget as HTMLElement;
+    const rect = menuTrigger.getBoundingClientRect();
+    menu = { x: rect.left + 16, y: rect.bottom, path, name };
+  }
+
+  function closeMenu(): void {
+    menu = null;
+    menuTrigger?.focus();
+    menuTrigger = null;
+  }
+
+  function test(path: string): void {
+    closeMenu();
+    onTest(path);
+  }
 
   function requestLabel(request: RequestOutline): string {
     return request.name ?? requestPath(request.url);
@@ -82,6 +119,8 @@
         aria-current={node.path === activePath ? 'page' : undefined}
         onclick={() => onOpenFile(node.path, false)}
         ondblclick={() => onOpenFile(node.path, true)}
+        oncontextmenu={(event) => onContextMenu(event, node.path, node.relative)}
+        onkeydown={(event) => onRowKey(event, node.path, node.relative)}
       >
         <span class="name">{node.relative.split('/').pop()}</span>
         {#if node.readOnly}
@@ -131,7 +170,15 @@
     {:else}
       {@const open = !collapsedFolders[node.path]}
       <li>
-        <button type="button" class="row folder" style:--depth={depth} aria-expanded={open} onclick={() => toggleFolder(node.path)}>
+        <button
+          type="button"
+          class="row folder"
+          style:--depth={depth}
+          aria-expanded={open}
+          onclick={() => toggleFolder(node.path)}
+          oncontextmenu={(event) => onContextMenu(event, `${root}/${node.path}`, `${node.path}/`)}
+          onkeydown={(event) => onRowKey(event, `${root}/${node.path}`, `${node.path}/`)}
+        >
           {@render chevron(open)}
           <span class="name">{node.name}</span>
         </button>
@@ -144,6 +191,13 @@
 {/snippet}
 
 <ul class="tree">{@render nodes(tree.children, 0)}</ul>
+
+{#if menu}
+  {@const target = menu}
+  <TabMenu x={target.x} y={target.y} label={t('sidebar.contextMenu', { name: target.name })} onClose={closeMenu}>
+    <button type="button" role="menuitem" aria-label={t('sidebar.test.label', { name: target.name })} onclick={() => test(target.path)}>{t('sidebar.test')}</button>
+  </TabMenu>
+{/if}
 
 <style>
   ul {

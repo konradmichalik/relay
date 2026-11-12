@@ -53,6 +53,11 @@
         onOpenFile={openFile}
         onOpenRequest={openRequest}
         onExpand={(path) => void app.workspace.loadOutline(path)}
+        root={workspace.root}
+        onTest={(path) => {
+          void app.runs.runner.test([path]);
+          onPicked?.();
+        }}
       />
     {/if}
   </div>
