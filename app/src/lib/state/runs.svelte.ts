@@ -2,6 +2,7 @@
 // production guard, history of the active request and last-run glyphs.
 import { t } from '../i18n';
 import type { Ipc, ReceivedResponse, RequestOutline, RunEvent, StartResult } from '../ipc/contract';
+import { errorMessage } from './errors';
 import { fileName } from './files';
 import { needsConfirmation, PRODUCTION_CONFIRMATION_KIND } from './guard';
 import { requestId } from './history';
@@ -12,7 +13,16 @@ import type { WorkspaceStore } from './workspace.svelte';
 export const SEND_ECHO_MS = 150;
 
 export type Confirmation =
-  | { kind: 'send'; environment: string; path: string; index: number; method: string; url: string }
+  | {
+      kind: 'send';
+      environment: string;
+      path: string;
+      index: number;
+      method: string;
+      url: string;
+      /** Values entered once for missing variables; sent with the confirmed request, never stored. */
+      onceValues?: Record<string, string>;
+    }
   | { kind: 'run'; environment: string; paths: string[]; methods: string[] };
 
 export class RunStore {
@@ -20,6 +30,8 @@ export class RunStore {
   confirmation = $state<Confirmation | null>(null);
   testing = $state(false);
   #lastSend: { path: string; index: number; at: number } | null = null;
+  /** Per file, the request whose last send was refused for missing variables. */
+  readonly #refused = new Map<string, number>();
 
   private readonly ipc: Ipc;
   private readonly tabs: TabsStore;
@@ -43,7 +55,8 @@ export class RunStore {
       return;
     }
     const request = tab.outline?.requests.find((r) => r.index === (index ?? tab.activeRequest));
-    if (!request || this.#isEcho(tab.path, request.index)) {
+    // A block with a syntax error is never sent; the editor points at the error instead.
+    if (!request || request.status === 'incomplete' || this.#isEcho(tab.path, request.index)) {
       return;
     }
     const environment = this.workspace.environment;
@@ -65,9 +78,10 @@ export class RunStore {
     return last !== null && last.path === path && last.index === index && now - last.at < SEND_ECHO_MS;
   }
 
-  #sendConfirmation(path: string, request: RequestOutline): Confirmation {
+  #sendConfirmation(path: string, request: RequestOutline, onceValues?: Record<string, string>): Confirmation {
     const environment = this.workspace.environmentName ?? '';
-    return { kind: 'send', environment, path, index: request.index, method: request.method, url: request.url };
+    const confirmation: Confirmation = { kind: 'send', environment, path, index: request.index, method: request.method, url: request.url };
+    return onceValues ? { ...confirmation, onceValues } : confirmation;
   }
 
   confirm(): void {
@@ -76,29 +90,79 @@ export class RunStore {
     if (pending?.kind === 'send') {
       const request = this.tabs.get(pending.path)?.outline?.requests.find((r) => r.index === pending.index);
       if (request) {
-        void this.#send(pending.path, request, true);
+        void this.#send(pending.path, request, true, pending.onceValues);
       }
     } else if (pending?.kind === 'run') {
       void this.#run(pending.paths, true);
     }
   }
 
+  /** Missing-variable action "Use once": sends the refused request again with `values` for this send only. */
+  async sendOnce(path: string, values: Record<string, string>): Promise<void> {
+    await this.#resend(path, values);
+  }
+
+  /** Missing-variable action "Save": writes `values` into the private env file of the environment, then sends again. */
+  async savePrivate(path: string, values: Record<string, string>): Promise<void> {
+    const environment = this.workspace.environmentName;
+    if (environment === null || this.#refusedRequest(path) === null) {
+      return;
+    }
+    let file: string | null = null;
+    try {
+      for (const [name, value] of Object.entries(values)) {
+        ({ file } = await this.ipc.savePrivateVariable({ path, environment, name, value }));
+      }
+    } catch (error) {
+      this.toasts.show({ tone: 'warn', title: t('missing.save.failed'), message: errorMessage(error), actions: [] });
+      return;
+    }
+    if (file !== null) {
+      this.toasts.show({ tone: 'info', title: t('missing.saved', { file }), actions: [] });
+    }
+    await this.#resend(path);
+  }
+
+  async #resend(path: string, onceValues?: Record<string, string>): Promise<void> {
+    const request = this.#refusedRequest(path);
+    if (!request || request.status === 'incomplete' || this.confirmation) {
+      return;
+    }
+    const environment = this.workspace.environment;
+    if (environment && needsConfirmation(request.method, environment.production)) {
+      this.confirmation = this.#sendConfirmation(path, request, onceValues);
+      return;
+    }
+    await this.#send(path, request, false, onceValues);
+  }
+
+  #refusedRequest(path: string): RequestOutline | null {
+    const index = this.#refused.get(path);
+    return this.tabs.get(path)?.outline?.requests.find((r) => r.index === index) ?? null;
+  }
+
   dismissConfirmation(): void {
     this.confirmation = null;
   }
 
-  async #send(path: string, request: RequestOutline, confirmed: boolean): Promise<void> {
+  async #send(path: string, request: RequestOutline, confirmed: boolean, onceValues?: Record<string, string>): Promise<void> {
     const tab = this.tabs.get(path);
     if (!tab) {
       return;
     }
+    this.#refused.delete(path);
     const { method, url } = request;
-    this.tabs.update(path, { response: { kind: 'sending', method, url, startedAt: Date.now() }, position: null });
+    this.tabs.update(path, { response: { kind: 'sending', method, url, startedAt: Date.now(), phase: null }, position: null });
     let runId: string | null = null;
     let received: ReceivedResponse | null = null;
     let finishedId: string | null = null;
     const onEvent = (event: RunEvent): void => {
-      if (event.type === 'responseReceived') {
+      if (event.type === 'requestPhase') {
+        const current = this.tabs.get(path)?.response;
+        if (current?.kind === 'sending') {
+          this.tabs.update(path, { response: { ...current, phase: event.phase } });
+        }
+      } else if (event.type === 'responseReceived') {
         received = event.response;
       } else if (event.type === 'requestFinished') {
         const result = event.result;
@@ -106,9 +170,10 @@ export class RunStore {
         if (result.error) {
           this.onError(result.error.kind);
         }
-        const bodyUrl = received && runId ? this.ipc.bodyUrl({ runId, requestId: result.id }) : null;
+        const bodySource = received && runId ? { runId, requestId: result.id } : null;
+        const bodyUrl = bodySource ? this.ipc.bodyUrl(bodySource) : null;
         const shown = { method: result.request?.method ?? method, url: result.request?.url ?? url };
-        this.tabs.update(path, { response: { kind: 'done', ...shown, response: received, result, bodyUrl } });
+        this.tabs.update(path, { response: { kind: 'done', ...shown, response: received, result, bodyUrl, bodySource } });
         finishedId = result.id;
       } else if (event.type === 'runFinished') {
         this.tabs.update(path, { runId: null });
@@ -120,7 +185,7 @@ export class RunStore {
     };
     const environment = this.workspace.environmentName;
     const started = await this.ipc.send(
-      { path, index: request.index, text: tab.text, environment, confirmedProduction: confirmed },
+      { path, index: request.index, text: tab.text, environment, confirmedProduction: confirmed, ...(onceValues ? { onceValues } : {}) },
       onEvent,
     );
     if (started.started) {
@@ -130,10 +195,13 @@ export class RunStore {
     }
     if (started.error.kind === PRODUCTION_CONFIRMATION_KIND) {
       this.tabs.update(path, { response: { kind: 'idle' } });
-      this.confirmation = this.#sendConfirmation(path, request);
+      this.confirmation = this.#sendConfirmation(path, request, onceValues);
       return;
     }
     this.onError(started.error.kind);
+    if (started.error.missingVariables?.length) {
+      this.#refused.set(path, request.index);
+    }
     this.tabs.update(path, { response: { kind: 'refused', error: started.error } });
   }
 
@@ -141,8 +209,8 @@ export class RunStore {
   #patchBodyUrl(path: string, runId: string): void {
     const response = this.tabs.get(path)?.response;
     if (response?.kind === 'done' && response.response && !response.bodyUrl) {
-      const bodyUrl = this.ipc.bodyUrl({ runId, requestId: response.result.id });
-      this.tabs.update(path, { response: { ...response, bodyUrl } });
+      const bodySource = { runId, requestId: response.result.id };
+      this.tabs.update(path, { response: { ...response, bodyUrl: this.ipc.bodyUrl(bodySource), bodySource } });
     }
     const finished = response?.kind === 'done' || response?.kind === 'refused';
     this.tabs.update(path, { runId: finished ? null : runId });

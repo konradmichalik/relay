@@ -2,6 +2,7 @@
 // Tauri client's behaviour: the same event order, the production guard, missing variables before
 // sending, globals that persist across sends, `@no-log`, history oldest first.
 import type {
+  BodySource,
   CurlImport,
   ExternalChange,
   FileOutline,
@@ -10,6 +11,7 @@ import type {
   HttpFile,
   Ipc,
   OpenedFile,
+  PrivateVariable,
   RequestResult,
   RunEvent,
   RunPaths,
@@ -25,7 +27,7 @@ import type {
 } from './contract';
 import { MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
-import { type MockBody, type MockSession, type MockStep, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
+import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
 
 const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
@@ -55,6 +57,8 @@ export class MockIpc implements Ipc {
   private readonly runBodies = new Map<string, MockBody>();
   private readonly historyBodies = new Map<string, MockBody>();
   private readonly historyEntries = new Map<string, HistoryEntry[]>();
+  /** Values written by `savePrivateVariable`, per environment. */
+  private readonly savedPrivate = new Map<string, Record<string, string>>();
   private readonly cancelled = new Set<string>();
   private readonly workspaceListeners = new Set<(event: WorkspaceEvent) => void>();
   private readonly lastRun = new Map<string, 'passed' | 'failed'>();
@@ -121,12 +125,13 @@ export class MockIpc implements Ipc {
     const step: MockStep = { planned: { id: plannedId(this.relative(request.path), target), file: this.relative(request.path), line: target.line, name: target.name }, request: target };
     const refused = this.guard([step], request.environment, request.confirmedProduction);
     if (refused) return refused;
-    const missing = missingVariables(target, this.env(request.environment), this.session);
+    const env = { ...this.env(request.environment), ...request.onceValues };
+    const missing = missingVariables(target, env, this.session);
     if (missing.length > 0) {
       const message = `${missing.length === 1 ? 'variable' : 'variables'} ${missing.map((name) => `\`${name}\``).join(', ')} not defined in environment "${request.environment ?? 'no environment'}"`;
       return { started: false, error: { kind: 'resolve.missing_variable', message, missingVariables: missing } };
     }
-    return this.start([step], request.environment, onEvent);
+    return this.start([step], request.environment, onEvent, request.onceValues);
   }
 
   async run(request: RunPaths, onEvent: (event: RunEvent) => void): Promise<StartResult> {
@@ -200,6 +205,19 @@ export class MockIpc implements Ipc {
     return { path, relative, readOnly: false, outsideRoot: false, requestCount: 0, lastRun: 'notRun' };
   }
 
+  async savePrivateVariable(variable: PrivateVariable): Promise<{ file: string }> {
+    this.savedPrivate.set(variable.environment, { ...this.savedPrivate.get(variable.environment), [variable.name]: variable.value });
+    return { file: 'http-client.private.env.json' };
+  }
+
+  async exampleWorkspace(): Promise<string> {
+    return MOCK_ROOT;
+  }
+
+  async saveBody(_source: BodySource, suggestedName: string): Promise<string | null> {
+    return `/Users/mock/Downloads/${suggestedName}`;
+  }
+
   async onOpenRequest(listener: (path: string) => void): Promise<() => void> {
     this.openListeners.add(listener);
     return () => this.openListeners.delete(listener);
@@ -229,34 +247,45 @@ export class MockIpc implements Ipc {
     return { started: false, error: { kind: 'usage.production_confirmation_required', message, writingMethods } };
   }
 
-  private start(steps: MockStep[], environment: string | null, onEvent: (event: RunEvent) => void): StartResult {
+  private start(steps: MockStep[], environment: string | null, onEvent: (event: RunEvent) => void, onceValues: Record<string, string> = {}): StartResult {
     this.runCounter += 1;
     const runId = `mock-run-${this.runCounter}`;
-    void this.execute(runId, steps, environment, onEvent);
+    void this.execute(runId, steps, environment, onEvent, onceValues);
     return { started: true, runId };
   }
 
-  private async execute(runId: string, steps: MockStep[], environment: string | null, onEvent: (event: RunEvent) => void): Promise<void> {
+  private async execute(
+    runId: string,
+    steps: MockStep[],
+    environment: string | null,
+    onEvent: (event: RunEvent) => void,
+    onceValues: Record<string, string>,
+  ): Promise<void> {
     const startedAt = Date.now();
-    const env = this.env(environment);
+    const env = { ...this.env(environment), ...onceValues };
     const results: RequestResult[] = [];
     await sleep(0);
     onEvent({ type: 'runStarted', requests: steps.map((step) => step.planned) });
     for (const step of steps) {
       if (this.cancelled.has(runId)) break;
       onEvent({ type: 'requestStarted', request: step.planned });
-      await sleep(this.stepDelayMs);
+      // Phases as the engine reports them; the mock has no TLS and no measurable download.
+      onEvent({ type: 'requestPhase', id: step.planned.id, phase: 'connect' });
+      await sleep(this.stepDelayMs / 2);
+      onEvent({ type: 'requestPhase', id: step.planned.id, phase: 'first_byte' });
+      await sleep(this.stepDelayMs / 2);
       const outcome = simulate(step, env, this.session);
       if (outcome.body) this.runBodies.set(`${runId}\n${outcome.result.id}`, outcome.body);
       for (const event of stepEvents(outcome)) onEvent(event);
       results.push(outcome.result);
-      this.record(step, outcome.result, outcome.body, outcome.response?.headers ?? [], environment);
+      this.record(step, outcome, environment);
     }
     this.cancelled.delete(runId);
     onEvent({ type: 'runFinished', summary: summary(results, environment, MOCK_ROOT, startedAt) });
   }
 
-  private record(step: MockStep, result: RequestResult, body: MockBody | null, headers: [string, string][], environment: string | null): void {
+  private record(step: MockStep, outcome: StepOutcome, environment: string | null): void {
+    const { result, body } = outcome;
     if (result.request === null || step.request.noLog) return;
     const entry: HistoryEntry = {
       id: `mock-entry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -267,10 +296,11 @@ export class MockIpc implements Ipc {
       status: result.response?.status ?? null,
       durationMs: result.response?.durationMs ?? null,
       sizeBytes: result.response?.sizeBytes ?? null,
-      headers,
+      headers: outcome.response?.headers ?? [],
       bodyTruncated: false,
       checks: result.checks,
-      error: result.error ? { kind: result.error.kind, message: result.error.message } : null,
+      error: result.error,
+      redirects: outcome.response?.redirects ?? [],
     };
     this.historyEntries.set(result.id, [...(this.historyEntries.get(result.id) ?? []), entry].slice(-50));
     if (body) this.historyBodies.set(entry.id, body);
@@ -285,7 +315,7 @@ export class MockIpc implements Ipc {
   }
 
   private env(environment: string | null): Record<string, string> {
-    return environment === null ? {} : (MOCK_ENVIRONMENTS[environment] ?? {});
+    return environment === null ? {} : { ...MOCK_ENVIRONMENTS[environment], ...this.savedPrivate.get(environment) };
   }
 
   private diskText(path: string): string {

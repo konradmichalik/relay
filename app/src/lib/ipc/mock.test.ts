@@ -26,20 +26,20 @@ async function send(ipc: MockIpc, path: string, name: string, environment: strin
 describe('mock ipc', () => {
   it('reports a passing request in the core order', async () => {
     const { types, events } = await send(new MockIpc({ stepDelayMs: 0 }), CATALOG, 'List books');
-    expect(types).toEqual(['runStarted', 'requestStarted', 'responseReceived', 'checkResult', 'requestFinished', 'runFinished']);
+    expect(types).toEqual(['runStarted', 'requestStarted', 'requestPhase', 'requestPhase', 'responseReceived', 'checkResult', 'requestFinished', 'runFinished']);
     expect(events[0]).toMatchObject({ requests: [{ id: 'catalog.http#List books', file: 'catalog.http' }] });
   });
 
   it('reports a failing check before the result', async () => {
     const { events } = await send(new MockIpc({ stepDelayMs: 0 }), CATALOG, 'Missing book');
-    expect(events[3]).toMatchObject({ type: 'checkResult', check: { status: 'failed' } });
-    expect(events[4]).toMatchObject({ type: 'requestFinished', result: { response: { status: 404 } } });
+    expect(events[5]).toMatchObject({ type: 'checkResult', check: { status: 'failed' } });
+    expect(events[6]).toMatchObject({ type: 'requestFinished', result: { response: { status: 404 } } });
   });
 
   it('finishes a transport error without a response', async () => {
     const { types, events } = await send(new MockIpc({ stepDelayMs: 0 }), SHELVES, 'Unreachable mirror');
-    expect(types).toEqual(['runStarted', 'requestStarted', 'requestFinished', 'runFinished']);
-    expect(events[2]).toMatchObject({ result: { error: { kind: 'transport.refused' } } });
+    expect(types).toEqual(['runStarted', 'requestStarted', 'requestPhase', 'requestPhase', 'requestFinished', 'runFinished']);
+    expect(events[4]).toMatchObject({ result: { error: { kind: 'transport.refused' } } });
   });
 
   it('refuses writing requests in production until confirmed', async () => {

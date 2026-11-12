@@ -102,12 +102,39 @@ export interface Timings {
   totalMs: number;
 }
 
+/** Where a response body is kept: a request of a live run, or a history entry. */
+export type BodySource = { runId: string; requestId: string } | { historyKey: string; entryId: string };
+
+/** One redirect the engine followed before the final response. */
+export interface Redirect {
+  status: number;
+  /** URL that answered with the redirect; masked like `request.url`. */
+  url: string;
+  /** Absolute URL the redirect pointed to, masked the same way; the last hop's is the final URL. */
+  location: string;
+}
+
+/** Phase of a request on the wire, as named in the core (`engine::Phase`). */
+export type TransportPhase = 'dns' | 'connect' | 'tls' | 'first_byte' | 'download';
+
 export interface ReceivedResponse {
   status: number;
   durationMs: number;
   sizeBytes: number;
   timings: Timings;
   headers: [string, string][];
+  /** Redirects followed before this response, in order; empty when there were none. */
+  redirects: Redirect[];
+}
+
+/** Error of one request; `kind` is a stable code from docs/output-schema.md. */
+export interface RequestError {
+  kind: string;
+  message: string;
+  /** `transport.*` errors: the phase the request was in, e.g. what hung on a timeout. */
+  phase?: TransportPhase;
+  /** `script.*` errors from a handler file (`> handler.js`): that file, relative to the workspace, and the line in it. */
+  location?: { file: string; line: number | null };
 }
 
 export interface Check {
@@ -128,12 +155,14 @@ export interface RequestResult {
   checks: Check[];
   globalsSet: string[];
   warnings: { kind: string; message: string; line: number }[];
-  error: { kind: string; message: string; location?: unknown } | null;
+  error: RequestError | null;
 }
 
 export type RunEvent =
   | { type: 'runStarted'; requests: PlannedRequest[] }
   | { type: 'requestStarted'; request: PlannedRequest }
+  /** The request entered a phase on the wire; arrives for each phase until the response or an error. */
+  | { type: 'requestPhase'; id: string; phase: TransportPhase }
   | { type: 'responseReceived'; id: string; response: ReceivedResponse }
   | { type: 'checkResult'; id: string; check: Check }
   | { type: 'globalSet'; id: string; name: string }
@@ -152,7 +181,9 @@ export interface HistoryEntry {
   headers: [string, string][];
   bodyTruncated: boolean;
   checks: Check[];
-  error: { kind: string; message: string } | null;
+  error: RequestError | null;
+  /** Redirects followed before this response; empty when there were none. */
+  redirects: Redirect[];
 }
 
 /** Oldest first: `entries[i]` is position `i + 1` of `entries.length`, the newest is `m / m`. */
@@ -171,6 +202,11 @@ export interface SendRequest {
   environment: string | null;
   /** The user confirmed a writing request in a production environment (⇧⌘↵). */
   confirmedProduction: boolean;
+  /**
+   * Values the user entered once for missing variables. They win over every other source for this
+   * send only, are masked like private values and are never stored.
+   */
+  onceValues?: Record<string, string>;
 }
 
 export interface RunPaths {
@@ -247,6 +283,15 @@ export interface WorkspaceSettings {
   productionPattern: string;
 }
 
+/** A value to write into the private env file (missing-variable action, concept §6.7). */
+export interface PrivateVariable {
+  /** The `.http` file the variable is missing in; the private env file next to the nearest public one is used. */
+  path: string;
+  environment: string;
+  name: string;
+  value: string;
+}
+
 export type CurlImport = { ok: true; text: string } | { ok: false; message: string };
 
 export interface Ipc {
@@ -266,7 +311,7 @@ export interface Ipc {
 
   history(key: string): Promise<History>;
   /** URL for a response body, served by the `relay-body://` protocol. */
-  bodyUrl(source: { runId: string; requestId: string } | { historyKey: string; entryId: string }): string;
+  bodyUrl(source: BodySource): string;
 
   onWorkspaceEvent(listener: (event: WorkspaceEvent) => void): Promise<() => void>;
   onMenu(listener: (commandId: string) => void): Promise<() => void>;
@@ -284,6 +329,16 @@ export interface Ipc {
   importCurl(command: string): Promise<CurlImport>;
   /** Creates an empty `.http` file inside the open folder; rejects when it exists or is outside. */
   createFile(relativePath: string): Promise<HttpFile>;
+  /**
+   * Writes `name: value` into `environment` of `http-client.private.env.json` (created next to the
+   * nearest public env file, or at the workspace root, when missing) and resolves with the file,
+   * relative to the workspace. Rejects with `resolve.path_outside_workspace`, `usage.invalid_variable_name`, `usage.invalid_env_file`, `usage.unwritable_file` or an `io.*` kind.
+   */
+  savePrivateVariable(variable: PrivateVariable): Promise<{ file: string }>;
+  /** Copies the bundled example workspace into app data (once) and resolves with its absolute path. */
+  exampleWorkspace(): Promise<string>;
+  /** Writes a response body to a path the user picks in a save dialog; `null` when cancelled. */
+  saveBody(source: BodySource, suggestedName: string): Promise<string | null>;
   /** `relay open <path>` / `relay://open?path=…` asked this app to open a folder or file. */
   onOpenRequest(listener: (path: string) => void): Promise<() => void>;
 }

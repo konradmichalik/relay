@@ -4,6 +4,7 @@
   import Editor from './lib/editor/Editor.svelte';
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
+  import type { BodySource } from './lib/ipc/contract';
   import ResponsePanel from './lib/response/ResponsePanel.svelte';
   import { listenForDrops } from './lib/platform';
   import EmptyFolder from './lib/shell/EmptyFolder.svelte';
@@ -19,6 +20,7 @@
   import TrustBanner from './lib/shell/TrustBanner.svelte';
   import Welcome from './lib/shell/Welcome.svelte';
   import { AppState } from './lib/state/app.svelte';
+  import { errorMessage } from './lib/state/errors';
   import { applyTextSize } from './lib/state/appearance';
   import { guardKeyAction } from './lib/state/guard';
   import { shortcutFor } from './lib/state/keys';
@@ -130,6 +132,15 @@
     }
   }
 
+  async function saveBody(source: BodySource, suggestedName: string): Promise<void> {
+    try {
+      const saved = await ipc.saveBody(source, suggestedName);
+      if (saved !== null) app.toasts.show({ tone: 'info', title: t('response.save.done'), message: saved, actions: [] });
+    } catch (error) {
+      app.toasts.show({ tone: 'warn', title: t('response.save.failed'), message: errorMessage(error), actions: [] });
+    }
+  }
+
   function historyBodyUrl(entryId: string): string {
     const key = active?.history?.key ?? '';
     return ipc.bodyUrl({ historyKey: key, entryId });
@@ -188,6 +199,7 @@
           recent={app.workspace.recent}
           onOpen={() => void app.openFolder()}
           onOpenRecent={(root) => void app.openFolder(root)}
+          onOpenExample={() => void app.openExample()}
           {dropEnabled}
           {dropActive}
         />
@@ -203,7 +215,11 @@
           onCloseToTheRight={(path) => app.tabs.closeToTheRight(path)}
         />
         {#if workspace.files.length === 0}
-          <EmptyFolder onCreate={(name) => app.createFile(name)} onCurl={(command, name) => app.createFromCurl(command, name)} />
+          <EmptyFolder
+            onCreate={(name) => app.createFile(name)}
+            onCurl={(command, name) => app.createFromCurl(command, name)}
+            onOpenExample={() => void app.openExample()}
+          />
         {:else if active?.loaded}
           {#key active.path}
             <Editor
@@ -258,6 +274,12 @@
             onNavigate={(position) => app.tabs.update(active.path, { position })}
             onCancel={() => void app.runs.cancel()}
             {historyBodyUrl}
+            onSaveBody={(source, name) => void saveBody(source, name)}
+            missing={{
+              environment: app.workspace.environmentName,
+              onUseOnce: (values) => void app.runs.sendOnce(active.path, values),
+              onSave: (values) => app.runs.savePrivate(active.path, values),
+            }}
           />
         {:else if !app.runs.confirmation}
           <div class="pane-bar"></div>

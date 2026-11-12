@@ -52,6 +52,15 @@ export class AppState {
     }
   }
 
+  /** Empty folder and welcome action: opens the bundled example like any other folder. */
+  async openExample(): Promise<void> {
+    try {
+      await this.openFolder(await this.ipc.exampleWorkspace());
+    } catch (error) {
+      this.toasts.show({ tone: 'warn', title: t('example.failed'), message: errorMessage(error), actions: [] });
+    }
+  }
+
   /** `relay open <path>`: a folder opens as workspace, a file opens with its folder. Nothing is sent. */
   async handleOpenRequest(path: string): Promise<void> {
     const target = openTarget(path, this.workspace.workspace?.root ?? null);

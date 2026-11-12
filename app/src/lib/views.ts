@@ -1,11 +1,12 @@
 // Props shared between the shell (state, App.svelte) and the editor and response components, so
 // they can be built in parallel. Data shapes come from ipc/contract.ts.
-import type { FileOutline, History, ReceivedResponse, RequestResult, StartError } from './ipc/contract';
+import type { BodySource, FileOutline, History, ReceivedResponse, RequestResult, StartError, TransportPhase } from './ipc/contract';
 
 /** What the response panel shows for the request the user last sent from the active tab. */
 export type ResponseState =
   | { kind: 'idle' }
-  | { kind: 'sending'; method: string; url: string; startedAt: number }
+  /** `phase` is the last `requestPhase` event, `null` before the first one. */
+  | { kind: 'sending'; method: string; url: string; startedAt: number; phase: TransportPhase | null }
   | {
       kind: 'done';
       method: string;
@@ -15,6 +16,8 @@ export type ResponseState =
       result: RequestResult;
       /** `relay-body://` URL of the body, `null` without a response. */
       bodyUrl: string | null;
+      /** Where the body is kept, for saving it; `null` without a response. */
+      bodySource: BodySource | null;
     }
   | { kind: 'refused'; error: StartError };
 
@@ -50,4 +53,17 @@ export interface ResponsePanelProps {
   onCancel: () => void;
   /** Builds the body URL of a history entry. */
   historyBodyUrl: (entryId: string) => string;
+  /** Save the body shown, through the native save dialog. */
+  onSaveBody: (source: BodySource, suggestedName: string) => void;
+  /** Actions of a send refused for missing variables (concept §6.7); without them only the names show. */
+  missing?: MissingVariableActions;
+}
+
+export interface MissingVariableActions {
+  /** The selected environment; saving to the private env file needs one. */
+  environment: string | null;
+  /** Sends the refused request again with these values for this send only. */
+  onUseOnce: (values: Record<string, string>) => void;
+  /** Saves the values to the private env file, then sends again. */
+  onSave: (values: Record<string, string>) => Promise<void>;
 }

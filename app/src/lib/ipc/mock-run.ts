@@ -2,7 +2,7 @@
 // (`crates/relay-core/src/runner/events.rs`, asserted in `tests/runner_events.rs`): `runStarted`,
 // then per request `requestStarted`, `responseReceived` (only with a response), `checkResult` per
 // check, `globalSet` per name, `requestFinished`; `runFinished` always ends the run.
-import type { Check, PlannedRequest, ReceivedResponse, RequestResult, RunEvent } from './contract';
+import type { Check, PlannedRequest, ReceivedResponse, Redirect, RequestError, RequestResult, RunEvent } from './contract';
 import type { MockRequest } from './mock-outline';
 
 export interface MockStep {
@@ -63,6 +63,23 @@ function responseFor(method: string, url: string): { status: number; body: MockB
   return { status, body: { contentType: 'application/json', data: JSON.stringify(payload, null, 2), base64: false } };
 }
 
+/** Transport errors picked by a word in the URL, so the error states can be seen in the browser. */
+function transportFailure(url: string): RequestError | null {
+  const host = new URL(url).host;
+  if (url.includes('unreachable')) return { kind: 'transport.refused', message: `connection refused: ${host}` };
+  if (url.includes('timeout')) return { kind: 'transport.timeout', message: `no response from ${host} within 60 s`, phase: 'first_byte' };
+  if (url.includes('tls')) return { kind: 'transport.tls', message: `TLS handshake with ${host} failed: protocol version` };
+  return null;
+}
+
+function redirectsFor(url: string): Redirect[] {
+  if (!url.includes('redirect')) return [];
+  return [
+    { status: 302, url, location: url.replace('/redirect', '/redirected') },
+    { status: 301, url: url.replace('/redirect', '/redirected'), location: url.replace('/redirect', '/final') },
+  ];
+}
+
 const MOCK_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -87,8 +104,8 @@ export function simulate(step: MockStep, env: Record<string, string>, session: M
   }
   const url = substitute(step.request.url, env, session);
   const request = { method: step.request.method, url };
-  if (url.includes('unreachable')) {
-    const error = { kind: 'transport.refused', message: `connection refused: ${new URL(url).host}` };
+  const error = transportFailure(url);
+  if (error) {
     return { result: { ...result, request, error }, response: null, body: null };
   }
   const { status, body } = responseFor(request.method, url);
@@ -103,6 +120,7 @@ export function simulate(step: MockStep, env: Record<string, string>, session: M
       ['content-type', body.contentType],
       ['content-length', String(sizeBytes)],
     ],
+    redirects: redirectsFor(url),
   };
   const checks: Check[] = testNames(step.request.block).map((name) =>
     status < 400
