@@ -15,6 +15,7 @@ mod files;
 mod i18n;
 mod launch;
 mod menu;
+mod network;
 mod run_command;
 mod settings;
 mod spec_state;
@@ -60,6 +61,8 @@ fn main() {
             commands::app::app_info,
             commands::app::app_settings,
             commands::app::save_app_settings,
+            commands::app::network_settings,
+            commands::app::save_network_settings,
             commands::app::set_recent_folders,
             commands::app::open_link,
             commands::updates::update_status,

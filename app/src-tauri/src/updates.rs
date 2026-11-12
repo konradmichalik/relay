@@ -156,6 +156,7 @@ pub async fn fetch_newest(running: &Version) -> Result<Option<Version>, String> 
             connection_timeout: PHASE_TIMEOUT,
             read_timeout: PHASE_TIMEOUT,
             use_cookie_jar: false,
+            ..RequestOptions::default()
         },
     };
     let response = tokio::time::timeout(TOTAL_TIMEOUT, engine.send(&request))

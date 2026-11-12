@@ -170,7 +170,7 @@ impl TokenCache {
             });
         }
         let masker = Masker::new(&settings.secrets);
-        let issued = token::fetch(engine, id, &grant, &masker)
+        let issued = token::fetch(engine, id, &grant, &ctx.request_defaults, &masker)
             .await
             .map_err(|message| {
                 vec![Diagnostic::error(DiagnosticKind::AuthFailed, span, message)]

@@ -333,6 +333,24 @@ export interface AppSettings {
   checkForUpdates: boolean;
 }
 
+/** Where requests go: the `*_PROXY` variables the app was started with, direct, or one proxy. */
+export type ProxyMode = 'environment' | 'none' | 'manual';
+
+/** Settings › Network, app-wide in `app.json`; the request's directives still win. */
+export interface NetworkSettings {
+  /** DNS, TCP and TLS together, 1 to 86 400 000 ms (default 60 000). */
+  connectTimeoutMs: number;
+  /** Waiting for the first byte and for the rest of the body, same range and default. */
+  readTimeoutMs: number;
+  /** Redirects followed before `transport.too_many_redirects`, 0 to 100 (default 10). */
+  maxRedirects: number;
+  proxy: ProxyMode;
+  /** `http://host:port`, used when `proxy` is `manual`; credentials are refused. */
+  proxyUrl: string;
+  /** Hosts the manual proxy is not used for, comma-separated as in `NO_PROXY`. */
+  noProxy: string;
+}
+
 /** The last known result of the update check; `checkedAt` is milliseconds since the epoch. */
 export type UpdateStatus =
   | { kind: 'off' }
@@ -436,6 +454,14 @@ export interface Ipc extends SpecIpc {
   appSettings(): Promise<AppSettings>;
   /** Stores app-wide settings and rebuilds the native menu in the chosen language. */
   saveAppSettings(settings: AppSettings): Promise<void>;
+  /** Settings › Network as stored, the defaults when nothing is stored. */
+  networkSettings(): Promise<NetworkSettings>;
+  /**
+   * Stores Settings › Network for the next run and send. Rejects with
+   * `usage.invalid_connect_timeout`, `usage.invalid_read_timeout`, `usage.invalid_max_redirects`
+   * or `usage.invalid_proxy` (also for a proxy URL with credentials).
+   */
+  saveNetworkSettings(settings: NetworkSettings): Promise<void>;
   appInfo(): Promise<AppInfo>;
   /** The stored result of the update check; sends nothing. */
   updateStatus(): Promise<UpdateStatus>;

@@ -128,7 +128,7 @@ use serde_json::Value;
 use crate::auth::AuthToken;
 use crate::diagnostic::Diagnostic;
 use crate::env::{EnvSet, ValueSource};
-use crate::exchange::ResolvedRequest;
+use crate::exchange::{RequestOptions, ResolvedRequest};
 use crate::span::Span;
 
 pub use explain::{Explanation, explain, explain_environment};
@@ -160,6 +160,8 @@ pub struct ResolveContext {
     pub request_variables: BTreeMap<String, Value>,
     /// Dynamic values to reuse instead of drawing new ones, from [`RequestView::dynamic`].
     pub pinned_dynamic: BTreeMap<DynamicKey, String>,
+    /// Network settings of the run; the request's directives override them.
+    pub request_defaults: RequestOptions,
 }
 
 /// One `{{$…}}` lookup: the byte offset of its reference and how many dynamic lookups that
@@ -188,6 +190,7 @@ impl ResolveContext {
             auth_tokens: BTreeMap::new(),
             request_variables: BTreeMap::new(),
             pinned_dynamic: BTreeMap::new(),
+            request_defaults: RequestOptions::default(),
         }
     }
 }

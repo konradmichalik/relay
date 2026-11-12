@@ -1,5 +1,6 @@
 mod commands;
 mod log;
+mod network;
 mod output;
 mod report_file;
 mod run;

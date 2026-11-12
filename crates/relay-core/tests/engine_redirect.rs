@@ -67,6 +67,28 @@ async fn stops_after_ten_redirects() {
     assert_eq!(error.kind.code(), "transport.too_many_redirects");
 }
 
+#[tokio::test]
+async fn stops_at_the_redirect_limit_of_the_request() {
+    let base = redirect_loop_server().await;
+    let mut req = request("GET", &format!("{base}/loop"));
+    req.options.max_redirects = 2;
+    let error = send(&req).await.expect_err("too many");
+    assert_eq!(error.kind.code(), "transport.too_many_redirects");
+    assert!(
+        error.message.starts_with("more than 2 redirects"),
+        "{}",
+        error.message
+    );
+
+    req.options.max_redirects = 0;
+    let error = send(&req).await.expect_err("none allowed");
+    assert!(
+        error.message.starts_with("more than 0 redirects"),
+        "{}",
+        error.message
+    );
+}
+
 async fn redirect_loop_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("addr");

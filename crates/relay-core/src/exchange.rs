@@ -2,9 +2,12 @@
 //! [`ResolvedRequest`], the engine turns it into a [`Response`], and the
 //! script runtime reads both.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::engine::{MAX_REDIRECTS, ProxyConfig};
 
 /// A request with every variable substituted, ready to be sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,7 +21,7 @@ pub struct ResolvedRequest {
     pub options: RequestOptions,
 }
 
-/// Per-request behaviour taken from directives.
+/// Per-request behaviour: the run's network settings, overridden by the request's directives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestOptions {
     pub follow_redirects: bool,
@@ -27,16 +30,23 @@ pub struct RequestOptions {
     /// Store `Set-Cookie` of this response in the run's jar; `# @no-cookie-jar` turns it off.
     /// Matching cookies are sent either way, as in `ijhttp` 2025.2.
     pub use_cookie_jar: bool,
+    /// Redirects followed before `transport.too_many_redirects`.
+    pub max_redirects: usize,
+    /// Replaces the engine's proxy configuration (read from the environment) when set.
+    pub proxy: Option<Arc<ProxyConfig>>,
 }
 
 impl Default for RequestOptions {
-    /// Defaults as in the `IntelliJ` HTTP Client: redirects on, 60 s timeouts, cookie jar on.
+    /// Defaults as in the `IntelliJ` HTTP Client: redirects on, 60 s timeouts, cookie jar on;
+    /// up to [`MAX_REDIRECTS`] redirects and the engine's proxy.
     fn default() -> Self {
         Self {
             follow_redirects: true,
             connection_timeout: Duration::from_secs(60),
             read_timeout: Duration::from_secs(60),
             use_cookie_jar: true,
+            max_redirects: MAX_REDIRECTS,
+            proxy: None,
         }
     }
 }

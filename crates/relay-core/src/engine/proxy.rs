@@ -1,8 +1,8 @@
 //! Proxy selection from `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` (each also in
 //! lowercase, which wins). Only `http://` proxies are supported: plain-http targets are sent to
 //! the proxy in absolute form, https targets through a `CONNECT` tunnel. `user:pass@` in the
-//! proxy URL becomes `Proxy-Authorization: Basic`. macOS system proxy settings are not read
-//! (the app takes them in M2).
+//! proxy URL becomes `Proxy-Authorization: Basic`. A manual proxy ([`ProxyConfig::manual`],
+//! `--proxy`) serves both schemes. macOS system proxy settings are not read.
 
 use std::fmt::Write as _;
 use std::str::FromStr;
@@ -63,22 +63,41 @@ impl ProxyConfig {
         let pick = |names: [&str; 2]| {
             first(&names)
                 .or_else(|| first(&all))
-                .map(|url| parse_proxy(&url))
+                .map(|url| parse_proxy(&url, "invalid proxy URL in the environment"))
                 .transpose()
         };
         let no_proxy = first(&["no_proxy", "NO_PROXY"])
-            .map(|list| {
-                list.split(',')
-                    .map(|entry| normalise_host(entry.trim()))
-                    .filter(|entry| !entry.is_empty())
-                    .collect()
-            })
+            .map(|list| bypass_list(&list))
             .unwrap_or_default();
         Ok(Self {
             http: pick(["http_proxy", "HTTP_PROXY"])?,
             https: pick(["https_proxy", "HTTPS_PROXY"])?,
             no_proxy,
         })
+    }
+
+    /// One proxy for http and https targets, bypassed for the hosts in the comma-separated
+    /// `no_proxy` list (same rules as `NO_PROXY`).
+    ///
+    /// # Errors
+    ///
+    /// `transport.proxy` when `url` cannot be used; the message does not quote it.
+    pub fn manual(url: &str, no_proxy: &str) -> Result<Self, TransportError> {
+        let proxy = parse_proxy(url, "invalid proxy URL")?;
+        Ok(Self {
+            http: Some(proxy.clone()),
+            https: Some(proxy),
+            no_proxy: bypass_list(no_proxy),
+        })
+    }
+
+    /// The same proxies with the comma-separated `no_proxy` list instead of the current one.
+    #[must_use]
+    pub fn with_no_proxy(self, no_proxy: &str) -> Self {
+        Self {
+            no_proxy: bypass_list(no_proxy),
+            ..self
+        }
     }
 
     pub(crate) fn for_target(&self, target: &Target) -> Option<&Proxy> {
@@ -101,6 +120,13 @@ impl ProxyConfig {
     }
 }
 
+fn bypass_list(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(|entry| normalise_host(entry.trim()))
+        .filter(|entry| !entry.is_empty())
+        .collect()
+}
+
 /// Lowercase, without IPv6 brackets, a leading `*.` or `.`, or a trailing dot.
 fn normalise_host(host: &str) -> String {
     let host = host.trim_start_matches('[').trim_end_matches(']');
@@ -112,14 +138,10 @@ fn normalise_host(host: &str) -> String {
 }
 
 /// The proxy URL is never quoted in errors: it may carry credentials.
-fn invalid(reason: &str) -> TransportError {
-    TransportError::new(
-        TransportErrorKind::Proxy,
-        format!("invalid proxy URL in the environment: {reason}"),
-    )
-}
-
-fn parse_proxy(url: &str) -> Result<Proxy, TransportError> {
+fn parse_proxy(url: &str, context: &str) -> Result<Proxy, TransportError> {
+    let invalid = |reason: &str| {
+        TransportError::new(TransportErrorKind::Proxy, format!("{context}: {reason}"))
+    };
     let url = url.trim();
     let rest = match url.split_once("://") {
         None => url,
@@ -286,6 +308,34 @@ mod tests {
             assert_eq!(error.kind, TransportErrorKind::Proxy);
             assert!(!error.message.contains("secret"), "{}", error.message);
         }
+    }
+
+    #[test]
+    fn a_manual_proxy_serves_both_schemes_and_honours_its_bypass_list() {
+        let config =
+            ProxyConfig::manual("http://p:3128", " localhost, .internal.test ").expect("manual");
+        assert_eq!(proxied(&config, "http://x/"), Some(("p".into(), 3128)));
+        assert_eq!(proxied(&config, "https://x/"), Some(("p".into(), 3128)));
+        assert_eq!(proxied(&config, "http://localhost/"), None);
+        assert_eq!(proxied(&config, "https://a.internal.test/"), None);
+    }
+
+    #[test]
+    fn an_invalid_manual_proxy_names_the_reason_but_not_the_url() {
+        let error = ProxyConfig::manual("socks5://u:secret@h:1", "").expect_err("socks");
+        assert_eq!(error.kind, TransportErrorKind::Proxy);
+        assert_eq!(
+            error.message,
+            "invalid proxy URL: only http:// proxies are supported"
+        );
+    }
+
+    #[test]
+    fn a_bypass_list_replaces_the_one_from_the_environment() {
+        let config =
+            config(&[("HTTP_PROXY", "p:1"), ("NO_PROXY", "a.test")]).with_no_proxy("b.test");
+        assert!(proxied(&config, "http://a.test/").is_some());
+        assert_eq!(proxied(&config, "http://b.test/"), None);
     }
 
     #[test]

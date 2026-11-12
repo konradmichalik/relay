@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::{Args, ValueEnum};
+use relay_core::RequestOptions;
 use relay_core::engine::HttpEngine;
 use relay_core::report::{RunSummary, exit_code, to_json, to_junit};
 use relay_core::resolve::AllowEnv;
@@ -19,6 +20,7 @@ use relay_core::syntax::parse_file;
 
 use crate::commands::dialect_summary;
 use crate::log::LogLevel;
+use crate::network::NetworkArgs;
 use crate::output::View;
 use crate::style::Style;
 use crate::{EXIT_USAGE, output, report_file};
@@ -87,6 +89,8 @@ pub struct RunArgs {
     /// Log each request and response above its result: BASIC, HEADERS or VERBOSE.
     #[arg(short = 'L', long = "log-level", value_enum, ignore_case = true)]
     log_level: Option<LogLevel>,
+    #[command(flatten)]
+    network: NetworkArgs,
     /// Accepted for `ijhttp` scripts; relay has no progress bar.
     #[arg(long = "no-progress", hide = true)]
     _no_progress: bool,
@@ -105,6 +109,10 @@ fn parse_variable(raw: &str) -> Result<(String, String), String> {
 }
 
 pub fn execute(args: &RunArgs, style: Style) -> u8 {
+    let request_defaults = match args.network.request_defaults() {
+        Ok(defaults) => defaults,
+        Err(error) => return crate::commands::fail(error.kind, &error.message),
+    };
     let dialects = if args.json {
         String::new()
     } else {
@@ -117,7 +125,7 @@ pub fn execute(args: &RunArgs, style: Style) -> u8 {
         },
         None => None,
     };
-    match run(args, spec) {
+    match run(args, spec, request_defaults) {
         Ok(summary) => finish(args, &summary, &dialects, style),
         Err(error) => {
             eprintln!("relay: {error}");
@@ -138,7 +146,11 @@ fn exit_code_for(error: &RunError) -> u8 {
     }
 }
 
-fn run(args: &RunArgs, spec: Option<Arc<Spec>>) -> Result<RunSummary, RunError> {
+fn run(
+    args: &RunArgs,
+    spec: Option<Arc<Spec>>,
+    request_defaults: RequestOptions,
+) -> Result<RunSummary, RunError> {
     let files = collect_http_files(&args.paths)?;
     let workspace = workspace_root(args.paths.first().map_or(Path::new("."), PathBuf::as_path));
     let cancel = CancelToken::default();
@@ -148,6 +160,7 @@ fn run(args: &RunArgs, spec: Option<Arc<Spec>>) -> Result<RunSummary, RunError> 
             cancel: cancel.clone(),
             spec,
             spec_strict: args.spec_strict,
+            request_defaults,
             ..options(args, workspace)
         },
     );

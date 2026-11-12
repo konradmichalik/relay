@@ -361,6 +361,7 @@ async fn fetch(app: &AppHandle, url: &str) -> Result<Vec<u8>, CommandError> {
             connection_timeout: PHASE_TIMEOUT,
             read_timeout: PHASE_TIMEOUT,
             use_cookie_jar: false,
+            ..RequestOptions::default()
         },
     };
     let response = tokio::time::timeout(TOTAL_TIMEOUT, engine.send(&request))

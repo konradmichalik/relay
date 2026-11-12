@@ -9,6 +9,7 @@
   import SettingsAbout from './SettingsAbout.svelte';
   import SettingsAppearance from './SettingsAppearance.svelte';
   import SettingsGeneral from './SettingsGeneral.svelte';
+  import SettingsNetwork from './SettingsNetwork.svelte';
   import SettingsPrivacy from './SettingsPrivacy.svelte';
   import SettingsTerminal from './SettingsTerminal.svelte';
   import SettingsWorkspace from './SettingsWorkspace.svelte';
@@ -31,11 +32,11 @@
     askServer?: (() => Promise<void>) | null;
   } = $props();
 
-  // Concept §6.9 order; Terminal (M4-03) goes between Appearance and Privacy. No Network section:
-  // the engine has no timeout, redirect or proxy setting the app could pass yet.
+  // Concept §6.9 order; Terminal (M4-03) goes between Appearance and Privacy.
   const SECTIONS: [SettingsSection, MessageKey][] = [
     ['general', 'settings.general'],
     ['workspace', 'settings.workspace'],
+    ['network', 'settings.network'],
     ['appearance', 'settings.appearance'],
     ['terminal', 'settings.terminal'],
     ['privacy', 'settings.privacy'],
@@ -81,6 +82,8 @@
         <SettingsGeneral {settings} />
       {:else if settings.section === 'workspace'}
         <SettingsWorkspace {settings} {trust} {workspaceName} {specs} {askServer} />
+      {:else if settings.section === 'network'}
+        <SettingsNetwork network={settings.network} />
       {:else if settings.section === 'appearance'}
         <SettingsAppearance {settings} />
       {:else if settings.section === 'terminal'}

@@ -22,9 +22,10 @@ pub(super) async fn fetch<E: Engine>(
     engine: &E,
     id: &str,
     grant: &Grant,
+    options: &RequestOptions,
     masker: &Masker,
 ) -> Result<Issued, String> {
-    let request = token_request(grant)
+    let request = token_request(grant, options)
         .map_err(|message| masker.apply(&format!("`Token URL` of `{id}` is invalid: {message}")))?;
     let response = engine.send(&request).await.map_err(|error| {
         masker.apply(&format!(
@@ -36,7 +37,8 @@ pub(super) async fn fetch<E: Engine>(
     issued(id, &response)
 }
 
-fn token_request(grant: &Grant) -> Result<ResolvedRequest, String> {
+/// The run's network settings apply to token requests too.
+fn token_request(grant: &Grant, options: &RequestOptions) -> Result<ResolvedRequest, String> {
     let mut form = grant.fields.clone();
     form.extend(grant.scope.iter().map(|s| ("scope".to_owned(), s.clone())));
     let mut headers = vec![
@@ -69,7 +71,7 @@ fn token_request(grant: &Grant) -> Result<ResolvedRequest, String> {
         url: finalize_url(&grant.token_url, None, false)?,
         headers,
         body: Some(body.into_bytes()),
-        options: RequestOptions::default(),
+        options: options.clone(),
     })
 }
 

@@ -10,7 +10,8 @@
 //!   only through a private extension. Distinct names keep the given order; repeated names are
 //!   written together at the position of their first occurrence.
 //! - `Host` comes first and is taken from the URL unless the request has its own.
-//! - Redirects (301, 302, 303, 307, 308) are followed up to [`MAX_REDIRECTS`] times;
+//! - Redirects (301, 302, 303, 307, 308) are followed up to `max_redirects` times
+//!   ([`MAX_REDIRECTS`] by default);
 //!   `Authorization`, `Proxy-Authorization` and `Cookie` are dropped when a redirect leaves the
 //!   origin.
 //! - Cookies: [`Engine::send_with_jar`] reads from and stores into a [`CookieJar`] on every hop;
@@ -19,7 +20,8 @@
 //!   verification off.
 //! - `Authorization: Basic user password` is encoded and `Digest user password` answers a Digest
 //!   challenge (`auth.rs`).
-//! - Proxies come from the environment (`proxy.rs`), read once when the engine is built.
+//! - Proxies come from the environment (`proxy.rs`), read once when the engine is built; a
+//!   request's `options.proxy` replaces them (`--proxy`, `--no-proxy`, the app's settings).
 //! - [`Engine::send_observed`] reports each [`Phase`] a hop enters (DNS, connect, TLS, waiting
 //!   for the first byte, download), again for every redirect hop; the response lists the
 //!   redirects it followed.

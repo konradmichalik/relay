@@ -16,6 +16,7 @@ import type {
   HttpFile,
   IjhttpInfo,
   Ipc,
+  NetworkSettings,
   OpenedFile,
   PrivateVariable,
   RecentFolder,
@@ -37,7 +38,7 @@ import type {
   WorkspaceEvent,
   WorkspaceSettings,
 } from './contract';
-import { MOCK_APP_INFO, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_LATEST_APP_VERSION, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
+import { MOCK_APP_INFO, MOCK_DEFAULT_NETWORK, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_LATEST_APP_VERSION, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { mockInsertSchemaCheck } from './mock-specCheck';
@@ -90,6 +91,7 @@ export class MockIpc implements Ipc {
   private readonly openListeners = new Set<(path: string) => void>();
   private productionPattern = MOCK_DEFAULT_PRODUCTION_PATTERN;
   private storedAppSettings: AppSettings = { language: 'system', checkForUpdates: false };
+  private storedNetwork: NetworkSettings = { ...MOCK_DEFAULT_NETWORK };
   /** When the mock's update check last "ran"; it never touches the network. */
   private updateCheckedAt: number | null = null;
   /** What File › Open Recent would show; there is no native menu in the browser. */
@@ -265,6 +267,40 @@ export class MockIpc implements Ipc {
 
   async saveAppSettings(settings: AppSettings): Promise<void> {
     this.storedAppSettings = { ...settings };
+  }
+
+  async networkSettings(): Promise<NetworkSettings> {
+    return { ...this.storedNetwork };
+  }
+
+  /** The native side's checks, reduced to what the browser can tell; nothing is sent. */
+  async saveNetworkSettings(settings: NetworkSettings): Promise<void> {
+    const refuse = (kind: string, message: string) => Promise.reject({ kind, message });
+    const day = 24 * 60 * 60 * 1000;
+    const timeout = (value: number) => Number.isInteger(value) && value >= 1 && value <= day;
+    if (!timeout(settings.connectTimeoutMs)) {
+      return refuse('usage.invalid_connect_timeout', 'must be between 1 ms and 24 hours');
+    }
+    if (!timeout(settings.readTimeoutMs)) {
+      return refuse('usage.invalid_read_timeout', 'must be between 1 ms and 24 hours');
+    }
+    if (!Number.isInteger(settings.maxRedirects) || settings.maxRedirects < 0 || settings.maxRedirects > 100) {
+      return refuse('usage.invalid_max_redirects', 'must be between 0 and 100');
+    }
+    if (settings.proxy === 'manual') {
+      const url = settings.proxyUrl.trim();
+      const authority = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0];
+      if (authority.includes('@')) {
+        return refuse('usage.invalid_proxy', 'credentials are not stored; set HTTPS_PROXY with them and choose Environment');
+      }
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^http:\/\//i.test(url)) {
+        return refuse('usage.invalid_proxy', 'invalid proxy URL: only http:// proxies are supported');
+      }
+      if (authority === '') {
+        return refuse('usage.invalid_proxy', 'invalid proxy URL: invalid host');
+      }
+    }
+    this.storedNetwork = { ...settings };
   }
 
   async appInfo(): Promise<AppInfo> {

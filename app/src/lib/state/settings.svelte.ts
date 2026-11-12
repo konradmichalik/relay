@@ -1,15 +1,17 @@
 // The settings sheet (⌘,, concept §6.9), reduced to what works in this build. App-wide entries are
 // stored in the webview (the language also in `app.json` for the menu, the update check only
-// there); the production pattern belongs to the open folder. Trust lives in `TrustStore`.
+// there, Settings › Network only there); the production pattern belongs to the open folder.
+// Trust lives in `TrustStore`.
 import { readLanguage, saveLanguage, t } from '../i18n';
 import type { AppInfo, ExternalLink, Ipc, Language, UpdateStatus } from '../ipc/contract';
 import { setWindowTheme } from '../platform';
 import { readFont, readTextSize, readTheme, saveFont, saveTextSize, saveTheme, type Font, type TextSize, type Theme } from './appearance';
 import { errorMessage } from './errors';
 import { readLaunch, saveLaunch, type LaunchBehaviour } from './launch';
+import { NetworkStore } from './network.svelte';
 import type { WorkspaceStore } from './workspace.svelte';
 
-export type SettingsSection = 'general' | 'workspace' | 'appearance' | 'terminal' | 'privacy' | 'about';
+export type SettingsSection = 'general' | 'workspace' | 'network' | 'appearance' | 'terminal' | 'privacy' | 'about';
 
 export interface SettingsHooks {
   /** Reloads the window so the new language reaches every string; the folder stays open. */
@@ -42,6 +44,8 @@ export class SettingsStore {
   update = $state<UpdateStatus | null>(null);
   checkingUpdates = $state(false);
   updateError = $state<string | null>(null);
+  /** Settings › Network, app-wide. */
+  readonly network: NetworkStore;
 
   private readonly ipc: Ipc;
   private readonly workspace: WorkspaceStore;
@@ -49,6 +53,7 @@ export class SettingsStore {
 
   constructor(ipc: Ipc, workspace: WorkspaceStore, hooks: SettingsHooks) {
     this.ipc = ipc;
+    this.network = new NetworkStore(ipc);
     this.workspace = workspace;
     this.hooks = hooks;
   }

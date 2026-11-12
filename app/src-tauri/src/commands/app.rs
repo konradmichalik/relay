@@ -1,5 +1,6 @@
 //! App-wide settings, About and the native menu's recent folders (M4-01, concept §6.9).
 
+use std::path::Path;
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
@@ -7,6 +8,7 @@ use tauri::{AppHandle, State};
 
 use crate::dto::CommandError;
 use crate::menu::{self, RecentFolder, RecentFolders};
+use crate::network::NetworkSettings;
 use crate::settings::{self, AppSettings};
 use crate::state::AppState;
 
@@ -114,6 +116,41 @@ pub async fn save_app_settings(
     refresh_menu(&app)
 }
 
+/// Settings › Network as stored in `app.json`, the defaults when nothing is stored.
+#[tauri::command]
+pub async fn network_settings(state: State<'_, AppState>) -> Result<NetworkSettings, CommandError> {
+    Ok(network_settings_in(state.data_dir()))
+}
+
+/// Validates and stores Settings › Network; the next run and send use it. Rejects with
+/// `usage.invalid_connect_timeout`, `usage.invalid_read_timeout`, `usage.invalid_max_redirects`
+/// or `usage.invalid_proxy`.
+#[tauri::command]
+pub async fn save_network_settings(
+    state: State<'_, AppState>,
+    settings: NetworkSettings,
+) -> Result<(), CommandError> {
+    save_network_settings_in(state.data_dir(), settings)
+}
+
+pub fn network_settings_in(data_dir: &Path) -> NetworkSettings {
+    settings::load::<AppSettings>(&settings::app_settings_path(data_dir)).network
+}
+
+fn save_network_settings_in(data_dir: &Path, network: NetworkSettings) -> Result<(), CommandError> {
+    network
+        .validate()
+        .map_err(|error| CommandError::new(error.kind, error.message))?;
+    let path = settings::app_settings_path(data_dir);
+    let stored: AppSettings = settings::load(&path);
+    settings::save(&path, &AppSettings { network, ..stored }).map_err(|error| {
+        CommandError::new(
+            "usage.unwritable_file",
+            format!("{}: {error}", path.display()),
+        )
+    })
+}
+
 #[tauri::command]
 pub async fn set_recent_folders(
     app: AppHandle,
@@ -163,6 +200,37 @@ fn browser_command(url: &str) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::network::ProxyMode;
+    use crate::settings::Language;
+
+    #[test]
+    fn network_settings_are_validated_and_stored_next_to_the_language() {
+        let data = tempfile::tempdir().expect("data");
+        let path = settings::app_settings_path(data.path());
+        let language = AppSettings {
+            language: Language::De,
+            ..AppSettings::default()
+        };
+        settings::save(&path, &language).expect("save");
+        let manual = NetworkSettings {
+            proxy: ProxyMode::Manual,
+            proxy_url: "http://proxy.test:3128".to_owned(),
+            ..NetworkSettings::default()
+        };
+        let with_password = NetworkSettings {
+            proxy_url: "http://user:secret@proxy.test:3128".to_owned(),
+            ..manual.clone()
+        };
+
+        let refused = save_network_settings_in(data.path(), with_password).expect_err("refused");
+        save_network_settings_in(data.path(), manual.clone()).expect("saved");
+
+        assert_eq!(refused.kind, "usage.invalid_proxy");
+        assert_eq!(network_settings_in(data.path()), manual);
+        assert_eq!(settings::load::<AppSettings>(&path).language, Language::De);
+        let json = std::fs::read_to_string(&path).expect("read");
+        assert!(!json.contains("secret"), "{json}");
+    }
 
     #[test]
     fn links_point_into_the_repository() {

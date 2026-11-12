@@ -3,10 +3,11 @@ mod support;
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use relay_core::env::{EnvVariable, ValueSource, Visibility};
 use relay_core::resolve::{AllowEnv, ResolveContext, VariableSource, resolve};
-use relay_core::{DiagnosticKind, Severity};
+use relay_core::{DiagnosticKind, RequestOptions, Severity};
 use serde_json::{Value, json};
 use support::{Workspace, body_text, error_codes, ok, url};
 
@@ -339,6 +340,25 @@ fn directives_map_to_request_options() {
     assert!(!options.follow_redirects);
     assert_eq!(options.read_timeout.as_secs(), 5);
     assert_eq!(options.connection_timeout.as_millis(), 250);
+}
+
+#[test]
+fn run_defaults_apply_and_directives_win() {
+    let ws = Workspace::new();
+    let parsed = ws.parse("# @timeout 5\nGET http://h/\n");
+    let mut ctx = ws.ctx();
+    ctx.request_defaults = RequestOptions {
+        connection_timeout: Duration::from_secs(2),
+        read_timeout: Duration::from_secs(3),
+        max_redirects: 4,
+        ..RequestOptions::default()
+    };
+
+    let options = ok(&parsed, &ctx).request.options;
+
+    assert_eq!(options.read_timeout, Duration::from_secs(5));
+    assert_eq!(options.connection_timeout, Duration::from_secs(2));
+    assert_eq!(options.max_redirects, 4);
 }
 
 #[test]

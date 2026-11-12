@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::dto_spec::OperationRef;
+use crate::network::NetworkSettings;
 use crate::updates::UpdateCheckRecord;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,14 +81,18 @@ pub struct AppSettings {
     /// Written only by the update check; `save_app_settings` keeps the stored one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update_check: Option<UpdateCheckRecord>,
+    /// Settings › Network; written only by `save_network_settings`.
+    pub network: NetworkSettings,
 }
 
 impl AppSettings {
-    /// The webview sends what the user chose; the update check's record stays as stored, so a
-    /// language change does not reset the daily limit.
+    /// The webview sends what the user chose; the update check's record and the network
+    /// settings stay as stored, so a language change neither resets the daily limit nor the
+    /// network settings, which have their own command.
     pub fn keeping_record_of(self, stored: &Self) -> Self {
         Self {
             update_check: stored.update_check.clone(),
+            network: stored.network.clone(),
             ..self
         }
     }
@@ -193,6 +198,22 @@ mod tests {
         assert_eq!(saved.language, Language::De);
         assert!(!saved.check_for_updates);
         assert_eq!(saved.update_check, stored.update_check);
+    }
+
+    #[test]
+    fn a_language_save_keeps_the_stored_network_settings() {
+        let stored = AppSettings {
+            network: NetworkSettings {
+                read_timeout_ms: 5_000,
+                ..NetworkSettings::default()
+            },
+            ..AppSettings::default()
+        };
+        let incoming: AppSettings = serde_json::from_str(r#"{"language": "de"}"#).expect("json");
+
+        let saved = incoming.keeping_record_of(&stored);
+
+        assert_eq!(saved.network.read_timeout_ms, 5_000);
     }
 
     #[test]

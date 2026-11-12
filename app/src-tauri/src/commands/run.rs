@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use relay_core::RequestOptions;
 use relay_core::engine::HttpEngine;
 use relay_core::report::to_junit;
 use relay_core::runner::{
@@ -11,6 +12,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use super::app::network_settings_in;
 use super::spec_check;
 use crate::dto::{CommandError, RunPaths, SendRequest, StartError, StartResult};
 use crate::execution::{self, Job};
@@ -29,8 +31,13 @@ pub async fn send(
     let workspace = open_workspace(&state)?;
     let environment = request.environment.clone();
     let cancel = CancelToken::default();
+    let request_defaults = match network_defaults(&state) {
+        Ok(defaults) => defaults,
+        Err(error) => return Ok(error.into()),
+    };
     let options = RunOptions {
         once_values: request.once_values,
+        request_defaults,
         ..run_options(&workspace, environment.clone(), &cancel)
     };
     let runner = match runner(options) {
@@ -78,8 +85,13 @@ pub async fn run_paths(
     let workspace = open_workspace(&state)?;
     let environment = request.environment.clone();
     let cancel = CancelToken::default();
+    let request_defaults = match network_defaults(&state) {
+        Ok(defaults) => defaults,
+        Err(error) => return Ok(error.into()),
+    };
     let options = RunOptions {
         bail: request.bail,
+        request_defaults,
         ..run_options(&workspace, environment.clone(), &cancel)
     };
     let runner = match runner(options) {
@@ -139,6 +151,7 @@ pub async fn run_command(
         bail: request.bail,
         confirmed_production: request.confirmed_production,
         trust: needs.as_ref(),
+        network: &network_settings_in(state.data_dir()),
     }
     .render())
 }
@@ -187,6 +200,14 @@ pub fn open_workspace(state: &AppState) -> Result<Arc<WorkspaceState>, CommandEr
     state
         .workspace()
         .ok_or_else(|| CommandError::new("usage.no_workspace", "no workspace is open"))
+}
+
+/// Settings › Network for one run or send; a stored manual proxy that no longer parses (edited
+/// by hand) refuses it instead of silently going direct.
+fn network_defaults(state: &AppState) -> Result<RequestOptions, StartError> {
+    network_settings_in(state.data_dir())
+        .request_defaults()
+        .map_err(|message| StartError::new("usage.invalid_proxy", message))
 }
 
 fn runner(options: RunOptions) -> Result<Runner<HttpEngine>, StartError> {

@@ -21,7 +21,7 @@ use super::connect;
 use super::cookies::CookieJar;
 use super::error::{Phase, TransportError, TransportErrorKind};
 use super::proxy::ProxyConfig;
-use super::redirect::{self, Hop, MAX_REDIRECTS};
+use super::redirect::{self, Hop};
 use super::target::{self, Scheme, Target};
 use super::{Engine, PhaseSink, ResolvedRequest, Response};
 use crate::exchange::{Redirect, RequestOptions, Timings};
@@ -114,10 +114,11 @@ impl HttpEngine {
                 return Ok(response);
             };
             refuse_downgrade(&target, &next)?;
-            if redirects.len() == MAX_REDIRECTS {
+            let limit = request.options.max_redirects;
+            if redirects.len() >= limit {
                 return Err(TransportError::new(
                     TransportErrorKind::TooManyRedirects,
-                    format!("more than {MAX_REDIRECTS} redirects, last to {}", next.url),
+                    format!("more than {limit} redirects, last to {}", next.url),
                 ));
             }
             redirects.push(Redirect {
@@ -156,7 +157,11 @@ impl HttpEngine {
         options: &RequestOptions,
         on_phase: &mut (dyn FnMut(Phase) + Send),
     ) -> Result<Response, TransportError> {
-        let proxy = self.proxy.for_target(target);
+        let proxy = options
+            .proxy
+            .as_deref()
+            .unwrap_or(&self.proxy)
+            .for_target(target);
         let mut request = build_request(target, hop, cookie)?;
         if let Some(proxy) = proxy.filter(|_| target.scheme == Scheme::Http) {
             *request.uri_mut() = absolute_form(target)?;

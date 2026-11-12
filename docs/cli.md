@@ -61,6 +61,7 @@ Every file is read, parsed and given its environment before the first request is
 | `--spec <FILE>` | Compare each response with this OpenAPI or Swagger file, see [Spec checks](#spec-checks) |
 | `--spec-strict` | With `--spec`: schema deviations and undocumented status codes fail the request (exit `1`) |
 | `-L`, `--log-level <LEVEL>` | Log each exchange and the handlers' `client.log` output above its result: `BASIC`, `HEADERS` or `VERBOSE` |
+| `--connect-timeout <MS>`, `-t`, `--socket-timeout <MS>`, `--max-redirects <N>`, `--proxy <URL>`, `--no-proxy <HOSTS>` | Network settings for every request, see [Network](#network) |
 | `--no-progress` | Accepted for `ijhttp` scripts and ignored |
 
 The JSON format is described in [`output-schema.md`](output-schema.md). Reports are written even when requests fail; the summary ends with `Report: <path>`. The report file is not written through a symlink.
@@ -97,6 +98,7 @@ An unknown name exits `64` with `usage.unknown_request`, an ambiguous one with `
 | `--as-curl` | Print the equivalent `curl` command instead of sending |
 | `--yes`, `--production-pattern` | As for `run`, for this one request |
 | `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--allow-env`, `--allow-outside-workspace` | As for `run` |
+| `--connect-timeout`, `-t`, `--socket-timeout`, `--max-redirects`, `--proxy`, `--no-proxy` | As for `run`, see [Network](#network) |
 
 `--as-curl` prints secrets unmasked, because copying the command is its purpose, and writes a note to stderr when the command contains private values.
 
@@ -344,7 +346,7 @@ One cookie jar per run, shared across files and redirects. `# @no-cookie-jar` st
 
 ## Redirects
 
-Redirects are followed unless the request has `# @no-redirect`. A redirect from `https` to `http` fails with `transport.insecure_redirect`, and `Proxy-Authorization` is dropped on cross-origin hops.
+Redirects are followed unless the request has `# @no-redirect`, up to 10 per request (`--max-redirects`); one more fails with `transport.too_many_redirects`. A redirect from `https` to `http` fails with `transport.insecure_redirect`, and `Proxy-Authorization` is dropped on cross-origin hops.
 
 ## Response redirects `>>` and `>>!`
 
@@ -352,7 +354,21 @@ Redirects are followed unless the request has `# @no-redirect`. A redirect from 
 
 ## Proxy
 
-`http_proxy`, `https_proxy`, `all_proxy` and `no_proxy` are read from the environment (lowercase wins over uppercase). Only `http://` proxy URLs are supported; https goes through `CONNECT`. macOS system proxy settings are not read.
+`http_proxy`, `https_proxy`, `all_proxy` and `no_proxy` are read from the environment (lowercase wins over uppercase). Only `http://` proxy URLs are supported; https goes through `CONNECT`. macOS system proxy settings are not read. `--proxy` and `--no-proxy` replace the variables, see [Network](#network).
+
+## Network
+
+`relay run` and `relay send` take these flags; the values apply to every request, OAuth token requests included, and a request's `# @timeout`, `# @connection-timeout` and `# @no-redirect` still win. Timeouts are whole milliseconds, as in `ijhttp`.
+
+| Flag | Default | Behaviour |
+|---|---|---|
+| `--connect-timeout <MS>` | `60000` | DNS lookup, TCP connect, proxy `CONNECT` and TLS handshake together; `transport.timeout` in the phase that hung |
+| `-t`, `--socket-timeout <MS>` | `60000` | Waiting for the first byte, then again for the rest of the body |
+| `--max-redirects <N>` | `10` | Redirects followed per request; `0` fails at the first redirect |
+| `--proxy <URL>` | none | `http://[user:password@]host:port` for http and https targets instead of `*_PROXY`; credentials become `Proxy-Authorization: Basic` and are never quoted in errors |
+| `--no-proxy <HOSTS>` | none | Hosts reached without a proxy, comma-separated as in `NO_PROXY`, replacing `NO_PROXY`; `*` turns every proxy off |
+
+A value that is not a positive whole number, a negative redirect count, or a `--proxy` URL relay cannot use (`socks://`, `https://`, no host) exits `64` before anything is sent (`usage.invalid_proxy` for the proxy). `--no-proxy` with a broken `*_PROXY` variable exits `2` with `transport.proxy`, as without the flag. There are no environment variables for these settings, because `ijhttp` has none. Prefer `HTTPS_PROXY` over `--proxy` for a proxy with credentials, so the password stays out of the shell history and CI logs.
 
 ## Migrating from ijhttp
 
@@ -367,5 +383,11 @@ For most CI scripts, replace `ijhttp` with `relay run`; the `ijhttp` short flags
 | Exit `1` for every failure | `1` failed check, `2` transport, `3` parse or resolve, `64` usage |
 | Missing variables sent as `{{name}}` | Request fails with exit `3` |
 | Writing requests to `prod` run unasked | Need `--yes` without a terminal |
+| `--connect-timeout=<ms>`, default `3000` | Same flag and unit, default `60000` (as in the IDE) |
+| `-t`, `--socket-timeout=<ms>`, default `10000` | Same flag and unit, default `60000` (as in the IDE) |
+| `--proxy=<url>`, `http` or `socks` | Same flag; `http://` only, `socks` exits `64` |
+| No flag for redirects or proxy exceptions | `--max-redirects` and `--no-proxy` |
+| `--insecure` | Not supported: TLS is always verified (concept §12) |
+| `-D`, `--docker-mode` | Not supported |
 
 Scripts that check `exit != 0` keep working; scripts that compare against `1` need to accept `2` and `3`. Compatibility measurements against `ijhttp` 2025.2 are in [`conformance/README.md`](../conformance/README.md) and in §13 of [`implementation.md`](implementation.md).

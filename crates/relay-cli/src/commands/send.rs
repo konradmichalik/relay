@@ -22,6 +22,7 @@ use relay_core::syntax::{ParsedFile, Request, RequestStatus, parse_file};
 use relay_core::{Response, Severity, curl};
 
 use super::{EnvArgs, dialect_summary, fail, format_diagnostic};
+use crate::network::NetworkArgs;
 use crate::run::guard;
 
 #[derive(Args)]
@@ -30,6 +31,8 @@ pub struct SendArgs {
     target: String,
     #[command(flatten)]
     env: EnvArgs,
+    #[command(flatten)]
+    network: NetworkArgs,
     /// Print only the response body bytes, unchanged, for piping.
     #[arg(long, conflicts_with = "as_curl")]
     raw: bool,
@@ -124,10 +127,14 @@ fn resolve_request(
     request: &Request,
     display: &str,
 ) -> Result<Resolved, u8> {
-    let ctx = args
+    let mut ctx = args
         .env
         .context(&parsed.path)
         .map_err(|error| fail(error.kind().code(), &error.to_string()))?;
+    ctx.request_defaults = args
+        .network
+        .request_defaults()
+        .map_err(|error| fail(error.kind, &error.message))?;
     if request.status == RequestStatus::Invalid {
         let block = request.span.range();
         for diagnostic in parsed

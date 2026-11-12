@@ -30,6 +30,7 @@ use std::time::{Instant, SystemTime};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::engine::Engine;
 use crate::env::{EnvFiles, EnvSet, load_env};
+use crate::exchange::RequestOptions;
 use crate::report::{Outcome, RequestResult, RunSummary};
 use crate::resolve::{AllowEnv, ResolveContext, Trust};
 use crate::spec::Spec;
@@ -75,6 +76,9 @@ pub struct RunOptions {
     pub spec: Option<Arc<Spec>>,
     /// Deviations and undocumented status codes fail the request (`--spec-strict`).
     pub spec_strict: bool,
+    /// Network settings every request starts from (`--connect-timeout`, `--socket-timeout`,
+    /// `--max-redirects`, `--proxy`, `--no-proxy`); the request's directives win.
+    pub request_defaults: RequestOptions,
 }
 
 impl RunOptions {
@@ -96,6 +100,7 @@ impl RunOptions {
             bail: false,
             spec: None,
             spec_strict: false,
+            request_defaults: RequestOptions::default(),
         }
     }
 
@@ -122,6 +127,7 @@ impl RunOptions {
         ctx.cli_private_variables
             .clone_from(&self.cli_private_variables);
         ctx.once_values.clone_from(&self.once_values);
+        ctx.request_defaults.clone_from(&self.request_defaults);
         ctx.trust = Trust {
             workspace_root: root,
             allow_env: self.allow_env.clone(),

@@ -32,7 +32,7 @@ describe('Settings sections', () => {
   it('lists the sections in the order of concept §6.9', async () => {
     await openSettings('general');
     const nav = screen.getByRole('navigation', { name: 'Settings sections' });
-    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['General', 'Workspace', 'Appearance', 'Terminal', 'Privacy', 'About']);
+    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['General', 'Workspace', 'Network', 'Appearance', 'Terminal', 'Privacy', 'About']);
     expect(within(nav).getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('page');
   });
 

@@ -1,7 +1,9 @@
 mod engine_support;
 
-use engine_support::{echo_base, engine_with_proxy, json, raw_server, request};
-use relay_core::engine::{Engine, TransportErrorKind};
+use std::sync::Arc;
+
+use engine_support::{echo_base, engine, engine_with_proxy, json, raw_server, request};
+use relay_core::engine::{Engine, ProxyConfig, TransportErrorKind};
 
 const OK: &str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
 
@@ -65,4 +67,32 @@ async fn a_refused_connect_is_a_proxy_error() {
         head,
         "CONNECT relay.invalid:443 HTTP/1.1\r\nHost: relay.invalid:443\r\n\r\n"
     );
+}
+
+#[tokio::test]
+async fn a_request_proxy_replaces_the_engine_proxy() {
+    let (proxy, received) = raw_server(OK).await;
+    let mut req = request("GET", "http://relay.invalid/manual");
+    req.options.proxy = Some(Arc::new(ProxyConfig::manual(&proxy, "").expect("manual")));
+
+    let response = engine().send(&req).await.expect("response");
+    let head = String::from_utf8(received.await.expect("proxy")).expect("utf-8");
+
+    assert_eq!(response.status, 200);
+    assert!(
+        head.starts_with("GET http://relay.invalid/manual HTTP/1.1\r\n"),
+        "{head}"
+    );
+}
+
+#[tokio::test]
+async fn a_request_without_proxy_goes_direct_despite_the_environment() {
+    let base = echo_base().await;
+    let engine = engine_with_proxy(&[("HTTP_PROXY", "http://127.0.0.1:9")]);
+    let mut req = request("GET", &format!("{base}/direct"));
+    req.options.proxy = Some(Arc::new(ProxyConfig::none()));
+
+    let response = engine.send(&req).await.expect("response");
+
+    assert_eq!(json(&response)["target"], "/direct");
 }

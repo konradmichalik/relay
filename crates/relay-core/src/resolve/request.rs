@@ -251,7 +251,7 @@ fn finish(
             url,
             headers,
             body,
-            options: options(request),
+            options: options(request, &resolver.ctx.request_defaults),
         },
         variables,
         warnings: scope.warnings,
@@ -277,8 +277,9 @@ fn check_status(request: &Request) -> Result<(), Vec<Diagnostic>> {
     Err(vec![Diagnostic::error(kind, request.span, message)])
 }
 
-fn options(request: &Request) -> RequestOptions {
-    let mut options = RequestOptions::default();
+/// The run's network settings with the request's directives applied on top.
+fn options(request: &Request, defaults: &RequestOptions) -> RequestOptions {
+    let mut options = defaults.clone();
     for directive in &request.directives {
         match directive.kind {
             DirectiveKind::NoRedirect => options.follow_redirects = false,

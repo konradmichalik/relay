@@ -76,6 +76,7 @@ Settings (⌘,) are stored in the app data folder, never in the repository.
 |---|---|
 | General | Interface language (switching reloads the window and closes tabs), on launch: start window or last folder, check for updates (off by default; when on, one request to the GitHub releases API at most once a day after launch, Check now on demand) |
 | Workspace | Trust of the open folder, production pattern, API specs (found in the folder, by URL, Ask the server) |
+| Network | Connect and read timeout in seconds (60 by default), maximum redirects (10), proxy: environment variables (default), no proxy or a manual `http://` proxy with a no-proxy list. App-wide, for every run and send; a request's directives still win. Proxy credentials are refused, they belong into `HTTPS_PROXY`. The runner's CLI command repeats every value that differs from the default |
 | Appearance | Theme (system, light, dark), font (IBM Plex or system), text size |
 | Terminal | CLI install status with install, reinstall and uninstall, how `relay .` and `relay://open` links work, shell completions, a detected local `ijhttp` |
 | Privacy | What relay stores and sends (no telemetry, no network on launch unless the update check is on), clear the response history of the open folder |
