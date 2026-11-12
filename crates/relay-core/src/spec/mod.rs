@@ -10,6 +10,9 @@
 //!    a warning in [`Spec::diagnostics`].
 //! 3. [`Spec::match_request`] maps a resolved request URL and method to an
 //!    operation (see `matching.rs` for the rules).
+//! 4. [`check_response`] validates a response against the documented schema
+//!    (`validate.rs`, dialect rewrites in `translate.rs`); [`request_hints`],
+//!    [`coverage`] and [`client_test_script`] build on the same match.
 //!
 //! # Formats
 //!
@@ -33,8 +36,13 @@
 //! (`/paths/{path}/{method}`), responses, component schemas and their
 //! properties. Deeper nodes report the line of their nearest recorded ancestor.
 
+mod check;
+mod client_test;
+mod coverage;
+mod describe;
 mod detect;
 mod diagnostic;
+mod hints;
 mod index;
 mod json_lines;
 mod load;
@@ -43,12 +51,21 @@ mod model;
 mod refs;
 mod source;
 mod swagger;
+mod translate;
+mod validate;
 mod yaml;
 
 use serde_json::Value;
 
+pub use check::{Deviation, MatchedOperation, SchemaCheck, SchemaOutcome};
+pub use client_test::{InsertError, TextEdit, client_test_script, insert_response_check};
+pub use coverage::{
+    COVERAGE_SCHEMA_VERSION, Coverage, CoverageRequest, OperationCoverage, coverage,
+    coverage_requests, template_url,
+};
 pub use detect::{SpecFile, SpecKind, SpecRoot, detect, sniff};
 pub use diagnostic::{SourceLocation, SpecDiagnostic, SpecDiagnosticKind};
+pub use hints::{SpecHint, request_hints};
 pub use load::{LoadOptions, load_bytes, load_file};
 pub use matching::{OperationMatch, PathParam, SpecMatch};
 pub use model::{
@@ -57,6 +74,8 @@ pub use model::{
 };
 pub use refs::Resolved;
 pub use source::SpecFormat;
+pub use translate::Direction;
+pub use validate::{MAX_DEVIATIONS, SCHEMA_BODY_LIMIT, check_response};
 
 /// A loaded and indexed spec. Immutable; reload the file to pick up changes.
 pub struct Spec {

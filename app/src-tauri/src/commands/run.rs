@@ -11,6 +11,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use super::spec_check;
 use crate::dto::{CommandError, RunPaths, SendRequest, StartError, StartResult};
 use crate::execution::{self, Job};
 use crate::run_command::RunCommand;
@@ -201,11 +202,12 @@ pub fn run_options(
     environment: Option<String>,
     cancel: &CancelToken,
 ) -> RunOptions {
-    lock(&workspace.config).apply_trust(RunOptions {
+    let options = lock(&workspace.config).apply_trust(RunOptions {
         environment,
         cancel: cancel.clone(),
         ..RunOptions::new(workspace.root.clone())
-    })
+    });
+    spec_check::with_spec(options, spec_check::loaded_spec(workspace))
 }
 
 fn refusal(

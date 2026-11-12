@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::Phase;
 use crate::span::Span;
+use crate::spec::SchemaCheck;
 
 /// Outcome of one run, the input for every report format.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub struct RequestResult {
     pub error: Option<ResultError>,
     /// Headers and bodies as sent and received, when the run captures them (`-L`).
     pub exchange: Option<Exchange>,
+    /// The response compared with the spec; `None` when the run has no spec or no response arrived.
+    pub schema: Option<SchemaCheck>,
 }
 
 /// What went over the wire, masked like the rest of the result.

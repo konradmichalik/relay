@@ -4,6 +4,7 @@ mod interrupt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use clap::{Args, ValueEnum};
 use relay_core::engine::HttpEngine;
@@ -13,6 +14,7 @@ use relay_core::runner::{
     CancelToken, DEFAULT_PRODUCTION_PATTERN, ProductionPattern, RunError, RunOptions, Runner,
     collect_http_files,
 };
+use relay_core::spec::Spec;
 
 use crate::log::LogLevel;
 use crate::output::View;
@@ -74,6 +76,12 @@ pub struct RunArgs {
     /// Stop after the first request that does not pass.
     #[arg(long)]
     bail: bool,
+    /// Compare each response with this `OpenAPI` or Swagger file; deviations are warnings.
+    #[arg(long, value_name = "FILE")]
+    spec: Option<PathBuf>,
+    /// Schema deviations and undocumented status codes fail the request (exit 1).
+    #[arg(long, requires = "spec")]
+    spec_strict: bool,
     /// Log each request and response above its result: BASIC, HEADERS or VERBOSE.
     #[arg(short = 'L', long = "log-level", value_enum, ignore_case = true)]
     log_level: Option<LogLevel>,
@@ -95,7 +103,14 @@ fn parse_variable(raw: &str) -> Result<(String, String), String> {
 }
 
 pub fn execute(args: &RunArgs, style: Style) -> u8 {
-    match run(args) {
+    let spec = match &args.spec {
+        Some(path) => match crate::commands::spec::load(path, args.allow_outside_workspace) {
+            Ok(spec) => Some(spec),
+            Err(code) => return code,
+        },
+        None => None,
+    };
+    match run(args, spec) {
         Ok(summary) => finish(args, &summary, style),
         Err(error) => {
             eprintln!("relay: {error}");
@@ -116,7 +131,7 @@ fn exit_code_for(error: &RunError) -> u8 {
     }
 }
 
-fn run(args: &RunArgs) -> Result<RunSummary, RunError> {
+fn run(args: &RunArgs, spec: Option<Arc<Spec>>) -> Result<RunSummary, RunError> {
     let files = collect_http_files(&args.paths)?;
     let workspace = workspace_root(args.paths.first().map_or(Path::new("."), PathBuf::as_path));
     let cancel = CancelToken::default();
@@ -124,6 +139,8 @@ fn run(args: &RunArgs) -> Result<RunSummary, RunError> {
         engine()?,
         RunOptions {
             cancel: cancel.clone(),
+            spec,
+            spec_strict: args.spec_strict,
             ..options(args, workspace)
         },
     );

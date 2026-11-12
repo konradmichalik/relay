@@ -2,6 +2,10 @@
 // of relay-core (camelCase). `client.ts` implements it over Tauri, `mock.ts` in memory for the
 // browser and for tests. Changes here go together with `src-tauri/src/commands/` and docs/ipc.md.
 
+import type { SchemaCheckEdit, SchemaCheckRequest, SchemaResult } from './specCheck';
+
+export type * from './specCheck';
+
 export type RequestStatus = 'complete' | 'incomplete';
 
 export interface ByteSpan {
@@ -162,6 +166,8 @@ export interface RequestResult {
   globalsSet: string[];
   warnings: { kind: string; message: string; line: number }[];
   error: RequestError | null;
+  /** The response compared with the workspace's spec; absent or `null` without one. */
+  schema?: SchemaResult | null;
 }
 
 export type RunEvent =
@@ -440,6 +446,8 @@ export interface Ipc {
   setRecentFolders(folders: RecentFolder[]): Promise<void>;
   /** Turns a pasted `curl …` command into `.http` request text (`relay import` logic). */
   importCurl(command: string): Promise<CurlImport>;
+  /** "Insert schema check as client.test": the text with the check in the request's response handler. Rejects with a `spec.*` kind. */
+  insertSchemaCheck(request: SchemaCheckRequest): Promise<SchemaCheckEdit>;
   /** Creates an empty `.http` file inside the open folder; rejects when it exists or is outside. */
   createFile(relativePath: string): Promise<HttpFile>;
   /**

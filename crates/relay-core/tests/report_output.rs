@@ -35,6 +35,7 @@ fn result(id: &str) -> RequestResult {
         warnings: vec![],
         error: None,
         exchange: None,
+        schema: None,
     }
 }
 

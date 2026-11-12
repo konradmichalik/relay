@@ -8,6 +8,7 @@ use super::events::{EventSink, PlannedRequest, RunEvent};
 use super::handlers::{HandlerRun, Source, changed, load_sources, run_handlers};
 use super::pre_request::{self, Shared};
 use super::redirect::{self, Target};
+use super::schema;
 use crate::auth::TokenCache;
 use crate::diagnostic::{Diagnostic, DiagnosticKind, Severity};
 use crate::engine::{CookieJar, Engine};
@@ -15,6 +16,7 @@ use crate::env::EnvSet;
 use crate::exchange::ResolvedRequest;
 use crate::report::{Check, RequestInfo, RequestResult, ResponseInfo, ResultError, ResultWarning};
 use crate::resolve::{Masker, ResolveContext, Resolved, resolve};
+use crate::spec::Spec;
 use crate::syntax::{ParsedFile, Request, RequestStatus};
 
 pub(super) struct FileContext<'a> {
@@ -26,6 +28,8 @@ pub(super) struct FileContext<'a> {
     pub capture: Capture,
     /// Values of the selected environment, for `request.environment.get`.
     pub environment: &'a BTreeMap<String, Value>,
+    pub spec: Option<&'a Spec>,
+    pub spec_strict: bool,
 }
 
 /// What a request leaves behind for the later requests of the run, across files. The app keeps
@@ -209,6 +213,13 @@ async fn send<E: Engine>(
     session.global_headers = outcome.global_headers;
     result.checks = outcome.checks;
     result.globals_set = outcome.globals_set;
+    if let Some(spec) = file.spec {
+        let check = schema::check(spec, &sent, &response);
+        result
+            .checks
+            .extend(schema::strict_failure(&check, file.spec_strict));
+        result.schema = Some(check);
+    }
     let written = prepared
         .redirect
         .as_ref()
@@ -259,6 +270,7 @@ fn masked(result: RequestResult, masker: &Masker) -> RequestResult {
             message: masker.apply(&error.message),
             ..error
         }),
+        schema: result.schema.map(|check| schema::masked(check, masker)),
         ..result
     }
 }
@@ -303,6 +315,7 @@ pub(super) fn orphan_result(file: &FileContext<'_>, diagnostic: &Diagnostic) -> 
         warnings: Vec::new(),
         error: Some(diagnostic_error(diagnostic)),
         exchange: None,
+        schema: None,
     }
 }
 
@@ -320,6 +333,7 @@ fn empty_result(file: &FileContext<'_>, request: &Request) -> RequestResult {
         warnings: Vec::new(),
         error: None,
         exchange: None,
+        schema: None,
     }
 }
 

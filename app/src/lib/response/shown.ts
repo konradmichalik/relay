@@ -1,6 +1,6 @@
 // One shape for what the panel shows, whether it is the live response or a history entry.
 import { t } from '../i18n';
-import type { BodySource, Check, History, Redirect, RequestError, Timings } from '../ipc/contract';
+import type { BodySource, Check, History, Redirect, RequestError, SchemaResult, Timings } from '../ipc/contract';
 import type { ResponseState } from '../views';
 import { errorLook, statusLine } from './status';
 
@@ -31,6 +31,8 @@ export interface Shown {
   bodyTruncated: boolean;
   /** Set when browsing history. */
   past: { timestampMs: number; environment: string | null } | null;
+  /** The spec check of a live response; history does not keep it. */
+  schema: SchemaResult | null;
 }
 
 export function shownResponse(
@@ -57,6 +59,7 @@ export function shownResponse(
       redirects: entry.redirects,
       bodyTruncated: entry.bodyTruncated,
       past: { timestampMs: entry.timestampMs, environment: entry.environment },
+      schema: null,
     };
   }
   if (state.kind !== 'done') {
@@ -79,6 +82,7 @@ export function shownResponse(
     redirects: response?.redirects ?? [],
     bodyTruncated: false,
     past: null,
+    schema: result.schema ?? null,
   };
 }
 

@@ -68,12 +68,14 @@ relay .                                       # open the current folder in the a
 ```bash
 relay run api/ --env ci --report junit        # writes reports/report.xml
 relay run api/ --env ci --json > result.json  # JSON on stdout, with schemaVersion
+relay run api/ --env ci --spec openapi.yaml --spec-strict   # responses must match the spec
+relay spec coverage api/ --spec openapi.yaml  # which operations have requests
 ```
 
 | Exit code | Meaning |
 |---|---|
 | `0` | All requests sent, all checks passed |
-| `1` | At least one check failed |
+| `1` | At least one check failed (or a spec finding with `--spec-strict`) |
 | `2` | Transport error (DNS, connect, TLS, timeout) |
 | `3` | Parse or resolve error (syntax, missing variable, missing file, trust rule) |
 | `64` | Usage error, detected before any request is sent |

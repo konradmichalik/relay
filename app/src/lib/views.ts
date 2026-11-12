@@ -60,6 +60,8 @@ export interface ResponsePanelProps {
   missing?: MissingVariableActions;
   /** Reopens the runner with the last run; absent before the first run. */
   lastRun?: LastRunLink | null;
+  /** "Insert as client.test" of the spec check; absent hides the action. */
+  onInsertSchemaCheck?: () => void;
 }
 
 /** The "Last run" entry in the response header: the runner keeps its last run after "‹ Response". */

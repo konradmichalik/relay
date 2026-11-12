@@ -24,6 +24,7 @@
   import TrustBanner from './lib/shell/TrustBanner.svelte';
   import Welcome from './lib/shell/Welcome.svelte';
   import { AppState } from './lib/state/app.svelte';
+  import { insertSchemaCheck } from './lib/state/schemaCheck';
   import { errorMessage } from './lib/state/errors';
   import { applyFont, applyTextSize, applyTheme } from './lib/state/appearance';
   import { guardKeyAction } from './lib/state/guard';
@@ -351,6 +352,7 @@
               onSave: (values) => app.runs.savePrivate(active.path, values),
             }}
             {lastRun}
+            onInsertSchemaCheck={() => void insertSchemaCheck(ipc, app.tabs, app.toasts, active.path)}
           />
         {:else if !app.runs.confirmation}
           <div class="pane-bar">

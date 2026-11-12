@@ -9,6 +9,10 @@
 //! a computed `request.variables.set` name downgrades every missing variable of
 //! that request, other computed names are not recognised.
 //!
+//! With `--spec`, every request that resolves is compared with its operation
+//! ([`relay_core::spec::request_hints`]): unknown endpoints, missing required
+//! parameters and body fields. These are warnings and never change the exit code.
+//!
 //! Files that look written for VS Code REST Client or httpYac get a line naming the dialect and
 //! the portability hints of [`relay_core::dialect`]. Hints are warnings or hints, never errors,
 //! so they do not change the exit code.
@@ -22,6 +26,7 @@ use relay_core::paths::{PathError, trusted_path};
 use relay_core::resolve::{ResolveContext, resolve};
 use relay_core::runner::collect_http_files;
 use relay_core::script::assigned_names;
+use relay_core::spec::{Spec, request_hints};
 use relay_core::syntax::{Handler, HandlerKind, ParsedFile, Request, RequestStatus, parse_file};
 use relay_core::{Diagnostic, DiagnosticKind, Severity};
 
@@ -34,6 +39,10 @@ pub struct CheckArgs {
     /// Files or folders to check, in this order.
     #[arg(required = true)]
     paths: Vec<PathBuf>,
+    /// Compare requests with this `OpenAPI` or Swagger file: unknown endpoints, missing
+    /// required parameters and body fields (warnings).
+    #[arg(long, value_name = "FILE")]
+    spec: Option<PathBuf>,
     #[command(flatten)]
     env: EnvArgs,
 }
@@ -57,13 +66,20 @@ pub fn execute(args: &CheckArgs, style: Style) -> u8 {
         Ok(prepared) => prepared,
         Err(code) => return code,
     };
+    let spec = match &args.spec {
+        Some(path) => match super::spec::load(path, args.env.allow_outside_workspace) {
+            Ok(spec) => Some(spec),
+            Err(code) => return code,
+        },
+        None => None,
+    };
     let mut provided = BTreeSet::new();
     let mut tally = Tally::default();
     let mut out = String::new();
     for file in &prepared {
         let dialect = analyze(&file.parsed);
         out.push_str(&dialect_line(file, &dialect, style));
-        let mut diagnostics = lint_file(file, &mut provided);
+        let mut diagnostics = lint_file(file, &mut provided, spec.as_deref());
         diagnostics.extend(dialect.hints);
         diagnostics.sort_by_key(|d| d.span.start.offset);
         for diagnostic in diagnostics {
@@ -116,13 +132,17 @@ fn prepare(args: &CheckArgs) -> Result<Vec<Prepared>, u8> {
 }
 
 /// Parse diagnostics plus each request's resolve and handler diagnostics, in line order.
-fn lint_file(file: &Prepared, provided: &mut BTreeSet<String>) -> Vec<Diagnostic> {
+fn lint_file(
+    file: &Prepared,
+    provided: &mut BTreeSet<String>,
+    spec: Option<&Spec>,
+) -> Vec<Diagnostic> {
     let mut diagnostics = file.parsed.diagnostics.clone();
     for request in &file.parsed.requests {
         let (own, pre_diagnostics) = scan_pre_request(file, request);
         diagnostics.extend(pre_diagnostics);
         if request.status != RequestStatus::Invalid {
-            diagnostics.extend(resolve_request(file, request, provided, &own));
+            diagnostics.extend(resolve_request(file, request, provided, &own, spec));
         }
         provided.extend(own.globals);
         diagnostics.extend(scan_handlers(file, &request.response_handlers, provided));
@@ -156,14 +176,23 @@ fn scan_pre_request(file: &Prepared, request: &Request) -> (Own, Vec<Diagnostic>
     (own, diagnostics)
 }
 
+/// Resolve diagnostics, plus the spec's pre-send hints for a request that resolves.
 fn resolve_request(
     file: &Prepared,
     request: &Request,
     provided: &BTreeSet<String>,
     own: &Own,
+    spec: Option<&Spec>,
 ) -> Vec<Diagnostic> {
     match resolve(&file.parsed, request, &file.ctx) {
-        Ok(resolved) => resolved.warnings,
+        Ok(resolved) => {
+            let hints = spec.map(|spec| request_hints(spec, request, &resolved.request));
+            resolved
+                .warnings
+                .into_iter()
+                .chain(hints.into_iter().flatten())
+                .collect()
+        }
         Err(diagnostics) => diagnostics
             .into_iter()
             .map(|d| downgrade_runtime_value(&file.parsed, d, provided, own))

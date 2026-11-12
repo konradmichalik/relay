@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use relay_core::report::{CheckStatus, Outcome, RequestResult, ResultError, RunSummary};
+use relay_core::spec::{SchemaCheck, SchemaOutcome};
 
 use crate::log::{self, LogLevel};
 use crate::snippet::{self, Located};
@@ -99,6 +100,9 @@ fn write_result(out: &mut String, result: &RequestResult, style: Style) {
         );
         let _ = writeln!(out, "        at {}:{}", result.file.display(), warning.line);
     }
+    if let Some(schema) = &result.schema {
+        write_schema(out, schema, style);
+    }
     for check in result
         .checks
         .iter()
@@ -114,6 +118,43 @@ fn write_result(out: &mut String, result: &RequestResult, style: Style) {
         if let Some(at) = location(check.line) {
             let _ = writeln!(out, "        at {at}");
         }
+    }
+}
+
+/// Spec findings under the request: what differs and where in the body.
+fn write_schema(out: &mut String, schema: &SchemaCheck, style: Style) {
+    if let Some(finding) = schema.finding() {
+        let summary = match schema.outcome {
+            SchemaOutcome::Deviates => {
+                let count = schema.deviations.len() + schema.more_deviations;
+                let subject = [
+                    schema.operation.as_ref().map(ToString::to_string),
+                    schema.response.clone(),
+                    schema.schema_name.clone(),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ");
+                format!("{} ({subject})", plural(count, "schema deviation"))
+            }
+            _ => finding,
+        };
+        let _ = writeln!(out, "      {}: {summary}", style.warn("⚠ schema"));
+        for deviation in &schema.deviations {
+            let _ = writeln!(out, "        {}", deviation.message());
+        }
+        if schema.more_deviations > 0 {
+            let _ = writeln!(out, "        … {} more", schema.more_deviations);
+        }
+    } else if schema.outcome == SchemaOutcome::Skipped
+        && let Some(note) = &schema.note
+    {
+        let _ = writeln!(
+            out,
+            "      {}",
+            style.dim(&format!("schema not checked: {note}"))
+        );
     }
 }
 
@@ -167,12 +208,22 @@ fn totals(summary: &RunSummary, style: Style) -> String {
             .count()
     };
     let errors = count(Outcome::TransportError) + count(Outcome::ParseError);
+    // Only runs with `--spec` have schema results; others keep the line unchanged.
+    let findings = summary.results.iter().any(|r| r.schema.is_some()).then(|| {
+        let found = summary
+            .results
+            .iter()
+            .filter(|r| r.schema.as_ref().is_some_and(|s| s.outcome.is_finding()))
+            .count();
+        format!(" · {}", plural(found, "schema finding"))
+    });
     format!(
-        "{} · {} passed · {} failed · {} · {}",
+        "{} · {} passed · {} failed · {}{} · {}",
         plural(summary.results.len(), "request"),
         count(Outcome::Passed),
         count(Outcome::Failed),
         plural(errors, "error"),
+        findings.unwrap_or_default(),
         style.dim(&format!("{:.1} s", summary.duration.as_secs_f64()))
     )
 }

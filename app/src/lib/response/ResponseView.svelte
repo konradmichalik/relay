@@ -1,6 +1,7 @@
 <script lang="ts">
   import { locale, t } from '../i18n';
   import ChecksLine from './ChecksLine.svelte';
+  import SchemaLine from './SchemaLine.svelte';
   import type { BodySource } from '../ipc/contract';
   import { headerValue, suggestedFileName } from './contentType';
   import { formatDuration, formatSize } from './format';
@@ -16,7 +17,13 @@
     shown,
     onLatest,
     onSaveBody,
-  }: { shown: Shown; onLatest: () => void; onSaveBody: (source: BodySource, suggestedName: string) => void } = $props();
+    onInsertSchemaCheck,
+  }: {
+    shown: Shown;
+    onLatest: () => void;
+    onSaveBody: (source: BodySource, suggestedName: string) => void;
+    onInsertSchemaCheck?: () => void;
+  } = $props();
 
   const id = $props.id();
   let timingOpen = $state(false);
@@ -119,6 +126,7 @@
   <div class="spacer"></div>
 {/if}
 
+<SchemaLine schema={shown.schema} status={shown.status} onInsertCheck={onInsertSchemaCheck} />
 <ChecksLine checks={shown.checks} globalsSet={shown.globalsSet} />
 
 <style>

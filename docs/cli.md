@@ -11,6 +11,7 @@
 | [`relay check`](#relay-check) | Parse and resolve without sending (lint) |
 | [`relay import curl`](#relay-import-curl) | Turn a curl command into a `.http` request |
 | [`relay open`](#relay-open) | Open a folder or file in the desktop app |
+| [`relay spec coverage`](#relay-spec-coverage) | List the operations of an OpenAPI spec with and without requests |
 | [`relay completions`](#relay-completions) | Print a shell completion script |
 
 `relay --version` prints `relay <version>`, `relay --help` the command list. `relay` without a command does nothing and exits `0`. An existing path in place of a command is short for `relay open <path>`; any other unknown command exits `64`.
@@ -22,7 +23,7 @@
 | Code | Meaning | Error kinds |
 |---|---|---|
 | `0` | All requests sent, all checks passed | |
-| `1` | At least one check failed | `script.*` (reported as a failed check) |
+| `1` | At least one check failed, or a spec finding with `--spec-strict` | `script.*` (reported as a failed check) |
 | `2` | Transport error in at least one request | `transport.*` |
 | `3` | Parse or resolve error in at least one request | `parse.*`, `resolve.*` |
 | `64` | Usage error, detected before any request is sent | `usage.*`, unknown flags |
@@ -57,6 +58,8 @@ Every file is read, parsed and given its environment before the first request is
 | `--production-pattern <WORDS>` | Words that mark a production environment, default `prod\|production\|live` |
 | `--show-secrets` | Print private values instead of `***` |
 | `--bail` | Stop after the first request that does not pass |
+| `--spec <FILE>` | Compare each response with this OpenAPI or Swagger file, see [Spec checks](#spec-checks) |
+| `--spec-strict` | With `--spec`: schema deviations and undocumented status codes fail the request (exit `1`) |
 | `-L`, `--log-level <LEVEL>` | Log each exchange above its result: `BASIC`, `HEADERS` or `VERBOSE` |
 | `--no-progress` | Accepted for `ijhttp` scripts and ignored |
 
@@ -105,7 +108,7 @@ relay check api/ --env staging
 
 Parses and resolves every request without network access and prints one line per problem, `file:line severity kind message` (a source snippet on a terminal), followed by a summary. Exits `3` when there is at least one error, `0` with warnings only, `64` for usage errors.
 
-Takes `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--allow-env` and `--allow-outside-workspace` with the same rules as `run`.
+Takes `-e`, `--env-file`, `--private-env-file`, `-V`, `-P`, `--allow-env` and `--allow-outside-workspace` with the same rules as `run`, and `--spec <FILE>` (see [Spec checks](#spec-checks)).
 
 Heuristics, because nothing runs:
 
@@ -147,6 +150,18 @@ Severity `warning` marks lines that are sent differently without any other diagn
 | `dialect.httpyac.graphql_body` | a body starting with `query`, `mutation` or `fragment` | `GRAPHQL <url>` or a JSON body |
 
 Environment files of the other tools (`rest-client.environmentVariables` in `settings.json`, `.env`, `httpyac.config.js`) are not read; move their values into `http-client.env.json` and `http-client.private.env.json`.
+
+### Spec hints
+
+With `--spec openapi.yaml`, every request that resolves is matched to an operation and gets warnings, never errors, so the exit code does not change:
+
+| Code | When |
+|---|---|
+| `spec.unknown_endpoint` | No operation for the method and path; names the methods the spec documents for that path |
+| `spec.ambiguous_endpoint` | Several operations match equally well (severity `hint`) |
+| `spec.missing_parameter` | A required query parameter, header or cookie is not sent |
+| `spec.missing_body` | The operation requires a request body and the request has none |
+| `spec.missing_body_field` | A required field of the JSON body schema is missing; `readOnly` fields are not required in requests |
 
 ## `relay import curl`
 
@@ -191,6 +206,35 @@ A bare path works when it exists and is not a command name: for a folder named `
 | `64` | The path does not exist, or no app handles `relay://` (`relay app not found`) |
 
 Line (`file.http:12`), request (`#name`) and environment (`-e`) selection are not supported yet.
+
+## `relay spec coverage`
+
+```bash
+relay spec coverage                      # the spec found below the current folder, .http files below it
+relay spec coverage api/ --spec openapi.yaml --json
+```
+
+Lists every operation of the spec in spec order, `✓` with the first request that reaches it (`api/books.http:12 (+2)`) or `·` without one, then the requests that match no operation under `Not in spec`. The first line names the spec and counts, `9 of 24 operations have requests`. `--json` prints the document described in [`output-schema.md`](output-schema.md#relay-spec-coverage---json). The exit code is `0`; coverage never fails.
+
+Requests are matched by their resolved URL; `-e`, `--env-file`, `-V` and the other env flags of `check` apply. A URL that does not resolve (no environment, a variable a handler sets) is matched with each `{{…}}` replaced: a leading one is taken for the host, any other fills one path segment, so `{{host}}/books/{{id}}` counts for `GET /books/{id}`.
+
+Without `--spec`, coverage uses the one spec below the first path's folder, found like the app finds it (`openapi.*`, `swagger.*`, `*.openapi.*`, files below `docs/`, `api/`, `spec/` with an `openapi` or `swagger` root key). None exits `64` with `usage.no_spec`, several with `usage.ambiguous_spec` and their names.
+
+## Spec checks
+
+`run` and `check` use a spec only when `--spec` names it. A spec in the repository is never picked up on its own, so a CI result cannot change because a file appeared. Only `relay spec coverage` looks for one.
+
+The spec is read once before anything is sent: OpenAPI 3.0, 3.1 and Swagger 2.0, local `$ref` files inside the spec's workspace (or anywhere with `--allow-outside-workspace`), never URLs. A spec that cannot be used exits `64` with `usage.invalid_spec`; problems that leave it usable (an unresolved `$ref`) are printed on stderr. Details of loading and matching are in [`spec.md`](spec.md).
+
+After each response, `relay run --spec` compares it with the operation the request matches:
+
+1. The documented response for the status: exact code, then the range (`2XX`), then `default`. None is an undocumented status.
+2. The content type against the documented media types (parameters ignored, `image/*` and `*/*` allowed). Only JSON bodies (`application/json`, `+json`) are validated further.
+3. The body against the schema. Bodies above 10 MiB are skipped with a note.
+
+Findings are deviations and undocumented status codes. They are warnings under the request in the summary (`⚠ schema: 1 schema deviation (GET /books/{id} 200 Book)` followed by `title: expected string, got integer 42`), counted in the last line (`· 1 schema finding`), written to the JSON report as `results[].schema`, and in JUnit as `<system-out>` of the request's `Response` testcase. Requests outside the spec and ambiguous matches are no findings.
+
+With `--spec-strict`, each finding adds a failed check `Response matches the spec` to its request, so the run exits `1`, JUnit reports a `<failure>`, and the JSON counts the request as failed.
 
 ## `relay completions`
 

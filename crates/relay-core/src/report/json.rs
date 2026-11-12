@@ -4,6 +4,7 @@ use super::model::{
     Check, CheckStatus, Outcome, RequestResult, ResultError, RunSummary, exit_code,
 };
 use super::timestamp::rfc3339;
+use crate::spec::SchemaCheck;
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -65,6 +66,32 @@ pub(crate) fn result_json(result: &RequestResult) -> Value {
             "line": w.line,
         })).collect::<Vec<_>>(),
         "error": result.error.as_ref().map(error_json),
+        "schema": result.schema.as_ref().map(schema_json),
+    })
+}
+
+/// `results[].schema`: the response compared with the spec (`--spec`), `null` without one.
+pub(crate) fn schema_json(check: &SchemaCheck) -> Value {
+    json!({
+        "status": check.outcome.code(),
+        "matchedOperation": check.operation.as_ref().map(|op| json!({
+            "method": op.method,
+            "path": op.path,
+            "operationId": op.operation_id,
+        })),
+        "response": check.response,
+        "schemaName": check.schema_name,
+        "mediaType": check.media_type,
+        "deviations": check.deviations.iter().map(|d| json!({
+            "path": d.path,
+            "pointer": d.pointer,
+            "keyword": d.keyword,
+            "expected": d.expected,
+            "actual": d.actual,
+            "message": d.message(),
+        })).collect::<Vec<_>>(),
+        "moreDeviations": check.more_deviations,
+        "note": check.note,
     })
 }
 

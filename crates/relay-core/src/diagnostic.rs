@@ -1,5 +1,6 @@
 use crate::dialect::DialectHint;
 use crate::span::Span;
+use crate::spec::SpecHint;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Severity {
@@ -44,6 +45,7 @@ pub enum DiagnosticKind {
     MissingEnvFile,
     EnvFileOutsideWorkspace,
     Dialect(DialectHint),
+    Spec(SpecHint),
 }
 
 impl DiagnosticKind {
@@ -81,6 +83,7 @@ impl DiagnosticKind {
             Self::MissingEnvFile => "usage.missing_env_file",
             Self::EnvFileOutsideWorkspace => "usage.env_file_outside_workspace",
             Self::Dialect(hint) => hint.code(),
+            Self::Spec(hint) => hint.code(),
         }
     }
 }

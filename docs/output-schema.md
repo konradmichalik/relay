@@ -30,7 +30,8 @@
       ],
       "globalsSet": [],
       "warnings": [],
-      "error": null
+      "error": null,
+      "schema": null
     }
   ]
 }
@@ -59,5 +60,66 @@
 | `results[].warnings` | Problems that did not stop the request, e.g. an in-place variable that became empty because it references an undefined name. Always an array; warnings never change `run.status`, `run.exitCode` or `run.counts` |
 | `results[].warnings[].kind` | Stable code such as `resolve.missing_variable` |
 | `results[].warnings[].line` | Line where the problem was found; for an in-place variable its definition line |
+| `results[].schema` | The response compared with the spec of `--spec`; `null` without `--spec` or when no response arrived. See below |
 
 Values from the private env file, from `-P` and from `$env.*` appear as `***` in `results[].request.url`, `checks[].message`, `warnings[].message` and `error.message`, unless `--show-secrets` is given. They are replaced by value, including their URL-encoded forms; values shorter than 4 characters are not masked.
+
+### `results[].schema`
+
+Added in version 1 without a version change: a new key, and without `--spec` it is always `null`. A finding fails a request only with `--spec-strict`, and then as a failed check named `Response matches the spec`, so `run.status`, `run.exitCode` and `run.counts` keep their meaning.
+
+```json
+"schema": {
+  "status": "deviates",
+  "matchedOperation": { "method": "GET", "path": "/catalog/books/{bookId}", "operationId": "getBook" },
+  "response": "200",
+  "schemaName": "Book",
+  "mediaType": "application/json",
+  "deviations": [
+    {
+      "path": "title",
+      "pointer": "/title",
+      "keyword": "type",
+      "expected": "string",
+      "actual": "integer 42",
+      "message": "title: expected string, got integer 42"
+    }
+  ],
+  "moreDeviations": 0,
+  "note": null
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `status` | `matches`, `deviates`, `undocumentedStatus`, `noSchema` (documented without a body schema), `notInSpec`, `ambiguous` (several operations match, nothing validated) or `skipped` (see `note`). Only `deviates` and `undocumentedStatus` are findings |
+| `matchedOperation` | `null` for `notInSpec` and `ambiguous` |
+| `response` | The documented response that applied: the status code, an `NXX` range or `default`; `null` when none applies |
+| `schemaName` | The component the body schema refers to; `Book[]` for an array of them, `null` for an inline schema |
+| `mediaType` | The documented media type the response was compared with |
+| `deviations[].path` | Place in the body, `user.groups[0]`; `body` for the body itself |
+| `deviations[].pointer` | The same place as a JSON pointer, `""` for the body |
+| `deviations[].keyword` | The JSON Schema keyword that failed, or `contentType` (a media type the spec does not document) and `json` (the body does not parse) |
+| `deviations[].expected`, `.actual` | In plain words, values shortened to 40 characters and masked like messages |
+| `moreDeviations` | Deviations beyond the 20 listed |
+| `note` | Why nothing was validated (body above 10 MiB, a schema the validator rejects), or the references that did not resolve and were accepted as anything |
+
+## `relay spec coverage --json`
+
+A document of its own with its own `schemaVersion` (1), same rules:
+
+```json
+{
+  "schemaVersion": 1,
+  "spec": { "file": "openapi.yaml", "title": "Bookshelf API", "version": "1.4.0" },
+  "counts": { "operations": 18, "covered": 2, "requests": 3, "notInSpec": 1 },
+  "operations": [
+    { "method": "GET", "path": "/health", "operationId": "getHealth", "summary": "Health check", "deprecated": false, "requests": [] },
+    { "method": "GET", "path": "/catalog/books", "operationId": "listBooks", "summary": "List books", "deprecated": false,
+      "requests": [{ "id": "api.http#1", "file": "api.http", "line": 1 }] }
+  ],
+  "notInSpec": [{ "id": "api.http#3", "file": "api.http", "line": 7, "method": "GET", "url": "/catalog/genres" }]
+}
+```
+
+`operations` lists every operation in spec order. A request that matches several operations equally well counts for each. `notInSpec[].url` is the resolved URL, or the written one with every `{{…}}` replaced when it does not resolve. `counts.requests` counts requests, not matches.

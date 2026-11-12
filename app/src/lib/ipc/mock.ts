@@ -23,6 +23,8 @@ import type {
   RunEvent,
   RunPaths,
   SaveResult,
+  SchemaCheckEdit,
+  SchemaCheckRequest,
   SendRequest,
   StartResult,
   TrustNeeds,
@@ -38,6 +40,7 @@ import type {
 import { MOCK_APP_INFO, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_LATEST_APP_VERSION, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
+import { mockInsertSchemaCheck } from './mock-specCheck';
 import { MOCK_IJHTTP, MockCli } from './mock-terminal';
 import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
 
@@ -293,6 +296,10 @@ export class MockIpc implements Ipc {
 
   async importCurl(command: string): Promise<CurlImport> {
     return mockImportCurl(command);
+  }
+
+  async insertSchemaCheck(request: SchemaCheckRequest): Promise<SchemaCheckEdit> {
+    return mockInsertSchemaCheck(request);
   }
 
   async createFile(relativePath: string): Promise<HttpFile> {

@@ -67,6 +67,7 @@ fn main() {
             commands::terminal::install_cli,
             commands::terminal::uninstall_cli,
             commands::terminal::local_ijhttp,
+            commands::spec_check::insert_schema_check,
         ])
         .menu(menu::build)
         .on_menu_event(|app, event| menu::handle_event(app, event.id().as_ref()))

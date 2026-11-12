@@ -4,6 +4,7 @@
 // check, `globalSet` per name, `requestFinished`; `runFinished` always ends the run.
 import type { Check, PlannedRequest, ReceivedResponse, Redirect, RequestError, RequestResult, RunEvent, RunSummary } from './contract';
 import type { MockRequest } from './mock-outline';
+import { mockSchema } from './mock-specCheck';
 
 export interface MockStep {
   planned: PlannedRequest;
@@ -130,7 +131,7 @@ export function simulate(step: MockStep, env: Record<string, string>, session: M
   const globalsSet = globalNames(step.request.block);
   for (const name of globalsSet) session.globals.set(name, 'mock-token-1');
   return {
-    result: { ...result, request, response: { status, durationMs, sizeBytes }, checks, globalsSet },
+    result: { ...result, request, response: { status, durationMs, sizeBytes }, checks, globalsSet, schema: mockSchema(request.method, url, status) },
     response,
     body,
   };

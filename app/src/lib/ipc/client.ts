@@ -52,6 +52,7 @@ export const tauriIpc: Ipc = {
   openLink: (link) => invoke('open_link', { link }),
   setRecentFolders: (folders) => invoke('set_recent_folders', { folders }),
   importCurl: (command) => invoke('import_curl', { command }),
+  insertSchemaCheck: (request) => invoke('insert_schema_check', { request }),
   createFile: (relativePath) => invoke('create_file', { relativePath }),
   savePrivateVariable: (variable) => invoke('save_private_variable', { variable }),
   exampleWorkspace: () => invoke('example_workspace'),

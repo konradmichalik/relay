@@ -12,8 +12,18 @@
   import { errorLook, phaseLabel } from './status';
   import StatusRow from './StatusRow.svelte';
 
-  let { state: current, history, position, onNavigate, onCancel, historyBodyUrl, onSaveBody, missing, lastRun = null }: ResponsePanelProps =
-    $props();
+  let {
+    state: current,
+    history,
+    position,
+    onNavigate,
+    onCancel,
+    historyBodyUrl,
+    onSaveBody,
+    missing,
+    lastRun = null,
+    onInsertSchemaCheck,
+  }: ResponsePanelProps = $props();
 
   const total = $derived(history?.entries.length ?? 0);
   const hasLive = $derived(current.kind === 'done');
@@ -111,7 +121,7 @@
 
   {#if shown && (browsing || current.kind === 'done')}
     {#key `${position}:${shown.url}:${shown.bodyUrl}`}
-      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} />
+      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} {onInsertSchemaCheck} />
     {/key}
   {:else if current.kind === 'sending'}
     <StatusRow tone={null} label={t(phaseLabel(current.phase))} busy>

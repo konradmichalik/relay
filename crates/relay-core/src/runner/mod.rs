@@ -18,11 +18,13 @@ mod pre_request;
 mod preflight;
 mod production;
 mod redirect;
+mod schema;
 mod select;
 mod trust;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use crate::diagnostic::{Diagnostic, Severity};
@@ -30,6 +32,7 @@ use crate::engine::Engine;
 use crate::env::{EnvFiles, EnvSet, load_env};
 use crate::report::{Outcome, RequestResult, RunSummary};
 use crate::resolve::{AllowEnv, ResolveContext, Trust};
+use crate::spec::Spec;
 use crate::syntax::{ParsedFile, Request, RequestStatus, parse_file};
 
 pub use cancel::CancelToken;
@@ -44,6 +47,8 @@ pub use select::{SelectError, Selector, select};
 pub use trust::{TrustNeeds, trust_needs};
 
 /// Everything a run needs besides the files.
+// Independent switches of the CLI and the app; an enum per flag would only rename them.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone)]
 pub struct RunOptions {
     /// Base for displayed paths, ids and `run.workspace`; trust uses [`trust_root`] per file.
@@ -66,6 +71,10 @@ pub struct RunOptions {
     pub capture: Capture,
     /// Stop after the first request that does not pass (`--bail`).
     pub bail: bool,
+    /// Compare each response with this spec (`--spec`); the result is [`RequestResult::schema`].
+    pub spec: Option<Arc<Spec>>,
+    /// Deviations and undocumented status codes fail the request (`--spec-strict`).
+    pub spec_strict: bool,
 }
 
 impl RunOptions {
@@ -85,6 +94,8 @@ impl RunOptions {
             cancel: CancelToken::default(),
             capture: Capture::None,
             bail: false,
+            spec: None,
+            spec_strict: false,
         }
     }
 
@@ -434,6 +445,8 @@ impl<E: Engine> Runner<E> {
             show_secrets: self.options.show_secrets,
             capture: self.options.capture,
             environment: &environment,
+            spec: self.options.spec.as_deref(),
+            spec_strict: self.options.spec_strict,
         };
         let mut ctx = prepared.ctx.clone();
         let mut skipped = 0;

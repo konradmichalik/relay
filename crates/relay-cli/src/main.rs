@@ -37,6 +37,8 @@ enum Command {
     Import(commands::import::ImportArgs),
     /// Open a folder or file in the desktop app; `relay <PATH>` is the short form.
     Open(commands::open::OpenArgs),
+    /// Work with an `OpenAPI` or Swagger spec: `relay spec coverage`.
+    Spec(commands::spec::SpecArgs),
     /// Print a shell completion script for subcommands and flags.
     Completions(commands::completions::CompletionsArgs),
 }
@@ -67,6 +69,7 @@ fn main() -> ExitCode {
         Some(Command::Check(args)) => ExitCode::from(commands::check::execute(&args, style)),
         Some(Command::Import(args)) => ExitCode::from(commands::import::execute(&args)),
         Some(Command::Open(args)) => ExitCode::from(commands::open::execute(&args)),
+        Some(Command::Spec(args)) => ExitCode::from(commands::spec::execute(&args, style)),
         Some(Command::Completions(args)) => ExitCode::from(commands::completions::execute(&args)),
         None => ExitCode::SUCCESS,
     }

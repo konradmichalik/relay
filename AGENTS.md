@@ -20,12 +20,12 @@ Both documents are frozen until M0 and M2 deliver measurements. Deviations go in
   - `script/`: QuickJS pre-request and response handlers (`prelude.js` is the JS API, `crypto.rs` the crypto API, `scan.rs` the textual scan for names a handler sets); module docs list the observed `ijhttp` semantics
   - `runner/`: `plan` reads and checks every file before anything is sent (production guard, `production.rs`), `plan_request` picks one request (`select.rs`), pre-request handlers in `pre_request.rs`, `execute_with` runs them in order and emits `RunEvent`s (`events.rs`) (cancel token, `-L` capture, `>>` redirects), carries globals, cookies and tokens, builds the `RunSummary`
   - `dialect/`: detects files written for VS Code REST Client or httpYac and emits portability hints (`Severity::Hint`, codes `dialect.*`, table in `docs/cli.md`)
-  - `spec/`: OpenAPI 3.0/3.1 and Swagger 2.0 detection, loading with `$ref` trust checks, operation index and request matching (`docs/spec.md`); YAML through `saphyr-parser` to keep line positions
+  - `spec/`: OpenAPI 3.0/3.1 and Swagger 2.0 detection, loading with `$ref` trust checks, operation index and request matching, schema validation with `jsonschema` after OpenAPI 3.0/Swagger translation (`validate.rs`, `translate.rs`), pre-send hints, coverage and the generated `client.test` check (`docs/spec.md`); the runner hook is `runner/schema.rs`; YAML through `saphyr-parser` to keep line positions
   - `workspace/`: file discovery with the shared ignore list and `.gitignore`, outline per file, external-change conflict check, file watching (cargo feature `watch`, off for the CLI)
   - `history/`: response history per request, masked, capped, stored in a folder the caller passes in
   - `report/`: JSON (`docs/output-schema.md`) and JUnit output, exit codes
   - `exchange.rs`: types passed between resolver, engine and script runtime
-- `crates/relay-cli/`: the `relay` binary (clap); `relay run` in `src/run.rs` (guard, Ctrl+C), `send`/`check`/`import` in `src/commands/`, output in `output.rs`, `style.rs` (colours), `log.rs` (`-L`), `snippet.rs` (miette)
+- `crates/relay-cli/`: the `relay` binary (clap); `relay run` in `src/run.rs` (guard, Ctrl+C), `send`/`check`/`import`/`spec coverage` in `src/commands/`, output in `output.rs`, `style.rs` (colours), `log.rs` (`-L`), `snippet.rs` (miette)
 - `app/`: Tauri 2 + Svelte 5 app (npm)
   - `src/lib/ipc/`: `contract.ts` (the IPC types, documented in `docs/ipc.md`), `client.ts` (Tauri), `mock.ts` (browser and tests, chosen in `index.ts`)
   - `src/lib/state/` (stores and pure logic), `shell/` (title bar, sidebar, tabs, environments), `editor/` (CodeMirror), `response/` (response panel), `runner/` (runner view, state in `state/runner*.ts`), `palette/` (⌘K palette, state in `state/palette.svelte.ts`); shared props in `views.ts`; `state/keys.ts` mirrors the accelerators of `menu.rs` (a test keeps them equal)
