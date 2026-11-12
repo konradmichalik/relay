@@ -1,5 +1,5 @@
 // Composes the stores of one window and wires workspace events and menu commands to them.
-import { dispatch, registerCommand, type CommandId } from '../commands';
+import { dispatch, registerCommand, setCommandGate, type CommandId } from '../commands';
 import { t } from '../i18n';
 import type { ExternalLink, Ipc, VariableInfo, WorkspaceEvent } from '../ipc/contract';
 import type { PaletteItem } from '../palette/items';
@@ -290,13 +290,36 @@ export class AppState {
       ['run.showLastRun', () => runner.show()],
       ['run.backToResponse', () => runner.close()],
       ['run.switchEnvironment', () => this.environmentRequest++],
-      ['app.settings', () => void this.settings.show()],
       ['view.jumpTo', () => this.palette.show()],
       ['help.docs', () => void this.openLink('docs')],
       ['help.changelog', () => void this.openLink('changelog')],
       ['help.issues', () => void this.openLink('issues')],
     ];
     const removers = handlers.map(([id, handler]) => registerCommand(id, handler));
-    return () => removers.forEach((remove) => remove());
+    const ungate = setCommandGate((id) => this.allowsCommand(id));
+    return () => {
+      ungate();
+      removers.forEach((remove) => remove());
+    };
+  }
+
+  /**
+   * The settings, import and palette sheets are modal: only their own command and the help links
+   * act while one is open, so ⌘W cannot close a tab behind the settings sheet.
+   */
+  allowsCommand(id: CommandId): boolean {
+    if (id.startsWith('help.')) {
+      return true;
+    }
+    if (this.palette.open) {
+      return id === 'view.jumpTo';
+    }
+    if (this.importOpen) {
+      return id === 'file.import';
+    }
+    if (this.settings.open) {
+      return id === 'app.settings' || id === 'app.about';
+    }
+    return true;
   }
 }

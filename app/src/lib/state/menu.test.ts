@@ -138,6 +138,41 @@ describe('menu commands', () => {
   });
 });
 
+describe('menu commands behind a sheet', () => {
+  it('ignores the accelerators while the settings sheet is open, except its own', async () => {
+    const { app, stop } = await setup();
+    await app.tabs.open(CATALOG, false);
+    await app.settings.show('general');
+    dispatch('file.closeTab');
+    dispatch('view.toggleSidebar');
+    expect(app.tabs.tabs).toHaveLength(1);
+    expect(app.layout.prefs.sidebarVisible).toBe(true);
+    dispatch('app.about');
+    expect(app.settings.section).toBe('about');
+    stop();
+  });
+
+  it('ignores the accelerators while the palette or the import sheet is open', async () => {
+    const { app, stop } = await setup();
+    await app.tabs.open(CATALOG, false);
+    app.palette.show();
+    dispatch('file.closeTab');
+    dispatch('app.settings');
+    expect(app.tabs.tabs).toHaveLength(1);
+    expect(app.settings.open).toBe(false);
+    app.palette.close();
+    dispatch('file.import');
+    dispatch('file.closeTab');
+    dispatch('view.jumpTo');
+    expect(app.tabs.tabs).toHaveLength(1);
+    expect(app.palette.open).toBe(false);
+    app.importOpen = false;
+    dispatch('file.closeTab');
+    expect(app.tabs.tabs).toHaveLength(0);
+    stop();
+  });
+});
+
 describe('settings actions', () => {
   it('switches the language: menu first, then the webview, then a reload that keeps the folder', async () => {
     const { app, mock, reload } = await setup();

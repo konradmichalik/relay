@@ -50,7 +50,7 @@
   </form>
 
   <section class="group" aria-labelledby="trust-heading">
-    <h3 id="trust-heading">{t('settings.trust.label')}</h3>
+    <h4 id="trust-heading">{t('settings.trust.label')}</h4>
     <div class="row">
       <p class="status">
         <span class="square" class:trusted aria-hidden="true"></span>
@@ -80,7 +80,7 @@
   }
 
   label,
-  h3 {
+  h4 {
     margin: 0;
     color: var(--ink);
     font-size: var(--text-m);

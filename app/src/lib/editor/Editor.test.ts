@@ -194,6 +194,8 @@ describe('Editor variables', () => {
     expect(popover?.textContent).toContain('example.test');
     expect(popover?.textContent).toContain('In file · a.http, line 1');
     expect(popover?.textContent).toContain('Env file · http-client.env.json › local, line 2 · overridden');
+    // Focus stays in the text, so a screen reader hears the popover through CodeMirror's live region.
+    expect(container.querySelector('.cm-announced')?.textContent).toContain('{{host}} example.test');
     expect(press(view, 'Escape')).toBe(true);
     expect(container.querySelector('.rl-variable-popover')).toBeNull();
     expect(press(view, 'Escape')).toBe(false);

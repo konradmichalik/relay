@@ -304,7 +304,7 @@
 
   /* Selection is shown by a filled row and a bar, not by colour alone. */
   .option[aria-selected='true'] {
-    background: var(--line);
+    background: var(--selection);
     box-shadow: inset 2px 0 0 var(--action);
   }
 

@@ -35,6 +35,7 @@ export type CommandId = (typeof COMMAND_IDS)[number];
 type Handler = () => void;
 
 const handlers = new Map<CommandId, Handler>();
+let allows: (id: CommandId) => boolean = () => true;
 
 export function isCommandId(value: unknown): value is CommandId {
   return typeof value === 'string' && (COMMAND_IDS as readonly string[]).includes(value);
@@ -50,7 +51,21 @@ export function hasHandler(id: CommandId): boolean {
   return handlers.has(id);
 }
 
+/**
+ * Native menu accelerators never reach the webview's key handling, so a modal sheet cannot stop
+ * them there; this check does. Returns a function that lifts it again.
+ */
+export function setCommandGate(gate: (id: CommandId) => boolean): () => void {
+  allows = gate;
+  return () => {
+    allows = () => true;
+  };
+}
+
 export function dispatch(id: CommandId): void {
+  if (!allows(id)) {
+    return;
+  }
   const handler = handlers.get(id);
   if (handler) {
     handler();

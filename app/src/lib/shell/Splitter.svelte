@@ -98,9 +98,9 @@
     inset: -3px 0;
   }
 
+  /* The 1 px line alone is too thin to show focus; the global ring goes around it as well. */
   .splitter:focus-visible,
   .splitter.dragging {
-    outline: none;
     background: var(--action);
   }
 </style>

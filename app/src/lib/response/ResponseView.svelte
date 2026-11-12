@@ -60,6 +60,7 @@
         class:open={timingOpen}
         aria-expanded={timingOpen}
         aria-controls="{id}-timing"
+        aria-label={t('response.timing.label', { duration: formatDuration(shown.durationMs) })}
         title={t('response.timing.toggle')}
         onclick={() => (timingOpen = !timingOpen)}>{formatDuration(shown.durationMs)}</button
       >
@@ -147,7 +148,7 @@
   }
 
   .duration.open {
-    background: var(--line);
+    background: var(--selection);
     text-decoration: none;
   }
 

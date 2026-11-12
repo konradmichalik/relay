@@ -154,7 +154,7 @@
   }
 
   nav button[aria-current='page'] {
-    background: var(--line);
+    background: var(--selection);
     color: var(--ink);
     font-weight: 600;
   }
@@ -186,6 +186,14 @@
       flex-direction: row;
       border-right: 0;
       border-bottom: 1px solid var(--line);
+    }
+  }
+
+  /* Forced colours drop backgrounds and shadows; a system-colour line keeps the state visible. */
+  @media (forced-colors: active) {
+    nav button[aria-current='page'] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
     }
   }
 </style>

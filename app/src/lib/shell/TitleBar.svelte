@@ -120,10 +120,14 @@
   }
 
   .workspace {
+    flex: 0 1 auto;
     gap: 6px;
+    min-width: 0;
     padding: 0 8px;
+    overflow: hidden;
     color: var(--ink);
     font-weight: 600;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

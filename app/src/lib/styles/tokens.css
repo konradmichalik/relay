@@ -7,6 +7,8 @@
   --content: #ffffff;
   --raised: #f7f8f9;
   --line: #dde1e6;
+  /* Highlighted rows: a shade lighter than `line` so muted and method text keep 4.5:1, and it stays put under increased contrast. */
+  --selection: #e1e4e8;
   --ink: #14171c;
   --text: #3a414c;
   --muted: #5e6673;
@@ -76,10 +78,12 @@
     --env-production: #d0342c;
     --raised: #20252b;
     --line: #2a2f36;
+    --selection: #282c33;
     --ink: #eceef1;
     --text: #c5cad2;
     --muted: #8d95a1;
-    --action: #3d5fe8;
+    /* Lighter than the board's #3d5fe8, which reached only 2.9:1 as a focus ring on `raised`. */
+    --action: #4566ec;
     --variable: #9db1ff;
     --code-string: #e3a07b;
     /* Fills stay at their light values: each reaches at least 3.9:1 on every dark surface. */
@@ -103,10 +107,11 @@
   --env-production: #d0342c;
   --raised: #20252b;
   --line: #2a2f36;
+  --selection: #282c33;
   --ink: #eceef1;
   --text: #c5cad2;
   --muted: #8d95a1;
-  --action: #3d5fe8;
+  --action: #4566ec;
   --variable: #9db1ff;
   --code-string: #e3a07b;
   --ok-text: #3dd68c;

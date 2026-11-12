@@ -57,11 +57,15 @@ const VARIANTS: [string, Tokens][] = [
   ['light, increased contrast', lightMore],
   ['dark, increased contrast', darkMore],
 ];
-const SURFACES = ['content', 'bar', 'surface'];
+// raised holds notes, the tab bar and the trust banner; text and focus rings sit on it too.
+const SURFACES = ['content', 'bar', 'surface', 'raised'];
 // env-production is the filled production chip and title line (concept §6.3).
 const FILLS = ['ok', 'warn', 'risk', 'action', 'env-production'];
 // method-* colour the HTTP method wherever it appears (owner decision, §13 of docs/implementation.md).
-const TEXTS = ['ink', 'text', 'muted', 'ok-text', 'warn-text', 'risk-text', 'method-get', 'method-post', 'method-put', 'method-patch', 'method-delete'];
+const METHODS = ['method-get', 'method-post', 'method-put', 'method-patch', 'method-delete'];
+const TEXTS = ['ink', 'text', 'muted', 'ok-text', 'warn-text', 'risk-text', 'variable', 'code-string', ...METHODS];
+// Highlighted rows (sidebar request, palette option, environment, settings section, menu item).
+const SELECTION_TEXTS = ['ink', 'text', 'muted', 'risk-text', ...METHODS];
 
 describe('contrast helper', () => {
   it('matches the WCAG reference values', () => {
@@ -81,6 +85,14 @@ describe.each(VARIANTS)('%s tokens', (_name, tokens) => {
 
   it.each(SURFACES.flatMap((surface) => TEXTS.map((text) => [text, surface])))('text %s on %s reaches 4.5:1', (text, surface) => {
     expect(contrast(tokens[text], tokens[surface])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(SELECTION_TEXTS)('text %s on a highlighted row reaches 4.5:1', (text) => {
+    expect(contrast(tokens[text], tokens.selection)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps white text on the action fill readable', () => {
+    expect(contrast(tokens['on-action'], tokens.action)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

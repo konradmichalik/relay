@@ -63,6 +63,24 @@
       layout.toggleResponse();
     }
   });
+  // Opening a folder removes the start window together with the button that had focus; the file
+  // list takes it over, so keyboard users do not restart at the top of the window.
+  let focusedRoot: string | null = null;
+  $effect(() => {
+    const root = workspace?.root ?? null;
+    if (root === focusedRoot) {
+      return;
+    }
+    focusedRoot = root;
+    if (root !== null) {
+      void tick().then(() => {
+        if (document.activeElement === null || document.activeElement === document.body) {
+          document.querySelector<HTMLElement>('nav.sidebar .tree button')?.focus();
+        }
+      });
+    }
+  });
+
   let dropEnabled = $state(false);
   let dropActive = $state(false);
 
@@ -182,6 +200,9 @@
 <svelte:window bind:innerWidth={layout.windowWidth} onkeydowncapture={onKeyCapture} onkeydown={onKey} />
 
 <div class="window">
+  {#if workspace}
+    <h1 class="visually-hidden">{t('app.heading', { name: workspace.name })}</h1>
+  {/if}
   <TitleBar
     workspaceName={workspace?.name ?? null}
     environments={workspace?.environments ?? []}
@@ -362,6 +383,8 @@
   .window {
     display: grid;
     grid-template-rows: var(--titlebar-height) auto minmax(0, 1fr) var(--statusbar-height);
+    /* Without it the column grows to the title bar's content width and pushes the switcher off-screen. */
+    grid-template-columns: minmax(0, 1fr);
     height: 100vh;
   }
 
@@ -423,6 +446,16 @@
     padding: 0 8px;
     background: var(--bar);
     border-bottom: 1px solid var(--line);
+  }
+
+  /* Out of the grid flow as well: an absolutely positioned child takes no row. */
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .overlay-backdrop {

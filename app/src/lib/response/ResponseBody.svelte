@@ -106,19 +106,22 @@
   }
 </script>
 
-<div class="tabs" role="tablist" aria-label={t('response.tab.label')}>
-  {#each TABS as item, index (item.id)}
-    <button
-      type="button"
-      role="tab"
-      id="{id}-tab-{item.id}"
-      aria-selected={tab === item.id}
-      aria-controls="{id}-panel"
-      tabindex={tab === item.id ? 0 : -1}
-      onclick={() => (tab = item.id)}
-      onkeydown={(event) => onTabKey(event, index)}>{t(item.label)}</button
-    >
-  {/each}
+<div class="tabs">
+  <!-- Only tabs may sit in a tablist; the view switcher and Save follow it. -->
+  <div class="tablist" role="tablist" aria-label={t('response.tab.label')}>
+    {#each TABS as item, index (item.id)}
+      <button
+        type="button"
+        role="tab"
+        id="{id}-tab-{item.id}"
+        aria-selected={tab === item.id}
+        aria-controls="{id}-panel"
+        tabindex={tab === item.id ? 0 : -1}
+        onclick={() => (tab = item.id)}
+        onkeydown={(event) => onTabKey(event, index)}>{t(item.label)}</button
+      >
+    {/each}
+  </div>
   {#if tab === 'body' && views.length > 1 && view}
     <select
       class="switcher"
@@ -173,6 +176,12 @@
     border-bottom: 1px solid var(--line);
   }
 
+  .tablist {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+  }
+
   [role='tab'] {
     padding: 0 8px;
     border: 0;
@@ -210,7 +219,7 @@
   }
 
   .save:hover {
-    background: var(--line);
+    background: var(--selection);
   }
 
   .panel {
@@ -268,5 +277,12 @@
     color: var(--text);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* Forced colours drop backgrounds and shadows; a system-colour line keeps the state visible. */
+  @media (forced-colors: active) {
+    [role='tab'][aria-selected='true'] {
+      border-bottom: 2px solid Highlight;
+    }
   }
 </style>

@@ -124,7 +124,8 @@
       >
         <span class="name">{node.relative.split('/').pop()}</span>
         {#if node.readOnly}
-          <span class="lock" title={t('sidebar.readOnly')}>🔒︎</span>
+          <span class="lock" title={t('sidebar.readOnly')} aria-hidden="true">🔒︎</span>
+          <span class="visually-hidden">{t('sidebar.readOnly')}</span>
         {/if}
         <span class="badge" title={glyphTitle(node)}>
           <span class="glyph" data-glyph={glyph} aria-hidden="true">{GLYPHS[glyph]}</span><span aria-hidden="true">{node.requestCount}</span>
@@ -311,7 +312,7 @@
   }
 
   .request.active {
-    background: var(--line);
+    background: var(--selection);
     font-weight: 500;
   }
 
@@ -335,5 +336,13 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* Forced colours drop backgrounds and shadows; a system-colour line keeps the state visible. */
+  @media (forced-colors: active) {
+    .request.active {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
   }
 </style>

@@ -96,7 +96,7 @@
     data-tone={tone}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label={t('titlebar.environment', { name: label })}
+    aria-label={t(tone === 'risk' ? 'titlebar.environment.production' : 'titlebar.environment', { name: label })}
     onclick={() => (open ? close(false) : show())}
   >
     {#if tone !== 'risk'}
@@ -227,7 +227,7 @@
   }
 
   li.highlighted {
-    background: var(--line);
+    background: var(--selection);
   }
 
   li .name {
@@ -242,5 +242,13 @@
 
   .check {
     color: var(--muted);
+  }
+
+  /* Forced colours drop backgrounds and shadows; a system-colour line keeps the state visible. */
+  @media (forced-colors: active) {
+    li.highlighted {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
 </style>

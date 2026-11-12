@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { t } from '../i18n';
   import EmptyState from '../shell/EmptyState.svelte';
   import type { ResponsePanelProps } from '../views';
@@ -32,6 +33,9 @@
     if (current.kind === 'refused') {
       return t('response.announce', { label: t('response.error.notSent') });
     }
+    if (browsing && shown && position !== null) {
+      return t('response.history.announce', { n: String(position), m: String(total), label: shownLabel(shown) });
+    }
     const live = current.kind === 'done' ? shownResponse(current, null, null, historyBodyUrl) : null;
     if (!live) {
       return '';
@@ -51,17 +55,34 @@
     return () => clearInterval(timer);
   });
 
+  let panel: HTMLDivElement | undefined = $state();
+
+  /** A step re-renders the response; focus that sat in it moves to the history buttons instead of the page. */
+  function navigate(target: number | null, older: boolean): void {
+    const hadFocus = panel?.contains(document.activeElement) ?? false;
+    onNavigate(target);
+    void tick().then(() => {
+      const lost = document.activeElement === null || document.activeElement === document.body || (document.activeElement as HTMLButtonElement).disabled;
+      if (!hadFocus || !lost) {
+        return;
+      }
+      const buttons = [...(panel?.querySelectorAll<HTMLButtonElement>('.history button') ?? [])];
+      const preferred = older ? buttons : buttons.reverse();
+      preferred.find((button) => !button.disabled)?.focus();
+    });
+  }
+
   /** `[` older, `]` newer; returns whether the key was used. Exported so the shell can forward keys. */
   export function handleKey(event: KeyboardEvent): boolean {
     if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || isTypingTarget(event.target)) {
       return false;
     }
     if (event.key === '[' && previous !== undefined) {
-      onNavigate(previous);
+      navigate(previous, true);
       return true;
     }
     if (event.key === ']' && next !== undefined) {
-      onNavigate(next);
+      navigate(next, false);
       return true;
     }
     return false;
@@ -76,21 +97,21 @@
   }}
 />
 
-<div class="panel">
+<div class="panel" bind:this={panel}>
   <p class="visually-hidden" aria-live="polite" aria-atomic="true">{announcement}</p>
   <ResponseHeader
     {method}
     {url}
     position={browsing ? position : displayedPosition(null, total, hasLive)}
     {total}
-    onPrevious={previous === undefined ? null : () => onNavigate(previous)}
-    onNext={next === undefined ? null : () => onNavigate(next)}
+    onPrevious={previous === undefined ? null : () => navigate(previous, true)}
+    onNext={next === undefined ? null : () => navigate(next, false)}
     {lastRun}
   />
 
   {#if shown && (browsing || current.kind === 'done')}
     {#key `${position}:${shown.url}:${shown.bodyUrl}`}
-      <ResponseView {shown} onLatest={() => onNavigate(null)} {onSaveBody} />
+      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} />
     {/key}
   {:else if current.kind === 'sending'}
     <StatusRow tone={null} label={t(phaseLabel(current.phase))} busy>

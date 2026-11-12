@@ -81,8 +81,12 @@ export function variablePopover(): Extension {
       return true;
     }
     void explain(view, range).then((tooltip) => {
+      if (!tooltip) return;
       // The pointer may rest on the same name; one popover is enough.
-      if (tooltip) view.dispatch({ effects: [setPopover.of(tooltip), closeHoverTooltips] });
+      view.dispatch({ effects: [setPopover.of(tooltip), closeHoverTooltips] });
+      // Focus stays in the text, so a screen reader would not notice the popover on its own.
+      const summary = view.dom.querySelector('.rl-variable-popover')?.textContent?.replace(/\s+/g, ' ').trim();
+      if (summary) view.dispatch({ effects: EditorView.announce.of(summary) });
     });
     return true;
   };

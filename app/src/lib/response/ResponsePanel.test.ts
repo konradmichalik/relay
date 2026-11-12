@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 // Matches a <pre> by its exact text; the default matcher collapses the whitespace that matters here.
 const pre = (test: (text: string) => boolean) => (_: string, element: Element | null) =>
   element?.tagName === 'PRE' && test(element.textContent ?? '');
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { Check, History, HistoryEntry, ReceivedResponse, Redirect, RequestResult, TransportPhase } from '../ipc/contract';
 import type { ResponseState } from '../views';
@@ -160,7 +161,7 @@ describe('ResponsePanel', () => {
 
   it('expands phase timings on a click on the duration', async () => {
     renderPanel(done({}));
-    const duration = screen.getByRole('button', { name: '184 ms' });
+    const duration = screen.getByRole('button', { name: 'Time 184 ms' });
     await fireEvent.click(duration);
     expect(screen.getByText('Wait 107 ms')).toBeTruthy();
   });
@@ -237,6 +238,20 @@ describe('ResponsePanel', () => {
     expect(onNavigate).toHaveBeenLastCalledWith(null);
     await fireEvent.click(screen.getByRole('button', { name: 'Older response ([)' }));
     expect(onNavigate).toHaveBeenLastCalledWith(1);
+  });
+
+  it('announces the history entry it steps to', () => {
+    renderPanel(done({}), { history, position: 2 });
+    expect(document.querySelector('[aria-live]')?.textContent).toBe('Response 2 of 3: 500 Internal Server Error');
+  });
+
+  it('keeps the focus in the panel when a step replaces the focused control', async () => {
+    const { rerender, onNavigate } = renderPanel(done({}), { history });
+    onNavigate.mockImplementation((position: number | null) => void rerender({ position }));
+    screen.getByRole('button', { name: 'Time 184 ms' }).focus();
+    await fireEvent.keyDown(window, { key: '[' });
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Older response ([)' }));
   });
 
   it('fetches the body once when the history arrives after the response', async () => {

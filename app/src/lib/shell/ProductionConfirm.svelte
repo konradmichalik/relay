@@ -11,7 +11,17 @@
   let region: HTMLElement;
 
   // Focus moves to the bar (not to its Send button), so a habitual ↵ cannot activate the button.
-  onMount(() => region.focus());
+  // Confirming or cancelling removes the bar; focus goes back to where the send started.
+  onMount(() => {
+    const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    region.focus();
+    return () => {
+      const lost = document.activeElement === null || document.activeElement === document.body || region.contains(document.activeElement);
+      if (lost && returnTo?.isConnected) {
+        returnTo.focus();
+      }
+    };
+  });
 
   const title = $derived(
     confirmation.kind === 'send'

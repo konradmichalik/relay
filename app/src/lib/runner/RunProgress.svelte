@@ -40,7 +40,7 @@
     justify-content: center;
     overflow: hidden;
     border-radius: 2px;
-    background: var(--line);
+    background: var(--selection);
     color: var(--muted);
     font-size: 10px;
     font-weight: 700;

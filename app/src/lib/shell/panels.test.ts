@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MockIpc } from '../ipc/mock';
 import { MOCK_ROOT } from '../ipc/mock-data';
 import { AppState } from '../state/app.svelte';
 import { fakeIpc, UNTRUSTED } from '../state/fakeIpc';
 import EmptyFolder from './EmptyFolder.svelte';
+import ProductionConfirm from './ProductionConfirm.svelte';
 import Settings from './Settings.svelte';
+import Tabs from './Tabs.svelte';
 import TrustBanner from './TrustBanner.svelte';
 
 afterEach(() => localStorage.clear());
@@ -80,5 +83,47 @@ describe('EmptyFolder', () => {
     await fireEvent.input(screen.getByLabelText('cURL command'), { target: { value: 'curl https://example.test' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Create request' }));
     expect(onCurl).toHaveBeenCalledWith('curl https://example.test', 'requests.http');
+  });
+});
+
+describe('Tabs', () => {
+  it('opens the tab context menu from the keyboard with ⇧F10', async () => {
+    // jsdom has no ResizeObserver, which `bind:clientWidth` needs.
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const app = new AppState(new MockIpc({ stepDelayMs: 0 }));
+    await app.openFolder(MOCK_ROOT);
+    await app.tabs.open(`${MOCK_ROOT}/catalog.http`, false);
+    const onCloseOthers = vi.fn();
+    render(Tabs, {
+      tabs: app.tabs.tabs,
+      activePath: app.tabs.activePath,
+      allTabsRequest: 0,
+      testing: false,
+      onActivate: vi.fn(),
+      onClose: vi.fn(),
+      onCloseOthers,
+      onCloseToTheRight: vi.fn(),
+    });
+    const tab = screen.getByRole('tab', { name: /catalog\.http/ });
+    tab.focus();
+    await fireEvent.keyDown(tab, { key: 'F10', shiftKey: true });
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Close others' }));
+    expect(onCloseOthers).toHaveBeenCalledWith(`${MOCK_ROOT}/catalog.http`);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('ProductionConfirm', () => {
+  it('takes the focus and gives it back when it closes', () => {
+    const editor = document.createElement('button');
+    document.body.append(editor);
+    editor.focus();
+    const confirmation = { kind: 'send' as const, environment: 'production', path: '/w/a.http', index: 0, method: 'POST', url: '/login' };
+    const { unmount } = render(ProductionConfirm, { confirmation, onConfirm: vi.fn(), onCancel: vi.fn() });
+    expect(document.activeElement).toBe(screen.getByRole('alertdialog'));
+    unmount();
+    expect(document.activeElement).toBe(editor);
+    editor.remove();
   });
 });

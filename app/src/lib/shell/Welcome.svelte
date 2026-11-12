@@ -205,7 +205,7 @@
   }
 
   li button:hover {
-    background: var(--line);
+    background: var(--selection);
   }
 
   .path {

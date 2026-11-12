@@ -95,6 +95,6 @@
 
   .menu :global([role='menuitem']:hover),
   .menu :global([role='menuitem']:focus-visible) {
-    background: var(--line);
+    background: var(--selection);
   }
 </style>

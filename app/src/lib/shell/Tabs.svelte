@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { dispatch } from '../commands';
   import { t } from '../i18n';
   import { isDirty, type Tab } from '../state/tabs.svelte';
@@ -70,6 +71,18 @@
     }
   }
 
+  /** Reads the path before closing the menu: a `{@const}` from `menu` is gone once it is null. */
+  function contextAction(run: (path: string) => void): void {
+    if (menu?.kind !== 'context') {
+      return;
+    }
+    const { path } = menu;
+    menu = null;
+    run(path);
+    // The menu took the focus with it; the tab that is active now gets it back.
+    void tick().then(() => activePath && focusTab(activePath));
+  }
+
   function focusTab(path: string): void {
     tablist?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)?.focus();
   }
@@ -77,9 +90,17 @@
   function pick(path: string): void {
     menu = null;
     onActivate(path);
+    void tick().then(() => focusTab(path));
   }
 
-  function onTabKey(event: KeyboardEvent, position: number): void {
+  function onTabKey(event: KeyboardEvent, position: number, path: string): void {
+    // WebKit fires no contextmenu event for ⇧F10, so the keys open the menu themselves.
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      menu = { kind: 'context', path, x: rect.left, y: rect.bottom };
+      return;
+    }
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) {
       return;
@@ -114,7 +135,7 @@
           tabindex={selected ? 0 : -1}
           title={tab.path}
           onclick={() => onActivate(tab.path)}
-          onkeydown={(event) => onTabKey(event, position)}
+          onkeydown={(event) => onTabKey(event, position, tab.path)}
           oncontextmenu={(event) => openContext(event, tab.path)}
           onauxclick={(event) => onAuxClick(event, tab.path)}
         >
@@ -130,7 +151,8 @@
             <span class="visually-hidden">{t('tabs.preview')}</span>
           {/if}
         </button>
-        <button type="button" class="close" tabindex="-1" aria-label={t('tabs.close', { name: baseName(tab.path) })} onclick={() => onClose(tab.path)}>
+        <!-- Pointer only: a tablist may hold only tabs. ⌘W and the tab's context menu (⇧F10) close by keyboard. -->
+        <button type="button" class="close" tabindex="-1" aria-hidden="true" aria-label={t('tabs.close', { name: baseName(tab.path) })} onclick={() => onClose(tab.path)}>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </div>
@@ -163,11 +185,10 @@
 </div>
 
 {#if menu?.kind === 'context'}
-  {@const path = menu.path}
   <TabMenu x={menu.x} y={menu.y} label={t('tabs.contextMenu')} onClose={closeMenu}>
-    <button type="button" role="menuitem" onclick={() => { menu = null; onClose(path); }}>{t('tabs.closeTab')}</button>
-    <button type="button" role="menuitem" onclick={() => { menu = null; onCloseOthers(path); }}>{t('tabs.closeOthers')}</button>
-    <button type="button" role="menuitem" onclick={() => { menu = null; onCloseToTheRight(path); }}>{t('tabs.closeToTheRight')}</button>
+    <button type="button" role="menuitem" onclick={() => contextAction(onClose)}>{t('tabs.closeTab')}</button>
+    <button type="button" role="menuitem" onclick={() => contextAction(onCloseOthers)}>{t('tabs.closeOthers')}</button>
+    <button type="button" role="menuitem" onclick={() => contextAction(onCloseToTheRight)}>{t('tabs.closeToTheRight')}</button>
   </TabMenu>
 {:else if menu?.kind === 'all'}
   <TabMenu x={menu.x} y={menu.y} label={t('tabs.all')} onClose={closeMenu}>
@@ -307,7 +328,7 @@
   }
 
   .overflow {
-    background: var(--line);
+    background: var(--selection);
   }
 
   .test {
@@ -352,5 +373,12 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* Forced colours drop backgrounds and shadows; a system-colour line keeps the state visible. */
+  @media (forced-colors: active) {
+    .tab.selected {
+      border-bottom: 2px solid Highlight;
+    }
   }
 </style>
