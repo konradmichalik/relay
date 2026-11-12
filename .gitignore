@@ -4,7 +4,7 @@ reports/
 .idea/
 .issues/
 __pycache__/
-app/node_modules/
+node_modules/
 app/dist/
 app/src-tauri/gen/
 app/.vitest/
