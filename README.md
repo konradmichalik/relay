@@ -1,6 +1,12 @@
 # relay
 
-A calm, fast client for `.http` files in the JetBrains HTTP Client dialect. The `.http` files in your repository already describe your API, but running them headless means `ijhttp` and a JDK, and the GUI clients want everything imported into their own format. relay runs the same files as they are, as one static binary, with `ijhttp`-compatible flags and exit codes so CI scripts can switch by calling `relay run` instead. A desktop app on the same Rust core follows later; this repository currently ships the CLI.
+A calm, fast client for `.http` files in the JetBrains HTTP Client dialect. The `.http` files in your repository already describe your API, but running them headless means `ijhttp` and a JDK, and the GUI clients want everything imported into their own format. relay runs the same files as they are: a CLI as one static binary, with `ijhttp`-compatible flags and exit codes so CI scripts can switch by calling `relay run` instead, and a macOS app on the same Rust core that edits and sends the files in place.
+
+## ✨ Features
+
+- **CLI:** `run`, `send`, `check` and `import` for `.http` files, JUnit and JSON reports, `ijhttp`-compatible exit codes ([CLI reference](docs/cli.md))
+- **Desktop app:** editor with a send button in every request, response panel with history, runner for files and folders, command palette, environment switcher with a production guard ([Desktop app](docs/app.md))
+- **Same results in both:** one Rust core parses, resolves, sends and runs response handlers, verified against `ijhttp` ([conformance](conformance/README.md))
 
 ## 🔒 Trust commitments
 
@@ -15,7 +21,8 @@ A calm, fast client for `.http` files in the JetBrains HTTP Client dialect. The 
 
 ### Requirements
 
-- macOS or Linux
+- CLI: macOS or Linux
+- App: macOS 13 or later
 - To build from source: Rust (the toolchain is pinned in `rust-toolchain.toml`)
 
 ### From source
@@ -34,6 +41,18 @@ Not released yet. From the first release on, binaries for macOS (Apple Silicon a
 brew install konradmichalik/tap/relay
 ```
 
+### Desktop app
+
+Not released yet, and the first release is not signed or notarised (see [known limitations](docs/app.md#known-limitations)). To build it from source you also need Node.js with npm:
+
+```bash
+cd app
+npm ci
+npm run tauri -- build --bundles app    # target/release/bundle/macos/relay.app
+```
+
+The bundle contains the CLI; Settings › Terminal links it to `/usr/local/bin/relay`.
+
 ## 🚀 Quick start
 
 ```bash
@@ -41,6 +60,7 @@ relay run api/ --env local                    # run every .http file below api/
 relay send api/books.http#list --env local    # send one request, print the response
 relay check api/ --env staging                # parse and resolve without sending
 relay import curl 'curl -X POST https://example.test/books -d title=Dune' --to api/books.http
+relay .                                       # open the current folder in the app
 ```
 
 ## ⚡ Usage in CI
@@ -68,9 +88,12 @@ Coming from `ijhttp`: replace `ijhttp` with `relay run`, add `--allow-env` if yo
 | Page | What is inside |
 |---|---|
 | [`docs/cli.md`](docs/cli.md) | Every command and flag, exit codes, environments, variables, workspace trust, production guard |
+| [`docs/app.md`](docs/app.md) | The desktop app: opening folders, sending and running, keyboard shortcuts, settings, installing the CLI |
 | [`docs/output-schema.md`](docs/output-schema.md) | JSON report format (`--json`, `--report json`) |
 | [`docs/concept.md`](docs/concept.md) | Product concept, UX, trust model |
 | [`docs/implementation.md`](docs/implementation.md) | Decisions, milestones, deviations from the concept |
+| [`docs/ipc.md`](docs/ipc.md) | Contract between the app's frontend and its Rust backend |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes |
 | [`conformance/README.md`](conformance/README.md) | How relay is compared against `ijhttp` |
 
 ## ⭐ License

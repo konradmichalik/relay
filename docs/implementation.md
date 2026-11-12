@@ -214,7 +214,7 @@ Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth 
 - [x] **M4-01** Native menus complete, shortcuts audit (concept §6.3), settings window (⌘,) with the sections of concept §6.9 as far as MVP features exist (no API specs before M5, no `ijhttp` cross-check), including About with conformance baseline and local `ijhttp` detection.
 - [x] **M4-02** Command palette (⌘K) with requests, commands, variables.
 - [x] **M4-03** First-launch window, "install command line tool" (skipped when a Homebrew install exists).
-- [ ] **M4-04** Accessibility pass: keyboard-only, VoiceOver, contrast in all themes, no information by colour alone.
+- [x] **M4-04** Accessibility pass: keyboard-only, VoiceOver, contrast in all themes, no information by colour alone.
 - [ ] **M4-05** Signing and notarisation, opt-in update check, Homebrew cask that depends on the formula (D14).
 - [ ] **M4-06** README, docs site (optional), screenshots, release notes.
 
@@ -396,7 +396,7 @@ Error kinds (stable identifiers, used in JSON output and GUI states). The prefix
 | `bench.yml` | main, manual | criterion + hyperfine, results as artifact |
 | `release-cli.yml` | tag `cli-v*` | cargo-dist build, checksums, Homebrew formula PR |
 | `app.yml` | PR touching `app/` (from M2) | lint, typecheck, Playwright against the dev server, `tauri-driver` smoke test on Linux, i18n key check |
-| `release-app.yml` | tag `app-v*` (from M4) | universal build, sign, notarise, cask update |
+| `app-release.yml` | tag `app-v*` (from M4) | universal build, DMG and zip on the GitHub release; signing, notarisation and the cask update once available |
 
 Shared steps can reuse existing reusable GitHub Actions workflows where they fit.
 
@@ -481,6 +481,8 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 - 2026-11-12 · Settings (M4-01, M4-03) · The settings stay an in-window sheet with General, Workspace, Appearance, Terminal, Privacy and About. No Network section: the core has timeouts (60 s), an environment proxy and a redirect cap, but none can be set app-wide through `RunOptions` or the CLI yet. The interface language is stored twice, in `app.json` for the native menu and in the webview's storage for the first render; switching reloads the window, keeps the folder and closes the tabs. "On launch" offers the start window (default) or the last folder. No update check toggle before M4-05.
 - 2026-11-12 · Command palette (M4-02) · ⌘K lists requests of every file (outlines loaded like the sidebar does), commands with a handler and their shortcuts, and the variables of the active environment through the new `listVariables` IPC, masked like the hover popover. Choosing a variable copies the reference `{{name}}`, never the value. Filters: `>` commands, `#` requests, `$` variables.
 - 2026-11-12 · CLI install (M4-03) · The app bundles the CLI as a Tauri sidecar (`Contents/MacOS/relay-cli`, signed with the app) and links it to `/usr/local/bin/relay`, asking for administrator rights only when a direct link fails. It refuses when a Homebrew `relay` exists (D14), when another `relay` sits at the link path, and when the app runs from a disk image or AppTranslocation. Uninstall removes only a link into this bundle. The administrator prompt, the universal build and signing of the sidecar are verified only by the first signed release build.
+- 2026-11-12 · Accessibility (M4-04) · New token `--selection` for every highlighted row, unchanged under increased contrast, so text and method colours keep 4.5:1 on it. Dark `--action` is `#4566ec` instead of the board's `#3d5fe8`, so the focus ring reaches 3:1 on `raised`. The tab close button is pointer-only for assistive tech (⌘W and the tab context menu close by keyboard). Native menu commands are ignored while a sheet or the palette is open, except that sheet's own command and the help links. Still open: a VoiceOver pass in the Tauri build (editor content, order of live regions, dialogs in WKWebView, macOS keyboard navigation setting).
+- 2026-11-12 · Unsigned 0.1 (M4-05) · There is no Apple Developer membership, so 0.1 ships unsigned and not notarised; docs/app.md explains the first launch. `app-release.yml` builds the universal app and DMG on an `app-v*` tag and checks that the bundled CLI is not the empty stub. The cask template lives in `packaging/homebrew/relay-app.rb` (name `relay-app`, depends on the formula, never links the bundled CLI) until the tap token exists.
 
 ---
 
