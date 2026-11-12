@@ -1,13 +1,13 @@
 use relay_core::curl::{parse_curl, to_http};
 use relay_core::env::{private_env_target, save_private_value};
-use relay_core::runner::{CancelToken, explain_variable as explain};
+use relay_core::runner::{CancelToken, explain_variable as explain, list_variables as list};
 use tauri::State;
 
 use super::run::{open_workspace, run_options};
 use super::workspace::inside_workspace;
 use crate::dto::CommandError;
 use crate::dto_states::{PrivateVariable, SavedPrivateVariable};
-use crate::dto_wave3::{CurlImport, VariableInfo, VariableQuery, relative};
+use crate::dto_wave3::{CurlImport, VariableInfo, VariableListQuery, VariableQuery, relative};
 use crate::state::AppState;
 
 /// Value, source and overrides of the `{{…}}` at `offset` of the unsaved text, with the
@@ -73,6 +73,40 @@ pub fn save_private_in(
     Ok(SavedPrivateVariable {
         file: relative(&target, &workspace.root),
     })
+}
+
+/// The variables of the selected environment, masked like `explain_variable`, for the command
+/// palette. Env files are found from the folder of `path`, or of the workspace root.
+#[tauri::command]
+pub async fn list_variables(
+    state: State<'_, AppState>,
+    query: VariableListQuery,
+) -> Result<Vec<VariableInfo>, CommandError> {
+    list_in(&state, query)
+}
+
+pub fn list_in(
+    state: &AppState,
+    query: VariableListQuery,
+) -> Result<Vec<VariableInfo>, CommandError> {
+    let workspace = open_workspace(state)?;
+    // The file name only anchors the lookup in the root folder; it is never read.
+    let path = match &query.path {
+        Some(path) => inside_workspace(state, path)?,
+        None => workspace.root.join(".relay-palette.http"),
+    };
+    let options = run_options(&workspace, query.environment, &CancelToken::default());
+    let globals = workspace
+        .session
+        .try_lock()
+        .map(|session| session.globals().clone())
+        .unwrap_or_default();
+    let listed = list(&options, &globals, &path)
+        .map_err(|error| CommandError::new(error.kind(), error.to_string()))?;
+    Ok(listed
+        .into_iter()
+        .map(|info| VariableInfo::new(info, &path, &workspace.root))
+        .collect())
 }
 
 /// `relay import curl` for a pasted command: the request block, or why it is not a curl command.
@@ -209,6 +243,59 @@ mod tests {
                 error.message
             );
         }
+    }
+
+    #[test]
+    fn the_palette_lists_the_environment_from_the_root_or_a_file_with_private_values_masked() {
+        let data = tempfile::tempdir().expect("data");
+        let root = tempfile::tempdir().expect("root");
+        let root = root.path().canonicalize().expect("canonical");
+        std::fs::create_dir(root.join("nested")).expect("nested");
+        // Env lookup climbs up to the repository root, as a Send does.
+        std::fs::create_dir(root.join(".git")).expect("git");
+        std::fs::write(
+            root.join("http-client.env.json"),
+            r#"{"local": {"host": "h.example"}}"#,
+        )
+        .expect("public");
+        std::fs::write(
+            root.join("nested/http-client.private.env.json"),
+            r#"{"local": {"token": "s3cret"}}"#,
+        )
+        .expect("private");
+        std::fs::write(root.join("nested/api.http"), "GET http://x\n").expect("file");
+        let state = AppState::new(data.path().to_path_buf());
+        state.switch_workspace(&root);
+        let query = |path: Option<String>| VariableListQuery {
+            path,
+            environment: Some("local".to_owned()),
+        };
+
+        let from_root = list_in(&state, query(None)).expect("listed");
+        let nested = root.join("nested/api.http").display().to_string();
+        let from_file = list_in(&state, query(Some(nested))).expect("listed");
+
+        let names = |list: &[VariableInfo]| {
+            list.iter()
+                .map(|info| (info.name.clone(), info.value.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(&from_root),
+            [("host".to_owned(), Some("h.example".to_owned()))]
+        );
+        assert_eq!(
+            names(&from_file),
+            [
+                ("host".to_owned(), Some("h.example".to_owned())),
+                ("token".to_owned(), Some("***".to_owned()))
+            ]
+        );
+        let source = from_file[1].source.as_ref().expect("source");
+        assert_eq!(
+            source.file.as_deref(),
+            Some("nested/http-client.private.env.json")
+        );
     }
 
     #[test]

@@ -1,10 +1,12 @@
 // Composes the stores of one window and wires workspace events and menu commands to them.
-import { registerCommand, type CommandId } from '../commands';
+import { dispatch, registerCommand, type CommandId } from '../commands';
 import { t } from '../i18n';
 import type { Ipc, VariableInfo, WorkspaceEvent } from '../ipc/contract';
+import type { PaletteItem } from '../palette/items';
 import { focusWindow } from '../platform';
 import { errorMessage } from './errors';
 import { LayoutStore } from './layout.svelte';
+import { PaletteStore } from './palette.svelte';
 import { checkNewFileName, openTarget } from './paths';
 import { RunStore } from './runs.svelte';
 import { SettingsStore } from './settings.svelte';
@@ -24,6 +26,7 @@ export class AppState {
   readonly runs: RunStore;
   readonly trust: TrustStore;
   readonly settings: SettingsStore;
+  readonly palette: PaletteStore;
   /** 1-based cursor position reported by the editor of `path`, for the status bar. */
   cursor = $state<{ path: string; line: number; column: number } | null>(null);
   /** Bumped to open the environment list (⌘E); the switcher watches it. */
@@ -39,6 +42,7 @@ export class AppState {
     this.trust = new TrustStore(ipc, this.toasts);
     this.runs = new RunStore(ipc, this.tabs, this.workspace, this.toasts, (kind) => this.trust.offer(kind));
     this.settings = new SettingsStore(ipc, this.workspace);
+    this.palette = new PaletteStore(ipc, this.workspace, this.tabs);
   }
 
   async openFolder(root?: string): Promise<void> {
@@ -120,6 +124,34 @@ export class AppState {
     return this.ipc.explainVariable({ path, text, offset, environment: this.workspace.environmentName });
   }
 
+  /** Runs what the palette offers: a request opens like a sidebar click, a command is dispatched. */
+  async choosePaletteItem(item: PaletteItem): Promise<void> {
+    this.palette.close();
+    switch (item.kind) {
+      case 'request':
+        await this.tabs.openRequest(item.path, item.index, true);
+        await this.runs.activeRequestChanged(item.path, item.index);
+        return;
+      case 'command':
+        dispatch(item.command);
+        return;
+      case 'variable':
+        await this.copyReference(item.label);
+        return;
+    }
+  }
+
+  /** The reference, not the value: a private value would leave the masked view through the clipboard. */
+  private async copyReference(name: string): Promise<void> {
+    const reference = `{{${name}}}`;
+    try {
+      await navigator.clipboard.writeText(reference);
+      this.toasts.show({ tone: 'info', title: t('palette.copied', { reference }), actions: [] });
+    } catch (error) {
+      this.toasts.show({ tone: 'warn', title: t('palette.copyFailed'), message: errorMessage(error), actions: [] });
+    }
+  }
+
   /** Created, removed and renamed files and env changes refresh the list; changes check buffers. */
   async handleWorkspaceEvent(event: WorkspaceEvent): Promise<void> {
     switch (event.type) {
@@ -163,6 +195,7 @@ export class AppState {
       ['run.testFile', () => void this.runs.testFile()],
       ['run.switchEnvironment', () => this.environmentRequest++],
       ['app.settings', () => void this.settings.show()],
+      ['view.jumpTo', () => this.palette.show()],
     ];
     const removers = handlers.map(([id, handler]) => registerCommand(id, handler));
     return () => removers.forEach((remove) => remove());

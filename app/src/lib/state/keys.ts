@@ -30,10 +30,12 @@ interface MenuShortcut {
 const MENU_SHORTCUTS: MenuShortcut[] = [
   { code: 'Comma', shift: false, alt: false, id: 'app.settings' },
   { code: 'KeyO', shift: false, alt: false, id: 'file.openFolder' },
+  { code: 'KeyI', shift: true, alt: false, id: 'file.import' },
   { code: 'KeyW', shift: false, alt: false, id: 'file.closeTab' },
   { code: 'KeyT', shift: true, alt: false, id: 'file.reopenClosedTab' },
   { code: 'KeyB', shift: false, alt: false, id: 'view.toggleSidebar' },
   { code: 'KeyR', shift: false, alt: true, id: 'view.toggleResponse' },
+  { code: 'KeyK', shift: false, alt: false, id: 'view.jumpTo' },
   { code: 'Enter', shift: false, alt: false, id: 'run.send' },
   { code: 'KeyR', shift: true, alt: false, id: 'run.testFile' },
   { code: 'KeyE', shift: false, alt: false, id: 'run.switchEnvironment' },
@@ -59,4 +61,16 @@ export function shortcutFor(event: ShortcutEvent, nativeMenu: boolean): Shortcut
   }
   const match = MENU_SHORTCUTS.find((s) => s.code === code && s.shift === shift && s.alt === alt);
   return match ? { kind: 'command', id: match.id } : null;
+}
+
+const KEY_GLYPHS: Record<string, string> = { Enter: '↵', Comma: ',' };
+
+/** The menu accelerator of `id` as macOS prints it (`⌥⇧⌘` order), or `null` without one. */
+export function shortcutLabel(id: CommandId): string | null {
+  const shortcut = MENU_SHORTCUTS.find((s) => s.id === id);
+  if (!shortcut) {
+    return null;
+  }
+  const key = KEY_GLYPHS[shortcut.code] ?? shortcut.code.replace(/^Key/, '');
+  return `${shortcut.alt ? '⌥' : ''}${shortcut.shift ? '⇧' : ''}⌘${key}`;
 }

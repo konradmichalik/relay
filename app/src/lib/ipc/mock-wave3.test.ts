@@ -29,6 +29,17 @@ describe('mock ipc, wave 3', () => {
     expect(await explain(new MockIpc(), ADMIN, '{{host}}', 'staging')).toMatchObject({ value: 'https://staging.bookshelf.example', masked: false, overrides: [] });
   });
 
+  it('lists the variables of the environment like explanations, private values masked', async () => {
+    const ipc = new MockIpc();
+    const listed = await ipc.listVariables({ path: null, environment: 'local' });
+    expect(listed.map((info) => [info.name, info.value, info.source?.kind])).toEqual([
+      ['host', '***', 'privateEnv'],
+      ['password', '***', 'privateEnv'],
+    ]);
+    expect(await ipc.listVariables({ path: ADMIN, environment: 'production' })).toMatchObject([{ name: 'host', value: 'https://bookshelf.example' }]);
+    expect(await ipc.listVariables({ path: null, environment: null })).toEqual([]);
+  });
+
   it('explains inline, dynamic and missing variables and nothing outside braces', async () => {
     const ipc = new MockIpc();
     const text = '@id = 7\nGET {{host}}/{{id}}/{{$uuid}}/{{nope}}\n';

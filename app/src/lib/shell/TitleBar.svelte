@@ -49,15 +49,22 @@
     </svg>
   </button>
 
-  <label class="jump">
+  <!-- Looks like a search field but only opens the palette, where the typing happens. -->
+  <button
+    type="button"
+    class="jump"
+    aria-label={t('titlebar.jumpTo')}
+    aria-haspopup="dialog"
+    aria-keyshortcuts="Meta+K"
+    onclick={() => dispatch('view.jumpTo')}
+  >
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
     </svg>
-    <!-- Placeholder until the command palette exists, so typing does not look broken. -->
-    <input type="text" disabled title={t('titlebar.jumpTo.later')} aria-label={t('titlebar.jumpTo')} placeholder={t('titlebar.jumpTo.placeholder')} />
+    <span class="placeholder">{t('titlebar.jumpTo.placeholder')}</span>
     <kbd>⌘K</kbd>
-  </label>
+  </button>
 
   <EnvironmentSwitcher {environments} selected={environment} openRequest={environmentRequest} onSelect={onSelectEnvironment} />
 </header>
@@ -134,28 +141,16 @@
     border-radius: var(--radius-m);
     background: var(--content);
     color: var(--muted);
+    font: inherit;
+    text-align: left;
   }
 
-  .jump:focus-within {
-    outline: 2px solid var(--action);
-    outline-offset: 1px;
-  }
-
-  .jump input {
+  .placeholder {
     flex: 1;
     min-width: 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    outline: none;
-  }
-
-  .jump input:disabled {
-    cursor: default;
-  }
-
-  .jump input::placeholder {
-    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .jump kbd {

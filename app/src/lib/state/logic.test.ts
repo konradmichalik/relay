@@ -5,7 +5,7 @@ import { buildTree, externalAction, requestPath } from './files';
 import { clearFiles, fileGlyph, recordResult } from './glyphs';
 import { guardKeyAction, isWritingMethod, needsConfirmation } from './guard';
 import { requestId } from './history';
-import { shortcutFor, type ShortcutEvent } from './keys';
+import { shortcutFor, shortcutLabel, type ShortcutEvent } from './keys';
 import { clampResponse, isNarrow } from './layout';
 
 const key = (k: string, mods: Partial<ShortcutEvent> = {}): ShortcutEvent => ({
@@ -158,6 +158,19 @@ describe('webview shortcuts', () => {
     expect(shortcutFor({ ...key('3', { metaKey: true }), code: 'Digit3' }, true)).toEqual({ kind: 'tab', digit: 3 });
     expect(shortcutFor(key('a', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'allTabs' });
     expect(shortcutFor(key('s'), true)).toBeNull();
+  });
+
+  it('maps ⌘K to the command palette', () => {
+    expect(shortcutFor(key('k', { metaKey: true }), false)).toEqual({ kind: 'command', id: 'view.jumpTo' });
+  });
+
+  it('prints menu shortcuts in macOS order for the palette', () => {
+    expect(shortcutLabel('run.testFile')).toBe('⇧⌘R');
+    expect(shortcutLabel('view.toggleResponse')).toBe('⌥⌘R');
+    expect(shortcutLabel('run.send')).toBe('⌘↵');
+    expect(shortcutLabel('app.settings')).toBe('⌘,');
+    expect(shortcutLabel('file.import')).toBe('⇧⌘I');
+    expect(shortcutLabel('help.docs')).toBeNull();
   });
 });
 

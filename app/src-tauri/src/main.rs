@@ -41,6 +41,7 @@ fn main() {
             commands::history::history,
             commands::workspace::create_file,
             commands::variables::explain_variable,
+            commands::variables::list_variables,
             commands::variables::import_curl,
             commands::settings::trust_needs,
             commands::settings::set_trust,

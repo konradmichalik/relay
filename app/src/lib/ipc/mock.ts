@@ -20,6 +20,7 @@ import type {
   StartResult,
   TrustNeeds,
   VariableInfo,
+  VariableListQuery,
   VariableQuery,
   Workspace,
   WorkspaceEvent,
@@ -191,6 +192,15 @@ export class MockIpc implements Ipc {
   async explainVariable(query: VariableQuery): Promise<VariableInfo | null> {
     const { text, offset, environment } = query;
     return explainMock({ text, offset, environment, file: this.relative(query.path), globals: this.session.globals, trusted: this.session.trusted });
+  }
+
+  async listVariables(query: VariableListQuery): Promise<VariableInfo[]> {
+    const { environment } = query;
+    const names = Object.keys(environment === null ? {} : (MOCK_ENVIRONMENTS[environment] ?? {})).sort();
+    const file = query.path === null ? '' : this.relative(query.path);
+    const explain = (name: string) =>
+      explainMock({ text: `{{${name}}}`, offset: 2, environment, file, globals: this.session.globals, trusted: this.session.trusted });
+    return names.map(explain).filter((info) => info !== null);
   }
 
   async trustNeeds(): Promise<TrustNeeds> {

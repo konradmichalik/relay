@@ -5,6 +5,7 @@
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
   import type { BodySource } from './lib/ipc/contract';
+  import Palette from './lib/palette/Palette.svelte';
   import ResponsePanel from './lib/response/ResponsePanel.svelte';
   import LastRunButton from './lib/runner/LastRunButton.svelte';
   import RunnerPanel from './lib/runner/RunnerPanel.svelte';
@@ -88,7 +89,8 @@
 
   /** Capture phase: while the production guard is shown it sees ↵ before the editor or a button. */
   function onKeyCapture(event: KeyboardEvent): void {
-    if (!app.runs.confirmation) {
+    // The palette is modal on top of the guard: its ↵ and ⎋ belong to the palette.
+    if (!app.runs.confirmation || app.palette.open) {
       return;
     }
     const action = guardKeyAction(event);
@@ -106,8 +108,8 @@
 
   /** Bubble phase: keys the editor or a control already handled arrive with `defaultPrevented`. */
   function onKey(event: KeyboardEvent): void {
-    // The settings sheet is modal: ⎋ closes it (native <dialog>), and no shortcut acts behind it.
-    if (event.defaultPrevented || app.settings.open) {
+    // The settings sheet and the palette are modal: ⎋ closes them, and no shortcut acts behind them.
+    if (event.defaultPrevented || app.settings.open || app.palette.open) {
       return;
     }
     if (event.key === 'Escape' && layout.narrow && layout.overlayOpen) {
@@ -340,6 +342,7 @@
   <StatusBar unprotected={workspace?.unprotectedPrivateEnvFiles ?? []} {cursor} />
   <Toasts toasts={app.toasts} />
   <Settings settings={app.settings} trust={app.trust} workspaceName={workspace?.name ?? null} />
+  <Palette {app} />
 </div>
 
 <style>

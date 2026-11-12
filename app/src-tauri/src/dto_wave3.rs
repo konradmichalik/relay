@@ -15,6 +15,13 @@ pub struct VariableQuery {
     pub environment: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct VariableListQuery {
+    /// The `.http` file whose folder starts the env file lookup; `None` for the workspace root.
+    pub path: Option<String>,
+    pub environment: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum VariableSourceKind {

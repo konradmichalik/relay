@@ -30,6 +30,11 @@ export function registerCommand(id: CommandId, handler: Handler): () => void {
   return () => handlers.delete(id);
 }
 
+/** The palette lists only commands that do something in this window. */
+export function hasHandler(id: CommandId): boolean {
+  return handlers.has(id);
+}
+
 export function dispatch(id: CommandId): void {
   const handler = handlers.get(id);
   if (handler) {

@@ -291,6 +291,12 @@ export interface VariableQuery {
   environment: string | null;
 }
 
+export interface VariableListQuery {
+  /** The `.http` file whose folder starts the env file lookup; `null` for the workspace root. */
+  path: string | null;
+  environment: string | null;
+}
+
 /** What workspace trust would unlock for the open folder (M2-15 prompt). */
 export interface TrustNeeds {
   trusted: boolean;
@@ -340,6 +346,8 @@ export interface Ipc {
 
   /** Value, source and overrides of the variable at `offset`; `null` when the offset is not in a variable. */
   explainVariable(query: VariableQuery): Promise<VariableInfo | null>;
+  /** Every variable of the selected environment, explained and masked like `explainVariable`. */
+  listVariables(query: VariableListQuery): Promise<VariableInfo[]>;
   /** Trust of the open folder and what it would unlock. */
   trustNeeds(): Promise<TrustNeeds>;
   /** Grants or revokes trust for the open folder; stored per workspace in app data. */

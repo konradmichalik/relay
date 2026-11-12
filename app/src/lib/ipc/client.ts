@@ -38,6 +38,7 @@ export const tauriIpc: Ipc = {
   onWorkspaceEvent: (listener) => listen(WORKSPACE_EVENT, (event) => listener(event.payload as Parameters<typeof listener>[0])),
   onMenu: (listener) => listen<string>(MENU_EVENT, (event) => listener(event.payload)),
   explainVariable: (query) => invoke('explain_variable', { query }),
+  listVariables: (query) => invoke('list_variables', { query }),
   trustNeeds: () => invoke('trust_needs'),
   setTrust: (trusted) => invoke('set_trust', { trusted }),
   workspaceSettings: () => invoke('workspace_settings'),
