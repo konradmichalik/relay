@@ -10,6 +10,8 @@ use relay_core::runner::{ProductionPattern, RunOptions};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::updates::UpdateCheckRecord;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WorkspaceConfig {
@@ -56,6 +58,22 @@ pub enum Language {
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub language: Language,
+    /// Settings › General › Check for updates; off until the user opts in (concept §6.9).
+    pub check_for_updates: bool,
+    /// Written only by the update check; `save_app_settings` keeps the stored one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_check: Option<UpdateCheckRecord>,
+}
+
+impl AppSettings {
+    /// The webview sends what the user chose; the update check's record stays as stored, so a
+    /// language change does not reset the daily limit.
+    pub fn keeping_record_of(self, stored: &Self) -> Self {
+        Self {
+            update_check: stored.update_check.clone(),
+            ..self
+        }
+    }
 }
 
 pub fn config_path(data_dir: &Path, root_key: &str) -> PathBuf {
@@ -126,6 +144,7 @@ mod tests {
             &path,
             &AppSettings {
                 language: Language::De,
+                ..AppSettings::default()
             },
         )
         .expect("save");
@@ -133,6 +152,29 @@ mod tests {
         assert_eq!(load::<AppSettings>(&path).language, Language::De);
         let json = std::fs::read_to_string(&path).expect("read");
         assert!(json.contains("\"language\": \"de\""), "{json}");
+    }
+
+    #[test]
+    fn the_update_check_is_off_by_default_and_a_save_keeps_its_record() {
+        let old: AppSettings = serde_json::from_str(r#"{"language": "en"}"#).expect("json");
+        let stored = AppSettings {
+            check_for_updates: true,
+            update_check: Some(UpdateCheckRecord {
+                attempted_at: 7,
+                succeeded_at: Some(7),
+                latest_version: Some("0.2.0".to_owned()),
+            }),
+            ..AppSettings::default()
+        };
+        let incoming: AppSettings =
+            serde_json::from_str(r#"{"language": "de", "checkForUpdates": false}"#).expect("json");
+
+        let saved = incoming.keeping_record_of(&stored);
+
+        assert!(!old.check_for_updates);
+        assert_eq!(saved.language, Language::De);
+        assert!(!saved.check_for_updates);
+        assert_eq!(saved.update_check, stored.update_check);
     }
 
     #[test]

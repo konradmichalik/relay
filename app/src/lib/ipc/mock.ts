@@ -26,6 +26,8 @@ import type {
   SendRequest,
   StartResult,
   TrustNeeds,
+  UpdateCheck,
+  UpdateStatus,
   VariableInfo,
   VariableListQuery,
   VariableQuery,
@@ -33,13 +35,14 @@ import type {
   WorkspaceEvent,
   WorkspaceSettings,
 } from './contract';
-import { MOCK_APP_INFO, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
+import { MOCK_APP_INFO, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_LATEST_APP_VERSION, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { MOCK_IJHTTP, MockCli } from './mock-terminal';
 import { checkNewFile, explainMock, mockImportCurl, mockTrustNeeds, parsePattern } from './mock-wave3';
 
 const WRITING = ['POST', 'PUT', 'PATCH', 'DELETE'];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface MockOptions {
   /** Delay before each event of a request, in milliseconds. */
@@ -81,7 +84,9 @@ export class MockIpc implements Ipc {
   private readonly lastRun = new Map<string, 'passed' | 'failed'>();
   private readonly openListeners = new Set<(path: string) => void>();
   private productionPattern = MOCK_DEFAULT_PRODUCTION_PATTERN;
-  private storedAppSettings: AppSettings = { language: 'system' };
+  private storedAppSettings: AppSettings = { language: 'system', checkForUpdates: false };
+  /** When the mock's update check last "ran"; it never touches the network. */
+  private updateCheckedAt: number | null = null;
   /** What File › Open Recent would show; there is no native menu in the browser. */
   recentMenu: RecentFolder[] = [];
   private readonly stepDelayMs: number;
@@ -257,6 +262,25 @@ export class MockIpc implements Ipc {
 
   async appInfo(): Promise<AppInfo> {
     return structuredClone(MOCK_APP_INFO);
+  }
+
+  async updateStatus(): Promise<UpdateStatus> {
+    if (!this.storedAppSettings.checkForUpdates) {
+      return { kind: 'off' };
+    }
+    return this.updateCheckedAt === null
+      ? { kind: 'notChecked' }
+      : { kind: 'available', version: MOCK_LATEST_APP_VERSION, checkedAt: this.updateCheckedAt };
+  }
+
+  /** The same rules as the backend, with a fixed answer instead of a request. */
+  async checkForUpdates(manual: boolean): Promise<UpdateCheck> {
+    const due = this.updateCheckedAt === null || Date.now() - this.updateCheckedAt >= DAY_MS;
+    if (!this.storedAppSettings.checkForUpdates || (!manual && !due)) {
+      return { checked: false, status: await this.updateStatus() };
+    }
+    this.updateCheckedAt = Date.now();
+    return { checked: true, status: await this.updateStatus() };
   }
 
   async openLink(link: ExternalLink): Promise<void> {

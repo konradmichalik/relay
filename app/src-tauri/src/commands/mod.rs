@@ -6,5 +6,6 @@ pub mod history;
 pub mod run;
 pub mod settings;
 pub mod terminal;
+pub mod updates;
 pub mod variables;
 pub mod workspace;

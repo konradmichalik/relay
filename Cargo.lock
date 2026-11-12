@@ -3505,6 +3505,7 @@ name = "relay-app"
 version = "0.1.0"
 dependencies = [
  "relay-core",
+ "semver",
  "serde",
  "serde_json",
  "sys-locale",

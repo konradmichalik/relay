@@ -115,3 +115,6 @@ export const MOCK_APP_INFO: AppInfo = {
     license: 'https://github.com/konradmichalik/relay/blob/main/LICENSE',
   },
 };
+
+/** The newest app release the mock's update check "finds", newer than `MOCK_APP_INFO.version`. */
+export const MOCK_LATEST_APP_VERSION = '0.2.0';

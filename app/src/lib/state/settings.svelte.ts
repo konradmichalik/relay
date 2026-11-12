@@ -1,8 +1,8 @@
 // The settings sheet (⌘,, concept §6.9), reduced to what works in this build. App-wide entries are
-// stored in the webview (and the language also in `app.json` for the menu); the production pattern
-// belongs to the open folder. Trust lives in `TrustStore`.
+// stored in the webview (the language also in `app.json` for the menu, the update check only
+// there); the production pattern belongs to the open folder. Trust lives in `TrustStore`.
 import { readLanguage, saveLanguage, t } from '../i18n';
-import type { AppInfo, ExternalLink, Ipc, Language } from '../ipc/contract';
+import type { AppInfo, ExternalLink, Ipc, Language, UpdateStatus } from '../ipc/contract';
 import { setWindowTheme } from '../platform';
 import { readFont, readTextSize, readTheme, saveFont, saveTextSize, saveTheme, type Font, type TextSize, type Theme } from './appearance';
 import { errorMessage } from './errors';
@@ -37,6 +37,11 @@ export class SettingsStore {
   info = $state<AppInfo | null>(null);
   linkError = $state<string | null>(null);
   historyError = $state<string | null>(null);
+  /** Settings › General › Check for updates, a copy of `app.json`. */
+  checkForUpdates = $state(false);
+  update = $state<UpdateStatus | null>(null);
+  checkingUpdates = $state(false);
+  updateError = $state<string | null>(null);
 
   private readonly ipc: Ipc;
   private readonly workspace: WorkspaceStore;
@@ -105,7 +110,7 @@ export class SettingsStore {
     }
     this.languageError = null;
     try {
-      await this.ipc.saveAppSettings({ language });
+      await this.ipc.saveAppSettings({ language, checkForUpdates: this.checkForUpdates });
     } catch (error) {
       this.languageError = errorMessage(error);
       return;
@@ -118,11 +123,60 @@ export class SettingsStore {
   async syncLanguage(): Promise<void> {
     try {
       const stored = await this.ipc.appSettings();
+      this.checkForUpdates = stored.checkForUpdates;
       if (stored.language !== this.language) {
         await this.ipc.saveAppSettings({ ...stored, language: this.language });
       }
     } catch {
       // The menu keeps its language; the webview is unaffected.
+    }
+  }
+
+  /** Settings › General opens: the stored setting and the last result, without a request. */
+  async loadUpdates(): Promise<void> {
+    try {
+      this.checkForUpdates = (await this.ipc.appSettings()).checkForUpdates;
+      this.update = await this.ipc.updateStatus();
+    } catch {
+      // The section shows the setting as off; nothing depends on it.
+    }
+  }
+
+  async setCheckForUpdates(on: boolean): Promise<void> {
+    this.updateError = null;
+    try {
+      await this.ipc.saveAppSettings({ language: this.language, checkForUpdates: on });
+      this.checkForUpdates = on;
+      this.update = await this.ipc.updateStatus();
+    } catch (error) {
+      this.updateError = errorMessage(error);
+    }
+  }
+
+  /**
+   * After launch: the backend sends a request only when the setting is on and a day has passed.
+   * Resolves with the newer version this call found; a failure stays silent (concept §6.7).
+   */
+  async checkUpdatesAtLaunch(): Promise<string | null> {
+    try {
+      const result = await this.ipc.checkForUpdates(false);
+      this.update = result.status;
+      return result.checked && result.status.kind === 'available' ? result.status.version : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Check now ignores the daily limit and, unlike the launch check, says why it failed. */
+  async checkUpdatesNow(): Promise<void> {
+    this.checkingUpdates = true;
+    this.updateError = null;
+    try {
+      this.update = (await this.ipc.checkForUpdates(true)).status;
+    } catch (error) {
+      this.updateError = errorMessage(error);
+    } finally {
+      this.checkingUpdates = false;
     }
   }
 

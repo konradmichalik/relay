@@ -67,9 +67,22 @@ export class AppState {
   async start(): Promise<void> {
     void this.settings.syncLanguage();
     void this.workspace.syncRecentMenu();
+    void this.announceUpdate();
     const root = startFolder(takeReloadRoot(), this.settings.launch, this.workspace.recent);
     if (root !== null && this.workspace.workspace === null && !this.workspace.loading) {
       await this.openFolder(root);
+    }
+  }
+
+  /** Opt-in update check (Settings › General): a newer release is a notice that never blocks. */
+  private async announceUpdate(): Promise<void> {
+    const version = await this.settings.checkUpdatesAtLaunch();
+    if (version !== null) {
+      this.toasts.show({
+        tone: 'info',
+        title: t('updates.available', { version }),
+        actions: [{ label: t('updates.open'), primary: true, run: () => void this.openLink('changelog') }],
+      });
     }
   }
 

@@ -17,6 +17,7 @@ mod menu;
 mod run_command;
 mod settings;
 mod state;
+mod updates;
 
 use tauri::Manager;
 
@@ -59,6 +60,8 @@ fn main() {
             commands::app::save_app_settings,
             commands::app::set_recent_folders,
             commands::app::open_link,
+            commands::updates::update_status,
+            commands::updates::check_for_updates,
             launch::take_open_request,
             commands::terminal::cli_status,
             commands::terminal::install_cli,

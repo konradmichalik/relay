@@ -317,6 +317,21 @@ export type Language = 'system' | 'en' | 'de';
 /** App-wide settings the native side needs (the menu is built before the webview loads). */
 export interface AppSettings {
   language: Language;
+  /** Settings › General › Check for updates, off by default. */
+  checkForUpdates: boolean;
+}
+
+/** The last known result of the update check; `checkedAt` is milliseconds since the epoch. */
+export type UpdateStatus =
+  | { kind: 'off' }
+  | { kind: 'notChecked' }
+  | { kind: 'upToDate'; checkedAt: number }
+  | { kind: 'available'; version: string; checkedAt: number };
+
+/** `checked` is true when this call sent the request. */
+export interface UpdateCheck {
+  checked: boolean;
+  status: UpdateStatus;
 }
 
 /** The pages the app opens in the browser; the webview names one, never a URL. */
@@ -406,6 +421,13 @@ export interface Ipc {
   /** Stores app-wide settings and rebuilds the native menu in the chosen language. */
   saveAppSettings(settings: AppSettings): Promise<void>;
   appInfo(): Promise<AppInfo>;
+  /** The stored result of the update check; sends nothing. */
+  updateStatus(): Promise<UpdateStatus>;
+  /**
+   * Asks GitHub for the newest app release, only when the setting is on and, unless `manual`,
+   * when the last attempt is a day old. Rejects with `app.update_check` when the request fails.
+   */
+  checkForUpdates(manual: boolean): Promise<UpdateCheck>;
   /** Opens one of the project's pages in the default browser. */
   openLink(link: ExternalLink): Promise<void>;
   /** Fills File › Open Recent; choosing an entry arrives as an `onOpenRequest` with its root. */

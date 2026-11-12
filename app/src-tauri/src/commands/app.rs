@@ -104,6 +104,7 @@ pub async fn save_app_settings(
     settings: AppSettings,
 ) -> Result<(), CommandError> {
     let path = settings::app_settings_path(state.data_dir());
+    let settings = settings.keeping_record_of(&settings::load(&path));
     settings::save(&path, &settings).map_err(|error| {
         CommandError::new(
             "usage.unwritable_file",

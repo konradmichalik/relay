@@ -178,7 +178,7 @@ describe('settings actions', () => {
     const { app, mock, reload } = await setup();
     const save = vi.spyOn(mock, 'saveAppSettings');
     await app.settings.setLanguage('de');
-    expect(save).toHaveBeenCalledWith({ language: 'de' });
+    expect(save).toHaveBeenCalledWith({ language: 'de', checkForUpdates: false });
     expect(localStorage.getItem('relay.language')).toBe('"de"');
     expect(sessionStorage.getItem('relay.reloadRoot')).toBe(MOCK_ROOT);
     expect(reload).toHaveBeenCalledOnce();
@@ -227,7 +227,7 @@ describe('window start', () => {
     await app.start();
     await settle(0);
     expect(app.workspace.workspace?.root).toBe(MOCK_ROOT);
-    expect(await mock.appSettings()).toEqual({ language: 'de' });
+    expect(await mock.appSettings()).toEqual({ language: 'de', checkForUpdates: false });
   });
 
   it('shows the start window by default', async () => {

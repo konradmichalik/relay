@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Settings › General (concept §6.9): interface language and what the window shows on launch.
-  // Editor options and the update check come with their features (M4-05 for the update check).
-  import { LANGUAGES, t, type MessageKey } from '../i18n';
-  import type { Language } from '../ipc/contract';
+  // Settings › General (concept §6.9): interface language, what the window shows on launch and the
+  // opt-in update check. Editor options come with their features.
+  import { onMount } from 'svelte';
+  import { LANGUAGES, locale, t, type MessageKey } from '../i18n';
+  import type { Language, UpdateStatus } from '../ipc/contract';
   import { LAUNCH_BEHAVIOURS, type LaunchBehaviour } from '../state/launch';
   import type { SettingsStore } from '../state/settings.svelte';
 
@@ -22,6 +23,26 @@
   const LANG_ATTRIBUTE: Record<Language, string | undefined> = { system: undefined, en: 'en', de: 'de' };
 
   const locked = $derived(settings.languageLocked);
+
+  const checkedTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+
+  function updateText(status: UpdateStatus | null, checking: boolean): string {
+    if (checking) {
+      return t('settings.updates.checking');
+    }
+    switch (status?.kind) {
+      case 'upToDate':
+        return t('settings.updates.upToDate', { time: checkedTime.format(status.checkedAt) });
+      case 'available':
+        return t('settings.updates.available', { version: status.version, time: checkedTime.format(status.checkedAt) });
+      default:
+        return t('settings.updates.never');
+    }
+  }
+
+  onMount(() => {
+    void settings.loadUpdates();
+  });
 </script>
 
 <fieldset class="group" aria-describedby={locked ? 'language-unsaved language-hint' : 'language-hint'}>
@@ -60,6 +81,35 @@
       </label>
     {/each}
   </div>
+</fieldset>
+
+<fieldset class="group" aria-describedby="updates-hint">
+  <legend>{t('settings.updates')}</legend>
+  <label class="choice">
+    <input
+      type="checkbox"
+      checked={settings.checkForUpdates}
+      onchange={(event) => void settings.setCheckForUpdates(event.currentTarget.checked)}
+    />
+    {t('settings.updates.check')}
+  </label>
+  <p id="updates-hint" class="hint">{t('settings.updates.hint')}</p>
+  {#if settings.checkForUpdates}
+    <div class="row updates">
+      <button type="button" disabled={settings.checkingUpdates} onclick={() => void settings.checkUpdatesNow()}>
+        {t('settings.updates.now')}
+      </button>
+      {#if settings.update?.kind === 'available'}
+        <button type="button" onclick={() => void settings.openLink('changelog')}>{t('updates.open')}</button>
+      {/if}
+    </div>
+    <p class="status" role="status">{updateText(settings.update, settings.checkingUpdates)}</p>
+  {/if}
+  {#if settings.updateError}
+    <p class="error" role="alert">{t('settings.updates.failed', { message: settings.updateError })}</p>
+  {:else if settings.linkError}
+    <p class="error" role="alert">{t('settings.about.linkFailed')}: {settings.linkError}</p>
+  {/if}
 </fieldset>
 
 <style>
@@ -103,6 +153,30 @@
   input {
     margin: 0;
     accent-color: var(--action);
+  }
+
+  .updates {
+    gap: 8px;
+  }
+
+  button {
+    height: var(--control-height);
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--content);
+    color: var(--ink);
+    font-size: var(--text-m);
+  }
+
+  button:disabled {
+    opacity: 0.6;
+  }
+
+  .status {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--text-m);
   }
 
   .hint,
