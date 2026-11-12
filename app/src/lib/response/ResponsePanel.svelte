@@ -4,12 +4,15 @@
   import type { ResponsePanelProps } from '../views';
   import { formatDuration } from './format';
   import ResponseHeader from './ResponseHeader.svelte';
+  import MissingVariables from './MissingVariables.svelte';
   import ResponseView from './ResponseView.svelte';
-  import { displayedPosition, isTypingTarget, nextPosition, previousPosition, shownResponse } from './shown';
+  import { displayedPosition, isTypingTarget, nextPosition, previousPosition, shownLabel, shownResponse } from './shown';
   import StateNote from './StateNote.svelte';
+  import { errorLook, phaseLabel } from './status';
   import StatusRow from './StatusRow.svelte';
 
-  let { state: current, history, position, onNavigate, onCancel, historyBodyUrl }: ResponsePanelProps = $props();
+  let { state: current, history, position, onNavigate, onCancel, historyBodyUrl, onSaveBody, missing }: ResponsePanelProps =
+    $props();
 
   const total = $derived(history?.entries.length ?? 0);
   const hasLive = $derived(current.kind === 'done');
@@ -19,6 +22,24 @@
   const browsing = $derived(position !== null && shown !== null);
   const method = $derived(shown?.method ?? (current.kind === 'sending' ? current.method : null));
   const url = $derived(shown?.url ?? (current.kind === 'sending' ? current.url : null));
+
+  // One live region for the whole panel: it announces the start and the outcome of a send, never the
+  // elapsed time or each phase, which change faster than a screen reader can speak them.
+  const announcement = $derived.by(() => {
+    if (current.kind === 'sending') {
+      return t('response.sending.announce');
+    }
+    if (current.kind === 'refused') {
+      return t('response.announce', { label: t('response.error.notSent') });
+    }
+    const live = current.kind === 'done' ? shownResponse(current, null, null, historyBodyUrl) : null;
+    if (!live) {
+      return '';
+    }
+    const aborted = live.status !== null && live.error !== null && errorLook(live.error).scope === 'script';
+    const label = aborted ? `${shownLabel(live)}, ${t('response.error.handlerAborted')}` : shownLabel(live);
+    return t('response.announce', { label });
+  });
 
   let now = $state(Date.now());
   $effect(() => {
@@ -56,6 +77,7 @@
 />
 
 <div class="panel">
+  <p class="visually-hidden" aria-live="polite" aria-atomic="true">{announcement}</p>
   <ResponseHeader
     {method}
     {url}
@@ -67,10 +89,10 @@
 
   {#if shown && (browsing || current.kind === 'done')}
     {#key `${position}:${shown.url}:${shown.bodyUrl}`}
-      <ResponseView {shown} onLatest={() => onNavigate(null)} />
+      <ResponseView {shown} onLatest={() => onNavigate(null)} {onSaveBody} />
     {/key}
   {:else if current.kind === 'sending'}
-    <StatusRow tone={null} label={t('response.sending')} busy>
+    <StatusRow tone={null} label={t(phaseLabel(current.phase))} busy>
       <span>{formatDuration(Math.max(0, now - current.startedAt))}</span>
     </StatusRow>
     <StateNote actions={[{ label: t('response.cancel'), run: onCancel }]}>{t('response.sending.hint')}</StateNote>
@@ -84,6 +106,11 @@
         {t('response.refused.hint')}
       {/if}
     </StateNote>
+    {#if missing && current.error.missingVariables?.length}
+      {#key current.error}
+        <MissingVariables names={current.error.missingVariables} {...missing} />
+      {/key}
+    {/if}
   {:else}
     <EmptyState title={t('response.empty.title')} hint={t('response.empty.hint')} />
   {/if}
@@ -97,5 +124,14 @@
     display: flex;
     flex-direction: column;
     background: var(--content);
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>

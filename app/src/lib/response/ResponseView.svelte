@@ -1,27 +1,43 @@
 <script lang="ts">
   import { locale, t } from '../i18n';
   import ChecksLine from './ChecksLine.svelte';
-  import { headerValue } from './contentType';
+  import type { BodySource } from '../ipc/contract';
+  import { headerValue, suggestedFileName } from './contentType';
   import { formatDuration, formatSize } from './format';
+  import RedirectChain from './RedirectChain.svelte';
   import ResponseBody from './ResponseBody.svelte';
-  import type { Shown } from './shown';
+  import { shownLabel, type Shown } from './shown';
   import StateNote from './StateNote.svelte';
-  import { errorLook, hostOf, statusLine, statusTone } from './status';
+  import { errorLook, hostOf, statusTone } from './status';
   import StatusRow from './StatusRow.svelte';
   import Timing from './Timing.svelte';
 
-  let { shown, onLatest }: { shown: Shown; onLatest: () => void } = $props();
+  let {
+    shown,
+    onLatest,
+    onSaveBody,
+  }: { shown: Shown; onLatest: () => void; onSaveBody: (source: BodySource, suggestedName: string) => void } = $props();
 
   const id = $props.id();
   let timingOpen = $state(false);
-  const look = $derived(shown.error ? errorLook(shown.error.kind) : null);
+  const look = $derived(shown.error ? errorLook(shown.error, shown.url) : null);
+  const scriptLocation = $derived.by(() => {
+    const where = shown.error?.location;
+    return where ? (where.line === null ? where.file : `${where.file}:${where.line}`) : null;
+  });
+  const save = $derived.by(() => {
+    const source = shown.bodySource;
+    if (!source) {
+      return null;
+    }
+    const name = suggestedFileName(shown.url, headerValue(shown.headers, 'content-type'));
+    return () => onSaveBody(source, name);
+  });
   const scriptFailed = $derived(look?.scope === 'script');
   const location = $derived(
     shown.status !== null && shown.status >= 300 && shown.status < 400 ? headerValue(shown.headers, 'location') : null,
   );
-  const label = $derived(
-    shown.status !== null ? statusLine(shown.status) : look ? t(look.title) : t('response.cancelled'),
-  );
+  const label = $derived(shownLabel(shown));
   const tone = $derived(shown.status !== null ? statusTone(shown.status) : look ? 'risk' : 'neutral');
   const when = $derived(
     shown.past
@@ -75,9 +91,15 @@
     {look.hint ? t(look.hint, { host: hostOf(shown.url) }) : t('response.error.noResponse')}
   </StateNote>
 {:else if shown.error && scriptFailed}
-  <StateNote detail={shown.error.message}>{t('response.error.script.hint')}</StateNote>
+  <StateNote detail={shown.error.message}>
+    {#if scriptLocation}{t('response.error.location')} <code>{scriptLocation}</code>. {/if}{t('response.error.script.hint')}
+  </StateNote>
 {:else if shown.status === null}
   <StateNote>{t('response.cancelled.hint')}</StateNote>
+{/if}
+
+{#if shown.redirects.length > 0 && shown.status !== null}
+  <RedirectChain redirects={shown.redirects} status={shown.status} />
 {/if}
 
 {#if location}
@@ -85,7 +107,13 @@
 {/if}
 
 {#if shown.status !== null}
-  <ResponseBody status={shown.status} headers={shown.headers} bodyUrl={shown.bodyUrl} bodyTruncated={shown.bodyTruncated} />
+  <ResponseBody
+    status={shown.status}
+    headers={shown.headers}
+    bodyUrl={shown.bodyUrl}
+    bodyTruncated={shown.bodyTruncated}
+    onSave={save}
+  />
 {:else}
   <div class="spacer"></div>
 {/if}

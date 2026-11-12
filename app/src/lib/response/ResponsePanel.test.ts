@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 const pre = (test: (text: string) => boolean) => (_: string, element: Element | null) =>
   element?.tagName === 'PRE' && test(element.textContent ?? '');
 import { describe, expect, it, vi } from 'vitest';
-import type { Check, History, HistoryEntry, ReceivedResponse, RequestResult } from '../ipc/contract';
+import type { Check, History, HistoryEntry, ReceivedResponse, Redirect, RequestResult, TransportPhase } from '../ipc/contract';
 import type { ResponseState } from '../views';
 import ResponsePanel from './ResponsePanel.svelte';
 
@@ -18,8 +18,11 @@ function done(options: {
   checks?: Check[];
   error?: RequestResult['error'];
   globalsSet?: string[];
+  url?: string;
+  redirects?: Redirect[];
 }): ResponseState {
   const { status = 200, contentType = 'application/json', body = '{"ok":true}', checks = [], error = null } = options;
+  const url = options.url ?? 'https://pulse.ddev.site/api/login';
   const response: ReceivedResponse | null =
     status === null
       ? null
@@ -29,19 +32,21 @@ function done(options: {
           sizeBytes: body.length,
           timings: { dnsMs: 11, connectMs: 18, tlsMs: 29, firstByteMs: 107, downloadMs: 19, totalMs: 184 },
           headers: [['Content-Type', contentType]],
+          redirects: options.redirects ?? [],
         };
   return {
     kind: 'done',
     method: 'POST',
-    url: 'https://pulse.ddev.site/api/login',
+    url,
     response,
     bodyUrl: status === null ? null : dataUrl(body, contentType),
+    bodySource: status === null ? null : { runId: 'run-1', requestId: 'auth.http#Login' },
     result: {
       id: 'auth.http#Login',
       file: 'auth.http',
       line: 3,
       name: 'Login',
-      request: { method: 'POST', url: 'https://pulse.ddev.site/api/login' },
+      request: { method: 'POST', url },
       response: response && { status: response.status, durationMs: 184, sizeBytes: body.length },
       checks,
       globalsSet: options.globalsSet ?? [],
@@ -65,6 +70,7 @@ function entry(index: number): HistoryEntry {
     bodyTruncated: false,
     checks: [],
     error: null,
+    redirects: [],
   };
 }
 
@@ -73,6 +79,7 @@ const history: History = { key: 'auth.http#Login', entries: [entry(1), entry(2),
 function renderPanel(state: ResponseState, extra: { history?: History | null; position?: number | null } = {}) {
   const onNavigate = vi.fn();
   const onCancel = vi.fn();
+  const onSaveBody = vi.fn();
   const result = render(ResponsePanel, {
     state,
     history: extra.history ?? null,
@@ -80,8 +87,9 @@ function renderPanel(state: ResponseState, extra: { history?: History | null; po
     onNavigate,
     onCancel,
     historyBodyUrl: (id: string) => dataUrl(`body of ${id}`),
+    onSaveBody,
   });
-  return { ...result, onNavigate, onCancel };
+  return { ...result, onNavigate, onCancel, onSaveBody };
 }
 
 const passed: Check = { name: 'Status is 200', status: 'passed', message: null, line: 5 };
@@ -182,7 +190,7 @@ describe('ResponsePanel', () => {
   });
 
   it('shows sending with a cancel action', async () => {
-    const { onCancel } = renderPanel({ kind: 'sending', method: 'GET', url: 'https://a.test/', startedAt: Date.now() });
+    const { onCancel } = renderPanel({ kind: 'sending', method: 'GET', url: 'https://a.test/', startedAt: Date.now(), phase: null });
     expect(screen.getByText('Waiting for response')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledOnce();
@@ -242,5 +250,132 @@ describe('ResponsePanel', () => {
 
     expect(fetches).toHaveBeenCalledTimes(1);
     fetches.mockRestore();
+  });
+});
+
+describe('ResponsePanel states (concept §6.7)', () => {
+  const sending = (phase: TransportPhase | null): ResponseState => ({
+    kind: 'sending',
+    method: 'GET',
+    url: 'https://a.test/',
+    startedAt: Date.now(),
+    phase,
+  });
+
+  it.each([
+    ['dns', 'Resolving host'],
+    ['connect', 'Connecting'],
+    ['tls', 'TLS handshake'],
+    ['first_byte', 'Waiting for first byte'],
+    ['download', 'Downloading'],
+  ] as const)('shows the sending phase %s', (phase, label) => {
+    renderPanel(sending(phase));
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  });
+
+  it('announces sending once and keeps the elapsed time out of the live region', () => {
+    const { container } = renderPanel(sending('connect'));
+    const live = [...container.querySelectorAll('[aria-live]')];
+    expect(live).toHaveLength(1);
+    expect(live[0].textContent).toBe('Sending request');
+  });
+
+  it('announces the result in the same live region', async () => {
+    const { container, rerender } = renderPanel(sending('first_byte'));
+    const live = container.querySelector('[aria-live]');
+    await rerender({ state: done({ status: 404 }) });
+    expect(container.querySelector('[aria-live]')).toBe(live);
+    expect(live?.textContent).toBe('Response: 404 Not Found');
+  });
+
+  it.each([
+    ['dns', 'Timed out resolving the host'],
+    ['connect', 'Timed out while connecting'],
+    ['tls', 'Timed out in the TLS handshake'],
+    ['first_byte', 'Timed out waiting for the first byte'],
+    ['download', 'Timed out while downloading'],
+  ] as const)('names the phase %s that timed out', (phase, title) => {
+    renderPanel(done({ status: null, error: { kind: 'transport.timeout', message: 'timed out', phase } }));
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getByText(/did not answer in time/)).toBeTruthy();
+  });
+
+  it('gives a plain TLS failure its own hint', () => {
+    renderPanel(done({ status: null, error: { kind: 'transport.tls', message: 'handshake failure' } }));
+    expect(screen.getByText('TLS failed')).toBeTruthy();
+    expect(screen.getByText(/TLS handshake with pulse\.ddev\.site failed/)).toBeTruthy();
+  });
+
+  it.each([
+    ['transport.refused', 'http://localhost:8080/', /DDEV or OrbStack/],
+    ['transport.refused', 'https://api.example.com/', /Check the host and port/],
+    ['transport.dns', 'https://shop.test/', /DDEV or OrbStack/],
+    ['transport.dns', 'https://api.example.com/', /Check the host name and the network/],
+  ])('hints %s for %s', (kind, url, hint) => {
+    renderPanel(done({ status: null, url, error: { kind, message: 'detail' } }));
+    expect(screen.getByText(hint)).toBeTruthy();
+    if (!url.includes('localhost') && !url.includes('.test')) {
+      expect(screen.queryByText(/DDEV/)).toBeNull();
+    }
+  });
+
+  it('shows the redirect chain of a live response', () => {
+    renderPanel(
+      done({
+        redirects: [
+          { status: 301, url: 'http://pulse.ddev.site/login', location: 'https://pulse.ddev.site/login' },
+          { status: 302, url: 'https://pulse.ddev.site/login', location: 'https://pulse.ddev.site/account' },
+        ],
+      }),
+    );
+    const chain = screen.getByRole('list', { name: 'Followed 2 redirects' });
+    const hops = [...chain.querySelectorAll('li')].map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
+    expect(hops).toEqual(['301 http://pulse.ddev.site/login', '302 https://pulse.ddev.site/login', '200 https://pulse.ddev.site/account']);
+  });
+
+  it('shows the redirect chain of a history entry', () => {
+    const redirected = { ...entry(2), redirects: [{ status: 308, url: 'https://old.example/api/login', location: 'https://new.example/api/login' }] };
+    renderPanel(done({}), { history: { key: 'auth.http#Login', entries: [entry(1), redirected, entry(3)] }, position: 2 });
+    const chain = screen.getByRole('list', { name: 'Followed 1 redirect' });
+    expect(chain.textContent).toContain('https://old.example/api/login');
+    expect(chain.textContent).toContain('https://new.example/api/login');
+  });
+
+  it('shows no chain without redirects', () => {
+    renderPanel(done({}));
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  it('saves a live body under the last path segment', async () => {
+    const { onSaveBody } = renderPanel(done({}));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save body …' }));
+    expect(onSaveBody).toHaveBeenCalledWith({ runId: 'run-1', requestId: 'auth.http#Login' }, 'login.json');
+  });
+
+  it('saves an image under its file name', async () => {
+    const { onSaveBody } = renderPanel(done({ contentType: 'image/png', body: '\x89PNG\r\n', url: 'https://a.test/img/cover.png' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save body …' }));
+    expect(onSaveBody).toHaveBeenCalledWith({ runId: 'run-1', requestId: 'auth.http#Login' }, 'cover.png');
+  });
+
+  it('saves a history body from the history store', async () => {
+    const { onSaveBody } = renderPanel(done({}), { history, position: 2 });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Save body …' }));
+    expect(onSaveBody).toHaveBeenCalledWith({ historyKey: 'auth.http#Login', entryId: 'e2' }, 'login.txt');
+  });
+
+  it('offers no save without a body source', async () => {
+    renderPanel({ ...done({ body: 'kept' }), bodySource: null } as ResponseState);
+    expect(await screen.findByText('kept')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save body …' })).toBeNull();
+  });
+
+  it('shows where a handler file failed', () => {
+    renderPanel(
+      done({ error: { kind: 'script.exception', message: 'TypeError: x is undefined', location: { file: 'handlers/login.js', line: 12 } } }),
+    );
+    expect(screen.getByText('handlers/login.js:12')).toBeTruthy();
+    expect(screen.getByText('Handler aborted')).toBeTruthy();
   });
 });

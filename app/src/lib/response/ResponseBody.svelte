@@ -11,12 +11,15 @@
     headers,
     bodyUrl,
     bodyTruncated,
+    onSave = null,
   }: {
     status: number;
     headers: [string, string][];
     bodyUrl: string | null;
     /** History stored only the start of the body. */
     bodyTruncated: boolean;
+    /** Opens the save dialog; `null` hides the action. */
+    onSave?: (() => void) | null;
   } = $props();
 
   type Tab = 'body' | 'header' | 'raw';
@@ -129,6 +132,9 @@
       {/each}
     </select>
   {/if}
+  {#if onSave && bytes && bytes.length > 0}
+    <button type="button" class="save" onclick={onSave}>{t('response.save')}</button>
+  {/if}
 </div>
 
 <div class="panel" role="tabpanel" id="{id}-panel" aria-labelledby="{id}-tab-{tab}" tabindex="0">
@@ -181,7 +187,8 @@
     box-shadow: inset 0 -2px 0 var(--ink);
   }
 
-  .switcher {
+  .switcher,
+  .save {
     align-self: center;
     height: 24px;
     margin-left: auto;
@@ -191,6 +198,19 @@
     background: transparent;
     font-size: var(--text-m);
     color: var(--text);
+  }
+
+  .switcher + .save {
+    margin-left: 0;
+  }
+
+  .save {
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+
+  .save:hover {
+    background: var(--line);
   }
 
   .panel {

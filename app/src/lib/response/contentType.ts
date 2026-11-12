@@ -80,3 +80,53 @@ export function viewsFor(kind: BodyKind): BodyView[] {
       return [];
   }
 }
+
+const EXTENSIONS: Record<string, string> = {
+  'application/json': 'json',
+  'application/pdf': 'pdf',
+  'application/zip': 'zip',
+  'application/javascript': 'js',
+  'application/xml': 'xml',
+  'application/xhtml+xml': 'html',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+  'text/html': 'html',
+  'text/csv': 'csv',
+  'text/xml': 'xml',
+  'text/plain': 'txt',
+};
+
+function extensionFor(contentType: string | null): string {
+  const type = mediaType(contentType);
+  if (EXTENSIONS[type]) {
+    return EXTENSIONS[type];
+  }
+  if (type.endsWith('+json')) {
+    return 'json';
+  }
+  if (type.endsWith('+xml')) {
+    return 'xml';
+  }
+  return type.startsWith('text/') ? 'txt' : 'bin';
+}
+
+function lastSegment(url: string): string {
+  try {
+    const segment = new URL(url).pathname.split('/').filter(Boolean).pop() ?? '';
+    return decodeURIComponent(segment);
+  } catch {
+    return '';
+  }
+}
+
+/** Name offered in the save dialog: the URL's last path segment, `response` without one, plus an extension from the type. */
+export function suggestedFileName(url: string, contentType: string | null): string {
+  const name = lastSegment(url).replace(/[/\\:]/g, '_').replace(/^\.+/, '');
+  if (/\.[a-z0-9]{1,5}$/i.test(name)) {
+    return name;
+  }
+  return `${name || 'response'}.${extensionFor(contentType)}`;
+}

@@ -1,5 +1,6 @@
 <script lang="ts">
   // The status row every state reuses (concept §6.7): signal and short text left, measurements right.
+  // Not a live region: ResponsePanel announces outcomes, so the ticking elapsed time stays silent.
   import type { Snippet } from 'svelte';
   import type { Tone } from './status';
 
@@ -25,7 +26,7 @@
   } = $props();
 </script>
 
-<div class="row" aria-live="polite">
+<div class="row">
   {#if busy}
     <svg class="spinner rl-spin" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="40 20" />

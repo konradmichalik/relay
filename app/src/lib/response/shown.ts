@@ -1,6 +1,8 @@
 // One shape for what the panel shows, whether it is the live response or a history entry.
-import type { Check, History, Timings } from '../ipc/contract';
+import { t } from '../i18n';
+import type { BodySource, Check, History, Redirect, RequestError, Timings } from '../ipc/contract';
 import type { ResponseState } from '../views';
+import { errorLook, statusLine } from './status';
 
 export interface Action {
   label: string;
@@ -20,8 +22,12 @@ export interface Shown {
   timings: Timings | null;
   checks: Check[];
   globalsSet: string[];
-  error: { kind: string; message: string } | null;
+  error: RequestError | null;
   bodyUrl: string | null;
+  /** Where the body is kept, for saving it; `null` without a body. */
+  bodySource: BodySource | null;
+  /** Redirects followed before this response, in order. */
+  redirects: Redirect[];
   bodyTruncated: boolean;
   /** Set when browsing history. */
   past: { timestampMs: number; environment: string | null } | null;
@@ -34,7 +40,7 @@ export function shownResponse(
   historyBodyUrl: (entryId: string) => string,
 ): Shown | null {
   const entry = position === null ? undefined : history?.entries[position - 1];
-  if (entry) {
+  if (entry && history) {
     return {
       method: entry.method,
       url: entry.url,
@@ -47,6 +53,8 @@ export function shownResponse(
       globalsSet: [],
       error: entry.error,
       bodyUrl: entry.status === null ? null : historyBodyUrl(entry.id),
+      bodySource: entry.status === null ? null : { historyKey: history.key, entryId: entry.id },
+      redirects: entry.redirects,
       bodyTruncated: entry.bodyTruncated,
       past: { timestampMs: entry.timestampMs, environment: entry.environment },
     };
@@ -67,9 +75,19 @@ export function shownResponse(
     globalsSet: result.globalsSet,
     error: result.error,
     bodyUrl: state.bodyUrl,
+    bodySource: state.bodySource,
+    redirects: response?.redirects ?? [],
     bodyTruncated: false,
     past: null,
   };
+}
+
+/** The status row's text: `200 OK`, the error title, or "Cancelled". */
+export function shownLabel(shown: Shown): string {
+  if (shown.status !== null) {
+    return statusLine(shown.status);
+  }
+  return shown.error ? t(errorLook(shown.error, shown.url).title) : t('response.cancelled');
 }
 
 /**
