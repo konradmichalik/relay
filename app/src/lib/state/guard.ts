@@ -3,10 +3,12 @@
 
 export const PRODUCTION_CONFIRMATION_KIND = 'usage.production_confirmation_required';
 
-const WRITING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+// The same list as `SAFE_METHODS` in `runner/production.rs`: every other method, a custom or WebDAV
+// verb included, may change state.
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 
 export function isWritingMethod(method: string): boolean {
-  return WRITING_METHODS.has(method.toUpperCase());
+  return !SAFE_METHODS.has(method.toUpperCase());
 }
 
 export function needsConfirmation(method: string, production: boolean): boolean {

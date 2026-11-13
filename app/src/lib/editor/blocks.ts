@@ -16,11 +16,26 @@ export interface CharSpan {
   blocked?: { pos: number; line: number } | null;
 }
 
-/** Where the Send chip goes: at the end of the `###` line, or on its own line above the request line. */
-export interface ChipAnchor {
+/** Where one end of a block header floats: the end of a line and how long that line is. */
+export interface HeadAnchor {
   pos: number;
-  placement: 'afterSeparator' | 'aboveRequest';
+  chars: number;
 }
+
+/**
+ * The header of a block is one line each: the result and Send chips next to the first line of the
+ * block, the spec route next to the request line, so nothing needs a line of its own. When the
+ * request line is also the line of the chips, both float on it and the route gives way.
+ */
+export interface HeadAnchors {
+  chips: HeadAnchor;
+  route: HeadAnchor;
+}
+
+/** The longest first line (title or comment) the chips still fit beside, about 450 px in a pane. */
+export const CHIPS_FIT_CHARS = 43;
+/** Up to this the chips show in full, beyond they shorten to icon and status (`data-tier`). */
+export const FULL_CHIPS_CHARS = 24;
 
 function utf8Length(code: number): number {
   if (code < 0x80) return 1;
@@ -88,13 +103,14 @@ export function visibleLines(doc: Text, span: CharSpan): { first: number; last: 
   return first <= last ? { first, last } : null;
 }
 
-export function chipAnchor(doc: Text, span: CharSpan): ChipAnchor {
+export function headAnchors(doc: Text, span: CharSpan): HeadAnchors {
+  const request = doc.lineAt(span.requestFrom);
   const lines = visibleLines(doc, span);
-  if (lines) {
-    const head = doc.line(lines.first);
-    if (head.text.startsWith('###')) return { pos: head.to, placement: 'afterSeparator' };
-  }
-  return { pos: doc.lineAt(span.requestFrom).from, placement: 'aboveRequest' };
+  const first = lines ? doc.line(lines.first) : request;
+  // A longer title or comment would push the chips below its line: the request line takes them.
+  const chipsLine = first.length <= CHIPS_FIT_CHARS ? first : request;
+  const anchor = (line: { to: number; length: number }): HeadAnchor => ({ pos: line.to, chars: line.length });
+  return { chips: anchor(chipsLine), route: anchor(request) };
 }
 
 export function lintDiagnostics(outline: FileOutline | null, doc: Text): LintDiagnostic[] {

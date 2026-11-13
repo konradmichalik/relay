@@ -43,6 +43,9 @@ const theme = EditorView.theme({
     lineHeight: 'calc(var(--text-code) * 2)',
   },
   '.cm-content': {
+    // A flex item of the scroller: without this its automatic minimum is the min-content width,
+    // which the floating block header (spec label plus two chips) pushes past the pane.
+    minWidth: '0',
     padding: '12px 0',
     caretColor: 'var(--ink)',
     cursor: 'text',
@@ -83,16 +86,6 @@ const theme = EditorView.theme({
     boxShadow: 'inset 2px 0 0 var(--action), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line)',
   },
   '.rl-block-first.rl-block-last': { boxShadow: 'inset 0 0 0 1px var(--line), inset 2px 0 0 var(--action)' },
-  // The extra right padding lines a chip on its own line up with the floating ones.
-  '.rl-send-line': {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: '8px',
-    padding: '2px 16px 2px 8px',
-    lineHeight: '20px',
-    textAlign: 'right',
-  },
   // The latest result of the request, in front of Send: a dot and "200 · 184 ms · 2/2".
   '.rl-result': {
     display: 'inline-flex',
@@ -110,7 +103,6 @@ const theme = EditorView.theme({
   '.rl-result::before': { content: '""', width: '6px', height: '6px', borderRadius: '999px', background: 'var(--muted)' },
   '.rl-result-ok::before': { background: 'var(--ok)' },
   '.rl-result-risk::before': { background: 'var(--risk)' },
-  '.rl-send-line .rl-result': { float: 'none' },
   // Right-aligned, so the chip sits in the same place in every block, clear of the request name.
   '.rl-send': {
     display: 'inline-flex',
@@ -133,9 +125,34 @@ const theme = EditorView.theme({
     whiteSpace: 'nowrap',
     cursor: 'default',
   },
-  '.rl-send-line .rl-send': { float: 'none', marginTop: '0', marginLeft: '0' },
-  // The spec label and the chip float together, so the chip keeps its place at the right edge.
-  '.rl-head': { display: 'inline-flex', alignItems: 'center', gap: '8px', float: 'right', maxWidth: '70%', marginTop: '2px', marginRight: '4px' },
+  // The chips float at the end of the first line of the block, at their own size.
+  '.rl-head': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    float: 'right',
+    marginTop: '2px',
+    marginRight: '4px',
+  },
+  // Next to a long line the chips shorten: the status without time and count (the tooltip has
+  // them), Send as icon and shortcut.
+  '.rl-head[data-tier="compact"] .rl-result-more': { display: 'none' },
+  '.rl-head[data-tier="compact"] .rl-send > span': { display: 'none' },
+  // The spec route, at the end of the request line. `--rl-line` is the length of that line in
+  // characters (the font is monospace, so that many `ch`) and `--rl-shared` the room the chips keep
+  // when they float on it too. What is left is the most the route may take; it is cut with an
+  // ellipsis, down to nothing when the URL fills the line.
+  '.rl-route': {
+    display: 'block',
+    float: 'right',
+    maxWidth: 'max(0px, calc(100% - var(--rl-line, 0) * 1ch - 2rem - var(--rl-shared, 0px)))',
+    marginTop: '2px',
+    marginRight: '4px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  '.rl-route .rl-spec': { display: 'block', maxWidth: '100%' },
   '.rl-head .rl-send': { float: 'none', marginTop: '0', marginLeft: '0', marginRight: '0' },
   '.rl-spec': {
     minWidth: '0',

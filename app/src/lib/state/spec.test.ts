@@ -94,3 +94,42 @@ describe('SpecStore', () => {
     expect(store.endpoints.some((endpoint) => endpoint.path === '/status')).toBe(true);
   });
 });
+
+describe('the spec screen', () => {
+  const ref = { specId: 'api/openapi.yaml', method: 'POST', path: '/auth/login' };
+
+  it('shows one spec, selects an operation in it and goes back to the list', () => {
+    const store = new SpecStore(new MockIpc({ stepDelayMs: 0 }));
+    expect(store.screen).toBeNull();
+
+    store.showScreen('api/openapi.yaml');
+    expect(store.screen).toEqual({ specId: 'api/openapi.yaml', selected: null });
+
+    store.selectOperation(ref);
+    expect(store.screen?.selected).toEqual(ref);
+    store.selectOperation(null);
+    expect(store.screen?.selected).toBeNull();
+
+    store.closeScreen();
+    expect(store.screen).toBeNull();
+  });
+
+  it('opens on another spec with nothing selected', () => {
+    const store = new SpecStore(new MockIpc({ stepDelayMs: 0 }));
+    store.showScreen('api/openapi.yaml');
+    store.selectOperation(ref);
+
+    store.showScreen('legacy/swagger.json');
+
+    expect(store.screen).toEqual({ specId: 'legacy/swagger.json', selected: null });
+  });
+
+  it('is dropped with a new workspace', async () => {
+    const store = new SpecStore(new MockIpc({ stepDelayMs: 0 }));
+    store.showScreen('api/openapi.yaml');
+
+    await store.open();
+
+    expect(store.screen).toBeNull();
+  });
+});

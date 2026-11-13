@@ -29,6 +29,8 @@ export class SpecStore {
   coverage = $state.raw<SpecCoverage | null>(null);
   /** Bumped by the block header label: the response panel switches to its Docs tab. */
   docsRequest = $state(0);
+  /** The spec screen of the response column: the spec shown and the operation opened in it. */
+  screen = $state<{ specId: string; selected: OperationRef | null } | null>(null);
   /** Settings › Workspace: a remote action is running, its error and its last result. */
   busy = $state(false);
   error = $state<string | null>(null);
@@ -52,6 +54,7 @@ export class SpecStore {
 
   /** A new workspace: forget everything and read its specs. */
   async open(): Promise<void> {
+    this.screen = null;
     this.matches = {};
     this.coverage = null;
     this.#queries.clear();
@@ -176,6 +179,18 @@ export class SpecStore {
 
   showDocs(): void {
     this.docsRequest++;
+  }
+
+  showScreen(specId: string): void {
+    this.screen = { specId, selected: null };
+  }
+
+  selectOperation(selected: OperationRef | null): void {
+    if (this.screen) this.screen = { ...this.screen, selected };
+  }
+
+  closeScreen(): void {
+    this.screen = null;
   }
 
   async addRemote(url: string): Promise<boolean> {

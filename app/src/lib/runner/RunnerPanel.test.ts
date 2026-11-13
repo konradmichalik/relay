@@ -90,6 +90,29 @@ describe('RunnerPanel check pills', () => {
     ]);
   });
 
+  it('keeps the pill neutral without a check icon when checks were skipped, and shows two-digit counts in full', () => {
+    const checks = Array.from({ length: 12 }, (_, index) => ({
+      name: `check ${index}`,
+      status: index < 10 ? ('passed' as const) : ('skipped' as const),
+      message: null,
+      line: null,
+    }));
+    renderPanel(applyEvent(running(), { type: 'requestFinished', result: result(LIST, { checks }) }, 3));
+    const pill = document.querySelector('li[data-status] .pill');
+    expect(pill?.textContent?.trim()).toBe('10/12');
+    expect(pill?.classList.contains('ok')).toBe(false);
+    expect(pill?.classList.contains('risk')).toBe(false);
+    expect(pill?.querySelector('svg')).toBeNull();
+  });
+
+  it('puts the count of passed checks into the name of the row, since the pill itself is hidden', () => {
+    renderPanel(finished());
+    const names = [...document.querySelectorAll('li[data-status] > .row .name')].map((name) => name.querySelector('.visually-hidden')?.textContent);
+    expect(names[0]).toContain('1 of 1 checks passed');
+    expect(names[1]).toContain('0 of 1 checks passed');
+    expect(names[2]).not.toMatch(/checks passed/);
+  });
+
   it('leaves the pill out of assistive tech: the details of the row say it', () => {
     renderPanel(finished());
     const pills = document.querySelectorAll('.row .pill');

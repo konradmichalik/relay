@@ -55,6 +55,11 @@
     void app.tabs.openRequest(path, index, !keep).then(() => app.runs.activeRequestChanged(path, index));
     onPicked?.();
   }
+
+  function sendRequest(path: string, index: number): void {
+    void app.sendRequestAt(path, index);
+    onPicked?.();
+  }
 </script>
 
 <nav class="sidebar" aria-label={t('sidebar.label')}>
@@ -110,6 +115,8 @@
           void app.runs.runner.test([path]);
           onPicked?.();
         }}
+        onCopy={(text) => void app.copyText(text)}
+        onSendRequest={sendRequest}
       />
     {/if}
   </div>
@@ -119,8 +126,10 @@
       environment={app.workspace.environmentName}
       specs={app.specs.overview?.specs ?? []}
       coverage={app.specs.coverage}
-      onOpenVariables={() => dispatch('view.variables')}
-      onOpenSpecs={() => void app.settings.show('workspace')}
+      onOpenVariables={(file) => app.showVariables(file)}
+      onOpenSpec={(spec) => app.showSpec(spec.id)}
+      onOpenSettings={() => void app.settings.show('workspace')}
+      onCopy={(text) => void app.copyText(text)}
     />
     <SpecCoverage coverage={app.specs.coverage} onCreate={(endpoint) => void app.createRequest(endpoint)} />
     <button type="button" class="new" onclick={() => app.newRequest()}>

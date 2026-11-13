@@ -54,6 +54,25 @@ describe('MissingVariables', () => {
   });
 });
 
+describe('MissingVariables with names that are paths', () => {
+  it('asks only for the plain names and explains the others instead of offering a value that cannot resolve', async () => {
+    const onUseOnce = vi.fn();
+    render(MissingVariables, { names: ['host', 'user.token'], environment: 'local', onUseOnce, onSave: vi.fn(async () => {}) });
+    expect(screen.queryByLabelText('user.token')).toBeNull();
+    expect(screen.getByText('user.token').closest('li')?.textContent).toContain('Cannot be set here');
+    await fireEvent.input(screen.getByLabelText('host'), { target: { value: 'http://localhost' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Use once' }));
+    expect(onUseOnce).toHaveBeenCalledWith({ host: 'http://localhost' });
+  });
+
+  it('offers no actions when every missing name is a path', () => {
+    render(MissingVariables, { names: ['user.token', 'items[0].id'], environment: 'local', onUseOnce: vi.fn(), onSave: vi.fn(async () => {}) });
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByLabelText('Show values')).toBeNull();
+    expect(screen.getAllByText(/Cannot be set here/)).toHaveLength(2);
+  });
+});
+
 describe('ResponsePanel with a send refused for missing variables', () => {
   it('offers the values form when the shell passes the actions', async () => {
     const onUseOnce = vi.fn();

@@ -17,6 +17,7 @@
     onClose,
     onCloseOthers,
     onCloseToTheRight,
+    onCopyPath,
     trailing,
   }: {
     tabs: Tab[];
@@ -28,6 +29,7 @@
     onClose: (path: string) => void;
     onCloseOthers: (path: string) => void;
     onCloseToTheRight: (path: string) => void;
+    onCopyPath: (path: string) => void;
     /** Controls for the open tab, shown before "Test file" (the Text/Form switch). */
     trailing?: Snippet;
   } = $props();
@@ -198,6 +200,7 @@
     <button type="button" role="menuitem" onclick={() => contextAction(onClose)}>{t('tabs.closeTab')}</button>
     <button type="button" role="menuitem" onclick={() => contextAction(onCloseOthers)}>{t('tabs.closeOthers')}</button>
     <button type="button" role="menuitem" onclick={() => contextAction(onCloseToTheRight)}>{t('tabs.closeToTheRight')}</button>
+    <button type="button" role="menuitem" onclick={() => contextAction(onCopyPath)}>{t('context.copyPath')}</button>
   </TabMenu>
 {:else if menu?.kind === 'all'}
   <TabMenu x={menu.x} y={menu.y} label={t('tabs.all')} onClose={closeMenu}>
@@ -288,11 +291,6 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .preview .name,
-  .menu-name.preview {
-    font-style: italic;
   }
 
   .suffix {

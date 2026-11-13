@@ -4,6 +4,7 @@
   import { COMMAND_IDS, hasHandler } from '../commands';
   import { describeSource } from '../editor/variables';
   import { t, type MessageKey } from '../i18n';
+  import { closeModal, openModal } from '../ui/dialog';
   import { methodColor } from '../response/status';
   import type { AppState } from '../state/app.svelte';
   import { shortcutLabel } from '../state/keys';
@@ -50,16 +51,10 @@
       returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       query = '';
       active = 0;
-      // jsdom has no showModal; the open attribute keeps the palette testable there.
-      if (typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute('open', '');
-      }
+      openModal(dialog);
       input?.focus();
     } else if (!open && dialog.open) {
-      dialog.close?.();
-      dialog.removeAttribute('open');
+      closeModal(dialog);
     }
   });
 
@@ -149,7 +144,7 @@
         type="text"
         role="combobox"
         aria-label={t('palette.input')}
-        aria-expanded="true"
+        aria-expanded={flat.length > 0}
         aria-controls="palette-list"
         aria-autocomplete="list"
         aria-activedescendant={activeId}
@@ -272,6 +267,11 @@
     padding: 0 14px;
     border-bottom: 1px solid var(--line);
     color: var(--muted);
+  }
+
+  .field:focus-within {
+    border-bottom-color: var(--action);
+    box-shadow: 0 1px 0 var(--action);
   }
 
   .field input {

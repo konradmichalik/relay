@@ -46,6 +46,30 @@ textarea {
   cursor: text;
 }
 
+/* A slim bar in the muted colour (3:1 on the surfaces) instead of the 15 px system bar that
+   macOS shows when a mouse is attached. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--muted);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink);
+  background-clip: content-box;
+}
+
 /* Focus rings for keyboard users only; pointer focus stays quiet. */
 :focus:not(:focus-visible) {
   outline: none;

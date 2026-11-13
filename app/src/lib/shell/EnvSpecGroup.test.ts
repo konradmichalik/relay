@@ -25,7 +25,9 @@ function setup(over: Partial<Parameters<typeof render<typeof EnvSpecGroup>>[1]> 
     specs: [spec('openapi.yaml')],
     coverage: { covered: 9, total: 24, uncovered: [] },
     onOpenVariables: vi.fn(),
-    onOpenSpecs: vi.fn(),
+    onOpenSpec: vi.fn(),
+    onOpenSettings: vi.fn(),
+    onCopy: vi.fn(),
     ...over,
   };
   render(EnvSpecGroup, props as never);
@@ -43,12 +45,12 @@ describe('EnvSpecGroup', () => {
     expect(rows[0].querySelector('.badge')).toBeNull();
   });
 
-  it('opens the variables from an env file and the settings from a spec', async () => {
+  it('opens the variables from an env file and the spec itself from a spec', async () => {
     const props = setup();
     await fireEvent.click(screen.getByRole('button', { name: /http-client\.env\.json/ }));
-    expect(props.onOpenVariables).toHaveBeenCalled();
+    expect(props.onOpenVariables).toHaveBeenCalledWith(expect.objectContaining({ relative: 'http-client.env.json' }));
     await fireEvent.click(screen.getByRole('button', { name: /openapi\.yaml/ }));
-    expect(props.onOpenSpecs).toHaveBeenCalled();
+    expect(props.onOpenSpec).toHaveBeenCalledWith(expect.objectContaining({ id: 'openapi.yaml' }));
   });
 
   it('shows covered over total for a single ready spec, and the operation count when several exist', () => {
@@ -77,5 +79,36 @@ describe('EnvSpecGroup', () => {
   it('renders nothing when the folder has neither env files nor specs', () => {
     setup({ envFiles: [], specs: [] });
     expect(screen.queryByRole('group', { name: 'Environment & spec' })).toBeNull();
+  });
+});
+
+describe('EnvSpecGroup context menus', () => {
+  const items = () => screen.getAllByRole('menuitem').map((item) => item.textContent?.trim());
+
+  it('offers the variables and both paths on an env file', async () => {
+    const props = setup();
+    await fireEvent.contextMenu(screen.getByRole('button', { name: /http-client\.private\.env\.json/ }));
+    expect(items()).toEqual(['Show variables', 'Copy path', 'Copy relative path']);
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Show variables' }));
+    expect(props.onOpenVariables).toHaveBeenCalledWith(expect.objectContaining({ relative: 'http-client.private.env.json' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('copies the absolute path of an env file', async () => {
+    const props = setup();
+    await fireEvent.contextMenu(screen.getByRole('button', { name: /http-client\.env\.json/ }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy path' }));
+    expect(props.onCopy).toHaveBeenCalledWith('/w/http-client.env.json');
+  });
+
+  it('offers the spec, its settings and its location on a spec', async () => {
+    const props = setup();
+    await fireEvent.contextMenu(screen.getByRole('button', { name: /openapi\.yaml/ }));
+    expect(items()).toEqual(['Show spec', 'Spec settings …', 'Copy location']);
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Spec settings …' }));
+    expect(props.onOpenSettings).toHaveBeenCalledOnce();
+    await fireEvent.contextMenu(screen.getByRole('button', { name: /openapi\.yaml/ }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy location' }));
+    expect(props.onCopy).toHaveBeenCalledWith('openapi.yaml');
   });
 });

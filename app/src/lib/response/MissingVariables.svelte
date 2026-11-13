@@ -16,6 +16,11 @@
     onSave: (values: Record<string, string>) => Promise<void>;
   } = $props();
 
+  /** A path into a structured value (`user.token`, `items[0]`): the resolver reads the root only, so a flat value for the whole path would not resolve. */
+  const isPath = (name: string): boolean => /[.[]/.test(name);
+  const plain = $derived(names.filter((name) => !isPath(name)));
+  const paths = $derived(names.filter(isPath));
+
   const id = $props.id();
   let form: HTMLFormElement;
   let values = $state<Record<string, string>>({});
@@ -23,7 +28,7 @@
   let busy = $state(false);
 
   function entered(): Record<string, string> {
-    return Object.fromEntries(names.map((name) => [name, values[name] ?? '']));
+    return Object.fromEntries(plain.map((name) => [name, values[name] ?? '']));
   }
 
   function useOnce(event: SubmitEvent): void {
@@ -45,8 +50,10 @@
 </script>
 
 <form class="missing rl-in" aria-label={t('missing.label')} aria-busy={busy} bind:this={form} onsubmit={useOnce}>
-  <p class="hint">{t('missing.hint')}</p>
-  {#each names as name, index (name)}
+  {#if plain.length > 0}
+    <p class="hint">{t('missing.hint')}</p>
+  {/if}
+  {#each plain as name, index (name)}
     <div class="field">
       <label for={`${id}-${index}`}><code>{name}</code></label>
       <input
@@ -61,18 +68,27 @@
       />
     </div>
   {/each}
-  <label class="toggle"><input type="checkbox" bind:checked={show} /> {t('missing.show')}</label>
-  <div class="actions">
-    <button type="submit" class="primary" disabled={busy}>{t('missing.useOnce')}</button>
-    <button
-      type="button"
-      disabled={environment === null || busy}
-      aria-describedby={environment === null ? `${id}-reason` : undefined}
-      onclick={() => void save()}>{t('missing.save')}</button
-    >
-  </div>
-  {#if environment === null}
-    <p id={`${id}-reason`} class="reason">{t('missing.save.noEnvironment')}</p>
+  {#if paths.length > 0}
+    <ul class="paths">
+      {#each paths as name (name)}
+        <li><code>{name}</code> {t('missing.path')}</li>
+      {/each}
+    </ul>
+  {/if}
+  {#if plain.length > 0}
+    <label class="toggle"><input type="checkbox" bind:checked={show} /> {t('missing.show')}</label>
+    <div class="actions">
+      <button type="submit" class="primary" disabled={busy}>{t('missing.useOnce')}</button>
+      <button
+        type="button"
+        disabled={environment === null || busy}
+        aria-describedby={environment === null ? `${id}-reason` : undefined}
+        onclick={() => void save()}>{t('missing.save')}</button
+      >
+    </div>
+    {#if environment === null}
+      <p id={`${id}-reason`} class="reason">{t('missing.save.noEnvironment')}</p>
+    {/if}
   {/if}
 </form>
 
@@ -93,8 +109,15 @@
   }
 
   .hint,
-  .reason {
+  .reason,
+  .paths {
     color: var(--muted);
+  }
+
+  .paths {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .field {

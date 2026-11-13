@@ -5,6 +5,7 @@
   import { GLYPHS, type LastRun } from '../state/glyphs';
   import { methodColor } from '../response/status';
   import TabMenu from './TabMenu.svelte';
+  import { RowMenu } from '../ui/rowMenu.svelte';
   import Icon from '../icons/Icon.svelte';
   import { tooltip } from '../ui/tooltip';
 
@@ -19,6 +20,8 @@
     onExpand,
     root,
     onTest,
+    onCopy,
+    onSendRequest,
   }: {
     files: HttpFile[];
     outlineFor: (path: string) => FileOutline | null;
@@ -33,6 +36,10 @@
     root: string;
     /** "Test" in the context menu: runs a file or folder (absolute path) in the runner. */
     onTest: (path: string) => void;
+    /** "Copy path", "Copy relative path" and "Copy URL" in the context menus. */
+    onCopy: (text: string) => void;
+    /** "Send" in the context menu of a request: opens its file and sends it. */
+    onSendRequest: (path: string, index: number) => void;
   } = $props();
 
   const tree = $derived(buildTree(files));
@@ -58,37 +65,12 @@
     collapsedFolders = { ...collapsedFolders, [path]: !collapsedFolders[path] };
   }
 
-  // Context menu of files and folders (concept §6.3: "Test"). Right click, the context menu key or
-  // ⇧F10 open it; focus returns to the row it was opened from.
-  let menu = $state<{ x: number; y: number; path: string; name: string } | null>(null);
-  let menuTrigger: HTMLElement | null = null;
-
-  function onContextMenu(event: MouseEvent, path: string, name: string): void {
-    event.preventDefault();
-    menuTrigger = event.currentTarget as HTMLElement;
-    menu = { x: event.clientX, y: event.clientY, path, name };
-  }
-
-  function onRowKey(event: KeyboardEvent, path: string, name: string): void {
-    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) {
-      return;
-    }
-    event.preventDefault();
-    menuTrigger = event.currentTarget as HTMLElement;
-    const rect = menuTrigger.getBoundingClientRect();
-    menu = { x: rect.left + 16, y: rect.bottom, path, name };
-  }
-
-  function closeMenu(): void {
-    menu = null;
-    menuTrigger?.focus();
-    menuTrigger = null;
-  }
-
-  function test(path: string): void {
-    closeMenu();
-    onTest(path);
-  }
+  // Context menu of files, folders and requests (concept §6.3: "Test").
+  type Target =
+    | { kind: 'file' | 'folder'; path: string; name: string }
+    | { kind: 'request'; path: string; name: string; index: number; url: string };
+  const rowMenu = new RowMenu<Target>();
+  const menu = $derived(rowMenu.menu);
 
   function requestLabel(request: RequestOutline): string {
     return request.name ?? requestPath(request.url);
@@ -119,8 +101,8 @@
         aria-current={node.path === activePath ? 'page' : undefined}
         onclick={() => onOpenFile(node.path, false)}
         ondblclick={() => onOpenFile(node.path, true)}
-        oncontextmenu={(event) => onContextMenu(event, node.path, node.relative)}
-        onkeydown={(event) => onRowKey(event, node.path, node.relative)}
+        oncontextmenu={(event) => rowMenu.open(event, { kind: 'file', path: node.path, name: node.relative })}
+        onkeydown={(event) => rowMenu.openFromKey(event, { kind: 'file', path: node.path, name: node.relative })}
       >
         <span class="ico file"><Icon name="file-code" size={14} /></span>
         <span class="name">{node.relative.split('/').pop()}</span>
@@ -137,6 +119,7 @@
     {#if expanded}
       <ul>
         {#if outline}
+          {@const methodChars = Math.max(3, ...outline.requests.map((request) => request.method.length))}
           {#each outline.requests as request (request.index)}
             {@const current = node.path === activePath && request.index === activeRequest}
             <li>
@@ -146,9 +129,12 @@
                 class:active={current}
                 aria-current={current ? 'true' : undefined}
                 style:--depth={depth + 1}
+                style:--method-chars={methodChars}
                 use:tooltip={request.url}
                 onclick={() => onOpenRequest(node.path, request.index, false)}
                 ondblclick={() => onOpenRequest(node.path, request.index, true)}
+                oncontextmenu={(event) => rowMenu.open(event, { kind: 'request', path: node.path, name: requestLabel(request), index: request.index, url: request.url })}
+                onkeydown={(event) => rowMenu.openFromKey(event, { kind: 'request', path: node.path, name: requestLabel(request), index: request.index, url: request.url })}
               >
                 <span class="method" data-method={methodColor(request.method)}>{request.method}</span>
                 <span class="name">{requestLabel(request)}</span>
@@ -178,8 +164,8 @@
           style:--depth={depth}
           aria-expanded={open}
           onclick={() => toggleFolder(node.path)}
-          oncontextmenu={(event) => onContextMenu(event, `${root}/${node.path}`, `${node.path}/`)}
-          onkeydown={(event) => onRowKey(event, `${root}/${node.path}`, `${node.path}/`)}
+          oncontextmenu={(event) => rowMenu.open(event, { kind: 'folder', path: `${root}/${node.path}`, name: `${node.path}/` })}
+          onkeydown={(event) => rowMenu.openFromKey(event, { kind: 'folder', path: `${root}/${node.path}`, name: `${node.path}/` })}
         >
           {@render chevron(open)}
           <span class="ico folder"><Icon name={open ? 'folder-open' : 'folder'} size={14} /></span>
@@ -197,8 +183,19 @@
 
 {#if menu}
   {@const target = menu}
-  <TabMenu x={target.x} y={target.y} label={t('sidebar.contextMenu', { name: target.name })} onClose={closeMenu}>
-    <button type="button" role="menuitem" aria-label={t('sidebar.test.label', { name: target.name })} onclick={() => test(target.path)}>{t('sidebar.test')}</button>
+  <TabMenu x={target.x} y={target.y} label={t('sidebar.contextMenu', { name: target.name })} onClose={rowMenu.close}>
+    {#if target.kind === 'request'}
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenRequest(picked.path, picked.index, true))}>{t('context.open')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onSendRequest(picked.path, picked.index))}>{t('context.send')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.url))}>{t('context.copyUrl')}</button>
+    {:else}
+      {#if target.kind === 'file'}
+        <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenFile(picked.path, true))}>{t('context.open')}</button>
+      {/if}
+      <button type="button" role="menuitem" aria-label={t('sidebar.test.label', { name: target.name })} onclick={() => rowMenu.pick(target, (picked) => onTest(picked.path))}>{t('sidebar.test')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.path))}>{t('context.copyPath')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.name.replace(/\/$/, '')))}>{t('context.copyRelativePath')}</button>
+    {/if}
   </TabMenu>
 {/if}
 
@@ -326,7 +323,8 @@
 
   .method {
     flex: 0 0 auto;
-    width: 44px;
+    /* The longest method of the file sets the column, so GET-only files stay compact. */
+    width: calc(var(--method-chars, 3) * 1ch);
     font-family: var(--font-code);
     font-size: var(--text-s);
   }

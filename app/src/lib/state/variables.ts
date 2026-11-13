@@ -12,7 +12,9 @@ export function visibleEntries(entries: readonly VariableEntry[], query: string,
   const needle = query.trim().toLowerCase();
   const matches = (entry: VariableEntry): boolean =>
     needle === '' ||
-    [entry.name, entry.masked ? null : entry.value, entry.source?.file].some((field) => field?.toLowerCase().includes(needle));
+    [entry.name, entry.masked ? null : entry.value, entry.source?.file, ...entry.overrides.map((source) => source.file)].some((field) =>
+      field?.toLowerCase().includes(needle),
+    );
   const passes = (entry: VariableEntry): boolean =>
     filter === 'all' || (filter === 'missing' ? isMissing(entry) : entry.source?.kind === filter);
   const byName = (a: VariableEntry, b: VariableEntry) => a.name.localeCompare(b.name);

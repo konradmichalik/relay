@@ -4,8 +4,8 @@ import type { FileOutline, RequestOutline } from '../ipc/contract';
 import {
   byteMapper,
   charToByte,
-  chipAnchor,
   cursorPosition,
+  headAnchors,
   lintDiagnostics,
   minimalChange,
   requestAt,
@@ -77,15 +77,37 @@ describe('requestAt', () => {
   });
 });
 
-describe('chipAnchor', () => {
+describe('headAnchors', () => {
   const [first, second] = requestSpans(outline, doc);
+  const end = (text: string, from: number): number => from + text.length;
 
-  it('sits after the ### line', () => {
-    expect(chipAnchor(doc, first)).toEqual({ pos: login + '### Login'.length, placement: 'afterSeparator' });
+  it('puts the chips at the end of the ### line and the route at the end of the request line', () => {
+    const request = source.indexOf('POST');
+    expect(headAnchors(doc, first)).toEqual({
+      chips: { pos: end('### Login', login), chars: '### Login'.length },
+      route: { pos: end('POST {{host}}/login', request), chars: 'POST {{host}}/login'.length },
+    });
   });
 
-  it('sits above the request line without a separator', () => {
-    expect(chipAnchor(doc, second)).toEqual({ pos: me, placement: 'aboveRequest' });
+  it('puts both on the request line when it is the first line of the block', () => {
+    const line = { pos: end('GET {{host}}/me', me), chars: 'GET {{host}}/me'.length };
+    expect(headAnchors(doc, second)).toEqual({ chips: line, route: line });
+  });
+
+  it('takes a comment as the first line like a title', () => {
+    const text = Text.of(['# Sets the global token', 'POST {{host}}/auth/login']);
+    const requestFrom = '# Sets the global token\n'.length;
+    const span = { index: 1, from: 0, to: text.length, requestFrom, blocked: null };
+    expect(headAnchors(text, span).chips).toEqual({ pos: '# Sets the global token'.length, chars: 23 });
+  });
+
+  it('moves the chips to the request line when the first line is too long to leave them room', () => {
+    const title = '### Check that the API is reachable and answers within a second';
+    const long = Text.of([title, 'GET {{host}}/health']);
+    const requestFrom = `${title}\n`.length;
+    const span = { index: 1, from: 0, to: long.length, requestFrom, blocked: null };
+    const line = { pos: long.length, chars: 'GET {{host}}/health'.length };
+    expect(headAnchors(long, span)).toEqual({ chips: line, route: line });
   });
 });
 

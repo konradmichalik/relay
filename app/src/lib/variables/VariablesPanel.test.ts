@@ -117,7 +117,7 @@ describe('VariablesPanel', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Open auth.http at line 1' }, { timeout: 2000 }));
 
     await waitFor(() => expect(app.tabs.reveal).toMatchObject({ path, line: 1 }));
-    expect(screen.getByRole('button', { name: 'Clear session globals' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Clear session globals' }).getAttribute('aria-disabled')).toBe('true');
     await app.variables.clearGlobals();
     expect(clear).toHaveBeenCalledOnce();
   });
@@ -129,5 +129,161 @@ describe('VariablesPanel', () => {
 
     expect(app.workspace.environmentName).toBe('production');
     await waitFor(() => expect(within(row('password')).getByText('missing')).toBeTruthy());
+  });
+});
+
+describe('The layout of the variables screen', () => {
+  it('keeps the header to a title bar with the count and one toolbar row, the globals as an icon button', async () => {
+    const { app } = await setup();
+    const header = document.querySelector('.header');
+    expect(header?.querySelector('[role="status"]')?.textContent).toBe('3 variables · 1 missing');
+    expect(screen.getByRole('searchbox', { name: 'Search variables' })).toBeTruthy();
+    expect(document.querySelector('.search-label')).toBeNull();
+    const clear = screen.getByRole('button', { name: 'Clear session globals' });
+    expect(clear.querySelector('svg')).not.toBeNull();
+    expect(clear.closest('.toolbar')?.children).toHaveLength(3);
+    expect(app.variables.open).toBe(true);
+  });
+
+  it('keeps the clear button focusable when there are no globals, instead of dropping focus after a clear', async () => {
+    const { app } = await setup();
+    const clear = vi.spyOn(app.variables, 'clearGlobals');
+    const button = screen.getByRole('button', { name: 'Clear session globals' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('disabled')).toBe(false);
+    await fireEvent.click(button);
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it('puts the source under the value, so a long value is never squeezed into a narrow column', async () => {
+    await setup();
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Name', 'Value and source']);
+    const host = row('host');
+    expect(host.querySelectorAll('td')).toHaveLength(1);
+    const cell = host.querySelector('td');
+    expect(cell?.querySelector('.value-line')?.textContent).toContain('***');
+    expect(cell?.querySelector('.source')?.textContent).toContain('http-client.private.env.json:3');
+  });
+});
+
+describe('The file filter of the variables screen', () => {
+  it('ends when another file becomes active, but a search the user typed stays', async () => {
+    const { app } = await setup();
+    const file = app.workspace.workspace?.envFiles[1];
+    if (!file) throw new Error('no env file');
+
+    app.showVariables(file);
+    expect(app.variables.query).toBe(file.relative);
+    await app.tabs.open(`${MOCK_ROOT}/catalog.http`, false);
+    await waitFor(() => expect(app.variables.query).toBe(''));
+
+    app.variables.query = 'host';
+    await app.tabs.open(`${MOCK_ROOT}/auth.http`, false);
+    await waitFor(() => expect(app.variables.open).toBe(true));
+    expect(app.variables.query).toBe('host');
+  });
+
+  it('ends when the screen closes', async () => {
+    const { app } = await setup();
+    const file = app.workspace.workspace?.envFiles[1];
+    if (!file) throw new Error('no env file');
+
+    app.showVariables(file);
+    app.variables.close();
+
+    expect(app.variables.query).toBe('');
+  });
+});
+
+describe('Variables opened from an env file in the sidebar', () => {
+  async function workspaceWithoutFile() {
+    const queries: { path: string | null }[] = [];
+    const fake = fakeIpc({
+      variableOverview: async (query) => {
+        queries.push(query);
+        return [];
+      },
+    });
+    const app = new AppState(fake.ipc);
+    await app.openFolder(MOCK_ROOT);
+    const files = app.workspace.workspace?.envFiles ?? [];
+    return { app, queries, files };
+  }
+
+  it('looks next to the clicked file and shows only what that file defines', async () => {
+    const { app, queries, files } = await workspaceWithoutFile();
+    const [first, second] = [files[0], files[1]];
+
+    app.showVariables(first);
+    await app.variables.reload();
+    expect(app.variables.open).toBe(true);
+    expect(app.variables.query).toBe(first.relative);
+    expect(queries.at(-1)?.path).toBe(first.path);
+
+    app.showVariables(second);
+    await app.variables.reload();
+    expect(app.variables.query).toBe(second.relative);
+    expect(queries.at(-1)?.path).toBe(second.path);
+  });
+
+  it('prefers the clicked file to the open one for the lookup and goes back to the open one when another file is active', async () => {
+    const queries: { path: string | null; text: string | null }[] = [];
+    const fake = fakeIpc({
+      variableOverview: async (query) => {
+        queries.push(query);
+        return [];
+      },
+    });
+    const app = new AppState(fake.ipc);
+    await app.openFolder(MOCK_ROOT);
+    const env = app.workspace.workspace?.envFiles[1];
+    if (!env) throw new Error('no env file');
+    await app.tabs.open(`${MOCK_ROOT}/auth.http`, false);
+
+    app.showVariables(env);
+    await app.variables.reload();
+    expect(queries.at(-1)).toEqual(expect.objectContaining({ path: env.path, text: null }));
+
+    await app.tabs.open(`${MOCK_ROOT}/catalog.http`, false);
+    await app.variables.reload();
+    expect(queries.at(-1)?.path).toBe(`${MOCK_ROOT}/catalog.http`);
+    expect(app.variables.query).toBe('');
+  });
+
+  it('keeps showing the screen on another click on the same file instead of switching it off', async () => {
+    const { app, files } = await workspaceWithoutFile();
+
+    app.showVariables(files[0]);
+    app.showVariables(files[0]);
+
+    expect(app.variables.open).toBe(true);
+  });
+
+  it('starts from the first env file when no file is open, so ⌘⇧E finds env files below the root', async () => {
+    const { app, queries, files } = await workspaceWithoutFile();
+
+    app.toggleVariables();
+    await app.variables.reload();
+
+    expect(queries.at(-1)?.path).toBe(files[0].path);
+  });
+});
+
+describe('The response column shows one screen at a time', () => {
+  it('takes the spec screen from the variables screen and the other way round, and the runner from both', async () => {
+    const fake = fakeIpc();
+    const app = new AppState(fake.ipc);
+    await app.openFolder(MOCK_ROOT);
+
+    app.showSpec('api/openapi.yaml');
+    expect(app.specs.screen?.specId).toBe('api/openapi.yaml');
+
+    app.showVariables();
+    expect(app.variables.open).toBe(true);
+    expect(app.specs.screen).toBeNull();
+
+    app.showSpec('api/openapi.yaml');
+    expect(app.variables.open).toBe(false);
+    expect(app.runs.runner.open).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import { MOCK_ROOT } from '../ipc/mock-data';
 import { mockSpecs } from '../ipc/mock-spec-data';
 import type { EditorProps, EditorSpec } from '../views';
 import Editor from './Editor.svelte';
+import { setResultChips } from './requestBlocks';
 import { lineContext, specCompletionSource } from './specCompletion';
 
 Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
@@ -97,6 +98,69 @@ describe('Editor spec headers', () => {
     chooser!.value = chooser!.options[2].value;
     await fireEvent.change(chooser!);
     expect(spec.onChoose).toHaveBeenCalledWith(3, { specId: 'legacy/swagger.json', method: 'POST', path: '/session' });
+  });
+
+  it('keeps the header to one line each: the chips next to the title, the route next to the request line', () => {
+    const { container } = setup();
+    const lineOf = (element: Element | null) => element?.closest('.cm-line')?.textContent ?? '';
+    const chips = [...container.querySelectorAll('.rl-head')];
+    const routes = [...container.querySelectorAll('.rl-route')];
+    expect(chips.map((chip) => lineOf(chip).startsWith('###'))).toEqual([true, true, true, true]);
+    expect(chips.map((chip) => chip.getAttribute('data-tier'))).toEqual(['full', 'full', 'full', 'full']);
+    expect(chips.some((chip) => chip.querySelector('.rl-spec'))).toBe(false);
+    expect(routes.map((route) => /^(POST|GET) /.test(lineOf(route)))).toEqual([true, true, true, true]);
+    expect(container.querySelector('.rl-send-line')).toBeNull();
+  });
+
+  it('puts the route on the request line and shortens the chips next to a long title', () => {
+    const title = '### Check that the API is reachable';
+    const longText = `${title}\nGET {{host}}/health\n`;
+    const longOutline: FileOutline = {
+      path: '/a.http',
+      dialect: 'jetBrains',
+      requestCount: 1,
+      diagnosticCount: 0,
+      requests: [{ index: 1, key: 'Check', name: 'Check', method: 'GET', url: '', line: 2, span: { start: 0, end: longText.length }, status: 'complete' }],
+      diagnostics: [],
+    };
+    const longMatches: RequestSpecMatch[] = [{ index: 1, key: 'Check', kind: 'matched', operation: find('GET', '/health'), chosen: false, candidates: [] }];
+    const { container } = setup({ text: longText, outline: longOutline, spec: { matches: longMatches, endpoints, docs, onShowDocs: vi.fn(), onChoose: vi.fn() } });
+    const lines = [...container.querySelectorAll('.cm-line')];
+    const head = container.querySelector('.rl-head');
+    const route = container.querySelector('.rl-route');
+    expect(head?.closest('.cm-line')).toBe(lines[0]);
+    expect(head?.getAttribute('data-tier')).toBe('compact');
+    expect(head?.querySelector('.rl-spec')).toBeNull();
+    expect(route?.closest('.cm-line')).toBe(lines[1]);
+    expect(route?.textContent).toBe('GET /health · Health check');
+  });
+
+  it('lets the route and the chips share the request line, the chips on the right and the route giving way', () => {
+    const request = 'GET {{host}}/health';
+    const shortText = `${request}\n`;
+    const shortOutline: FileOutline = {
+      path: '/a.http',
+      dialect: 'jetBrains',
+      requestCount: 1,
+      diagnosticCount: 0,
+      requests: [{ index: 1, key: '#1', name: null, method: 'GET', url: '', line: 1, span: { start: 0, end: shortText.length }, status: 'complete' }],
+      diagnostics: [],
+    };
+    const matches1: RequestSpecMatch[] = [{ index: 1, key: '#1', kind: 'matched', operation: find('GET', '/health'), chosen: false, candidates: [] }];
+    const { container } = setup({ text: shortText, outline: shortOutline, spec: { matches: matches1, endpoints, docs, onShowDocs: vi.fn(), onChoose: vi.fn() } });
+    const line = container.querySelector('.cm-line');
+    const parts = [...(line?.querySelectorAll('.rl-head, .rl-route') ?? [])].map((part) => part.className);
+    expect(parts).toEqual(['rl-head', 'rl-route']);
+    expect(container.querySelector<HTMLElement>('.rl-route')?.style.getPropertyValue('--rl-shared')).toBe('18rem');
+  });
+
+  it('names the last result as an image with its full sentence, so the shortened chip loses nothing for assistive tech', () => {
+    const { container, view } = setup();
+    view.dispatch({ effects: setResultChips.of(new Map([[1, { tone: 'ok' as const, text: '200 · 68 ms · 1/1', label: 'Status 200, 68 ms, 1 of 1 checks passed' }]])) });
+    const chip = container.querySelector('.rl-result');
+    expect(chip?.getAttribute('role')).toBe('img');
+    expect(chip?.getAttribute('aria-label')).toBe('Status 200, 68 ms, 1 of 1 checks passed');
+    expect(chip?.textContent).toBe('200 · 68 ms · 1/1');
   });
 
   it('keeps the plain chip without specs', () => {

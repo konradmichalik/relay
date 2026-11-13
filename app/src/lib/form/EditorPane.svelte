@@ -114,6 +114,11 @@
     // The editor's own ⌘↵ binding is out of reach while the form shows; in Tauri the menu repeats it.
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
+      // A field writes its value on `change`, which a textarea only fires when it loses focus.
+      if (event.target instanceof HTMLElement) {
+        event.target.blur();
+        event.target.focus();
+      }
       send();
       return;
     }

@@ -103,32 +103,24 @@
     {#if groups.length > 0}
       <section aria-labelledby="{id}-parameters">
         <h4 id="{id}-parameters">{t('spec.docs.parameters')}</h4>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t('spec.docs.name')}</th>
-              <th scope="col">{t('spec.docs.in')}</th>
-              <th scope="col">{t('spec.docs.details')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each groups as group (group.location)}
-              {#each group.list as parameter (parameter.name)}
-                <tr>
-                  <th scope="row"><code>{parameter.name}</code></th>
-                  <td>{group.location}</td>
-                  <td>
-                    <span class="flag" class:required={parameter.required}>{t(parameter.required ? 'spec.hover.required' : 'spec.hover.optional')}</span>
-                    {#if parameter.deprecated}<span class="flag">{t('spec.deprecated')}</span>{/if}
-                    {#if parameter.schema}<SchemaTree schema={parameter.schema} root={parameter.schema} />{/if}
-                    {#if parameter.description}<p class="description">{parameter.description}</p>{/if}
-                    {#if parameter.enum.length > 0}<p class="values">{t('spec.hover.values', { values: parameter.enum.map(show).join(', ') })}</p>{/if}
-                  </td>
-                </tr>
-              {/each}
+        <!-- One under the other, not in columns: the response column is narrow. -->
+        <ul class="params" aria-label={t('spec.docs.parameters')}>
+          {#each groups as group (group.location)}
+            {#each group.list as parameter (parameter.name)}
+              <li>
+                <div class="param-head">
+                  <code class="param-name">{parameter.name}</code>
+                  <span class="where">{group.location}</span>
+                  <span class="flag" class:required={parameter.required}>{t(parameter.required ? 'spec.hover.required' : 'spec.hover.optional')}</span>
+                  {#if parameter.deprecated}<span class="flag">{t('spec.deprecated')}</span>{/if}
+                </div>
+                {#if parameter.schema}<SchemaTree schema={parameter.schema} root={parameter.schema} />{/if}
+                {#if parameter.description}<p class="description">{parameter.description}</p>{/if}
+                {#if parameter.enum.length > 0}<p class="values">{t('spec.hover.values', { values: parameter.enum.map(show).join(', ') })}</p>{/if}
+              </li>
             {/each}
-          </tbody>
-        </table>
+          {/each}
+        </ul>
       </section>
     {/if}
 
@@ -161,8 +153,8 @@
   .docs {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 12px 16px 24px;
+    gap: 16px;
+    padding: 14px 16px 24px;
     font-size: var(--text-m);
     color: var(--text);
   }
@@ -183,9 +175,15 @@
     color: var(--ink);
   }
 
+  /* The method as a badge in its colour, the same one the lists use. */
   .method {
+    flex: 0 0 auto;
+    padding: 1px 6px;
+    border-radius: var(--radius-s);
+    background: color-mix(in srgb, currentColor 12%, transparent);
     font-family: var(--font-code);
-    font-size: var(--text-m);
+    font-size: var(--text-s);
+    font-weight: 600;
   }
 
   .path {
@@ -193,14 +191,17 @@
     overflow-wrap: anywhere;
   }
 
+  /* Every section starts the same way: a small heading on a rule, as the tables elsewhere. */
   h4 {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    margin: 0 0 6px;
-    font-size: var(--text-m);
+    margin: 0 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-s);
     font-weight: 600;
-    color: var(--ink);
+    color: var(--muted);
   }
 
   p {
@@ -271,33 +272,46 @@
     font-size: var(--text-m);
   }
 
-  table {
-    width: 100%;
-    border-collapse: collapse;
+  .params {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  th,
-  td {
-    padding: 4px 8px 4px 0;
-    vertical-align: top;
-    text-align: left;
+  .params li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 0;
     border-top: 1px solid var(--line);
   }
 
-  thead th {
+  .params li:first-child {
     border-top: 0;
-    font-size: var(--text-s);
-    font-weight: 500;
+    padding-top: 0;
+  }
+
+  .param-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+
+  .param-name {
+    color: var(--ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .where {
+    padding: 0 5px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
     color: var(--muted);
-  }
-
-  tbody th {
-    font-weight: 400;
-    white-space: nowrap;
-  }
-
-  td {
-    color: var(--text);
+    font-size: var(--text-s);
   }
 
   code {

@@ -1,12 +1,15 @@
 <script lang="ts">
   // "Environment & spec" under the file tree (Signal boards): the env files the folder holds and its
   // API specs, so the places variables and docs come from are visible. An env file opens the
-  // variables screen (the editor opens only `.http` files), a spec opens the spec settings.
+  // variables screen (the editor opens only `.http` files), a spec opens the spec itself. The
+  // context menu of a row adds the settings and the paths.
   import { t } from '../i18n';
   import Icon from '../icons/Icon.svelte';
   import type { EnvFile } from '../ipc/contract';
   import type { SpecCoverage, SpecSummary } from '../ipc/spec-contract';
   import { tooltip } from '../ui/tooltip';
+  import TabMenu from './TabMenu.svelte';
+  import { RowMenu } from '../ui/rowMenu.svelte';
 
   let {
     envFiles,
@@ -14,15 +17,24 @@
     specs,
     coverage,
     onOpenVariables,
-    onOpenSpecs,
+    onOpenSpec,
+    onOpenSettings,
+    onCopy,
   }: {
     envFiles: EnvFile[];
     environment: string | null;
     specs: SpecSummary[];
     coverage: SpecCoverage | null;
-    onOpenVariables: () => void;
-    onOpenSpecs: () => void;
+    onOpenVariables: (file: EnvFile) => void;
+    onOpenSpec: (spec: SpecSummary) => void;
+    onOpenSettings: () => void;
+    onCopy: (text: string) => void;
   } = $props();
+
+  // The context menu of a row: right click, the context menu key or ⇧F10.
+  type Target = { kind: 'env'; file: EnvFile } | { kind: 'spec'; spec: SpecSummary };
+  const rowMenu = new RowMenu<Target>();
+  const menu = $derived(rowMenu.menu);
 
   const id = $props.id();
   // Covered over total only makes sense for one spec: the coverage counts every ready spec together.
@@ -46,7 +58,15 @@
   <section class="group" role="group" aria-labelledby="{id}-title">
     <h3 id="{id}-title">{t('sidebar.envSpec')}</h3>
     {#each envFiles as file (file.path)}
-      <button type="button" class="row" aria-label={envLabel(file)} use:tooltip={envHint(file)} onclick={onOpenVariables}>
+      <button
+        type="button"
+        class="row"
+        aria-label={envLabel(file)}
+        use:tooltip={envHint(file)}
+        onclick={() => onOpenVariables(file)}
+        oncontextmenu={(event) => rowMenu.open(event, { kind: 'env', file })}
+        onkeydown={(event) => rowMenu.openFromKey(event, { kind: 'env', file })}
+      >
         <span class="icon env"><Icon name="key" size={14} /></span>
         <span class="name">{file.relative}</span>
         {#if file.kind === 'private' && !file.gitignored}
@@ -56,13 +76,31 @@
       </button>
     {/each}
     {#each specs as spec (spec.id)}
-      <button type="button" class="row" aria-label={specLabel(spec)} use:tooltip={spec.state === 'invalid' ? specLabel(spec) : t('sidebar.envSpec.specHint')} onclick={onOpenSpecs}>
+      <button type="button" class="row" aria-label={specLabel(spec)} use:tooltip={spec.state === 'invalid' ? specLabel(spec) : t('sidebar.envSpec.specHint')} onclick={() => onOpenSpec(spec)}
+        oncontextmenu={(event) => rowMenu.open(event, { kind: 'spec', spec })}
+        onkeydown={(event) => rowMenu.openFromKey(event, { kind: 'spec', spec })}
+      >
         <span class="icon spec" class:invalid={spec.state === 'invalid'}><Icon name={spec.state === 'invalid' ? 'alert-triangle' : 'api'} size={14} /></span>
         <span class="name">{specName(spec)}</span>
         <span class="badge" class:invalid={spec.state === 'invalid'}>{specBadge(spec)}</span>
       </button>
     {/each}
   </section>
+{/if}
+
+{#if menu}
+  {@const target = menu}
+  <TabMenu x={target.x} y={target.y} label={t('sidebar.contextMenu', { name: target.kind === 'env' ? target.file.relative : specName(target.spec) })} onClose={rowMenu.close}>
+    {#if target.kind === 'env'}
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenVariables(picked.file))}>{t('context.showVariables')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.file.path))}>{t('context.copyPath')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.file.relative))}>{t('context.copyRelativePath')}</button>
+    {:else}
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenSpec(picked.spec))}>{t('context.showSpec')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, () => onOpenSettings())}>{t('context.specSettings')}</button>
+      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.spec.id))}>{t('context.copyLocation')}</button>
+    {/if}
+  </TabMenu>
 {/if}
 
 <style>

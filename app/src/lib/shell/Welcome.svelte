@@ -33,6 +33,7 @@
 </script>
 
 <section class="welcome" aria-labelledby="welcome-title">
+  <div class="watermark" aria-hidden="true"><AppMark size={360} glyph /></div>
   <div class="start">
     <div class="brand">
       <AppMark size={40} />
@@ -55,7 +56,7 @@
         {#each recent as folder (folder.root)}
           <li>
             <button type="button" onclick={() => onOpenRecent(folder.root)}>
-              {folder.name}<span class="path">{folder.root}</span>
+              <span class="name">{folder.name}</span><span class="path">{folder.root}</span>
             </button>
           </li>
         {/each}
@@ -75,6 +76,8 @@
 
 <style>
   .welcome {
+    position: relative;
+    overflow: hidden;
     flex: 1;
     display: flex;
     flex-wrap: wrap;
@@ -85,8 +88,18 @@
     background: var(--content);
   }
 
+  /* The dot and arrow of the logo, large and faint in the corner of the white surface. */
+  .watermark {
+    position: absolute;
+    right: -40px;
+    bottom: -64px;
+    opacity: 0.06;
+    pointer-events: none;
+  }
+
   .start,
   .side {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -195,9 +208,20 @@
     background: var(--selection);
   }
 
-  .path {
-    margin-left: auto;
+  .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 60%;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .path {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-align: right;
     color: var(--muted);
     font-family: var(--font-code);
     font-size: var(--text-s);

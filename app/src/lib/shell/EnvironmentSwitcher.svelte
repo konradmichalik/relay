@@ -82,10 +82,6 @@
     event.preventDefault();
     event.stopPropagation();
   }
-
-  function optionTone(env: Environment | null): string {
-    return environmentTone(env);
-  }
 </script>
 
 <div class="switcher">
@@ -125,7 +121,7 @@
           role="option"
           aria-selected={i === selectedIndex}
           class:highlighted={i === highlighted}
-          data-tone={optionTone(option)}
+          data-tone={environmentTone(option)}
           onpointerenter={() => (highlighted = i)}
           onclick={() => choose(i)}
           onkeydown={onListKey}

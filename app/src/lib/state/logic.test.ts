@@ -42,6 +42,12 @@ describe('production guard keys', () => {
     expect(needsConfirmation('DELETE', false)).toBe(false);
     expect(needsConfirmation('DELETE', true)).toBe(true);
   });
+
+  it('asks for every method that is not known to be safe, as the core does', () => {
+    for (const method of ['PURGE', 'move', 'LOCK', 'MKCOL', 'FOO']) expect(isWritingMethod(method), method).toBe(true);
+    for (const method of ['GET', 'head', 'OPTIONS', 'trace']) expect(isWritingMethod(method), method).toBe(false);
+    expect(needsConfirmation('PURGE', true)).toBe(true);
+  });
 });
 
 describe('environment colour', () => {

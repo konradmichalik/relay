@@ -35,11 +35,12 @@
   }
 
   /** The checks of a finished row as "passed/total"; `null` when the request had none. */
-  function checks(row: RunnerRow): { text: string; failed: boolean } | null {
+  function checks(row: RunnerRow): { text: string; tone: 'ok' | 'risk' | 'neutral'; passed: number; total: number } | null {
     const list = row.result?.checks ?? [];
     if (list.length === 0) return null;
     const passed = list.filter((check) => check.status === 'passed').length;
-    return { text: `${passed}/${list.length}`, failed: list.some((check) => check.status === 'failed') };
+    const failed = list.some((check) => check.status === 'failed');
+    return { text: `${passed}/${list.length}`, tone: failed ? 'risk' : passed === list.length ? 'ok' : 'neutral', passed, total: list.length };
   }
 
   function describe(row: RunnerRow): { method: string | null; label: string; url: string | null } {
@@ -60,6 +61,7 @@
       {#each group.rows as row (row.planned.id)}
         {@const info = describe(row)}
         {@const open = hasDetails(row) && expanded(row)}
+        {@const summary = checks(row)}
         <li data-status={row.status}>
           <div class="row" class:rl-in={row.result !== null}>
             {#if hasDetails(row)}
@@ -84,17 +86,16 @@
                 {/if}
               </span>
               <span class="method" data-method={info.method ? methodColor(info.method) : 'other'}>{info.method ?? ''}</span>
-              <span class="name">{info.label}<span class="visually-hidden">, {t(`runner.status.${row.status}`)}</span></span>
+              <span class="name">{info.label}<span class="visually-hidden">, {t(`runner.status.${row.status}`)}{#if summary}, {t('editor.result.checks', { passed: String(summary.passed), total: String(summary.total) })}{/if}</span></span>
               {#if row.result?.response}
                 <span class="measure">{row.result.response.status}</span>
                 <span class="measure">{formatDuration(row.result.response.durationMs)}</span>
               {/if}
               <!-- A fixed slot keeps the columns of status and time in line for rows without checks. -->
               <span class="slot" aria-hidden="true">
-                {#if checks(row)}
-                  {@const summary = checks(row)}
-                  <span class="pill" class:ok={!summary?.failed} class:risk={summary?.failed}>
-                    <Icon name={summary?.failed ? 'x' : 'check'} size={10} stroke={3} />{summary?.text}
+                {#if summary}
+                  <span class="pill" class:ok={summary.tone === 'ok'} class:risk={summary.tone === 'risk'}>
+                    {#if summary.tone !== 'neutral'}<Icon name={summary.tone === 'risk' ? 'x' : 'check'} size={10} stroke={3} />{/if}{summary.text}
                   </span>
                 {/if}
               </span>
@@ -195,8 +196,9 @@
 
   .slot {
     display: flex;
-    flex: 0 0 52px;
+    flex: 0 0 auto;
     justify-content: flex-end;
+    min-width: 52px;
   }
 
   .pill {

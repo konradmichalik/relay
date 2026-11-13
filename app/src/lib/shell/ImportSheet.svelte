@@ -3,6 +3,7 @@
   // the same conversion as "Paste cURL" in an empty folder. A native <dialog> traps focus and
   // closes on ⎋.
   import { t } from '../i18n';
+  import { closeModal, openModal } from '../ui/dialog';
   import type { CreateOutcome } from '../state/app.svelte';
   import Icon from '../icons/Icon.svelte';
 
@@ -26,17 +27,11 @@
     if (!dialog) {
       return;
     }
-    // jsdom has no showModal; the open attribute keeps the sheet testable there.
     if (open && !dialog.open) {
       error = null;
-      if (typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute('open', '');
-      }
+      openModal(dialog);
     } else if (!open && dialog.open) {
-      dialog.close?.();
-      dialog.removeAttribute('open');
+      closeModal(dialog);
     }
   });
 

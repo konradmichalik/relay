@@ -126,10 +126,14 @@ describe('ResponsePanel', () => {
     expect(document.querySelector('.pill')).toBeNull();
   });
 
-  it('labels time and size under their values and draws the phases as a small chart', () => {
+  it('marks time and size with an icon in front of the value, names them for assistive tech and draws the phases as a small chart', () => {
     renderPanel(done({}));
-    expect(screen.getByText('Time', { selector: '.caption' })).toBeTruthy();
-    expect(screen.getByText('Size', { selector: '.caption' })).toBeTruthy();
+    const leads = [...document.querySelectorAll('.measure .line > .lead')];
+    expect(leads).toHaveLength(2);
+    for (const lead of leads) expect(lead.querySelector('svg')).not.toBeNull();
+    // The names stay in the page for screen readers, but no longer take a row of their own.
+    expect(screen.getByText('Time', { selector: '.caption' }).closest('.line')).not.toBeNull();
+    expect(screen.getByText('Size', { selector: '.caption' }).closest('.line')).not.toBeNull();
     expect(document.querySelectorAll('.spark span').length).toBe(5);
   });
 

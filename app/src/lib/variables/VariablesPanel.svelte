@@ -5,6 +5,8 @@
   import { t } from '../i18n';
   import type { AppState } from '../state/app.svelte';
   import { decidingKinds, isMissing, visibleEntries, type VariableFilter } from '../state/variables';
+  import Icon from '../icons/Icon.svelte';
+  import PanelHeader from '../shell/PanelHeader.svelte';
   import VariableRow from './VariableRow.svelte';
   import { tooltip } from '../ui/tooltip';
 
@@ -43,15 +45,6 @@
     return () => clearTimeout(timer);
   });
 
-  async function copy(location: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(location);
-      app.toasts.show({ tone: 'info', title: t('variables.copied', { location }), actions: [] });
-    } catch {
-      app.toasts.show({ tone: 'warn', title: t('variables.copyFailed'), actions: [] });
-    }
-  }
-
   // Opening the screen takes focus into it, like the other sheets; ⎋ in a filled search field
   // clears it first and leaves closing the screen to the next ⎋.
   let search: HTMLInputElement | undefined = $state();
@@ -68,12 +61,8 @@
 </script>
 
 <div class="variables" role="region" aria-label={t('variables.label')}>
-  <div class="header">
-    <button type="button" class="back" aria-label={t('variables.back.label')} use:tooltip={t('variables.back.label')} onclick={onBack}>
-      <span aria-hidden="true">‹</span>
-      {t('variables.back')}
-    </button>
-    <h2 class="label">{t('variables.label')}</h2>
+  <PanelHeader backText={t('variables.back')} backLabel={t('variables.back.label')} heading={t('variables.label')} {onBack}>
+    <p class="summary" role="status">{store.loading && store.entries.length === 0 ? t('variables.loading') : summary}</p>
     <label class="environment">
       <span class="visually-hidden">{t('variables.environment')}</span>
       <select value={environment ?? ''} onchange={(event) => app.workspace.selectEnvironment(event.currentTarget.value || null)}>
@@ -83,10 +72,11 @@
         {/each}
       </select>
     </label>
-  </div>
+  </PanelHeader>
   <div class="toolbar">
     <label class="search">
-      <span class="search-label">{t('variables.search')}</span>
+      <span class="visually-hidden">{t('variables.search')}</span>
+      <Icon name="search" size={14} />
       <input type="search" placeholder={t('variables.search.placeholder')} bind:value={store.query} bind:this={search} onkeydown={onSearchKey} spellcheck="false" />
     </label>
     <label>
@@ -97,9 +87,17 @@
         {/each}
       </select>
     </label>
-    <button type="button" disabled={!hasGlobals} onclick={() => void store.clearGlobals()}>{t('variables.clearGlobals')}</button>
+    <button
+      type="button"
+      class="icon"
+      aria-disabled={!hasGlobals}
+      aria-label={t('variables.clearGlobals')}
+      use:tooltip={t('variables.clearGlobals')}
+      onclick={() => hasGlobals && void store.clearGlobals()}
+    >
+      <Icon name="trash" size={14} />
+    </button>
   </div>
-  <p class="summary" role="status">{store.loading && store.entries.length === 0 ? t('variables.loading') : summary}</p>
   <div class="list">
     {#if store.error}
       <div class="state" role="alert">
@@ -119,8 +117,7 @@
         <thead>
           <tr>
             <th scope="col" class="first">{t('variables.column.name')}</th>
-            <th scope="col">{t('variables.column.value')}</th>
-            <th scope="col">{t('variables.column.source')}</th>
+            <th scope="col">{t('variables.column.valueSource')}</th>
           </tr>
         </thead>
         <tbody>
@@ -133,7 +130,7 @@
               onReveal={() => void store.reveal(entry.name)}
               onHide={() => store.hide(entry.name)}
               onOpen={(file, line) => void store.openDefinition(file, line)}
-              onCopy={(location) => void copy(location)}
+              onCopy={(location) => void app.copyText(location)}
               onSave={(value) => store.save(entry.name, value)}
             />
           {/each}
@@ -154,42 +151,6 @@
     background: var(--content);
   }
 
-  .header {
-    flex: 0 0 var(--bar-height);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    padding: 0 12px 0 8px;
-    border-bottom: 1px solid var(--line);
-    background: var(--raised);
-  }
-
-  .back {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 6px;
-    border: 0;
-    border-radius: var(--radius-s);
-    background: transparent;
-    color: var(--ink);
-    font-size: var(--text-m);
-  }
-
-  .back span {
-    font-size: var(--text-l);
-  }
-
-  .label {
-    margin: 0;
-    color: var(--ink);
-    font-size: var(--text-l);
-    font-weight: 600;
-  }
-
   .environment {
     margin-left: auto;
   }
@@ -204,56 +165,70 @@
     font-size: var(--text-m);
   }
 
+  /* One row at any width: the search takes what is left, the filter and the icon keep their size. */
   .toolbar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     padding: 8px 16px;
+    border-bottom: 1px solid var(--line);
   }
 
   .search {
-    flex: 1 1 14em;
+    position: relative;
+    flex: 1 1 8em;
     display: flex;
     align-items: center;
-    gap: 6px;
     min-width: 0;
   }
 
-  .search-label {
-    flex: 0 0 auto;
-    color: var(--text);
-    font-size: var(--text-s);
+  .search :global(.icon) {
+    position: absolute;
+    left: 8px;
+    color: var(--muted);
+    pointer-events: none;
   }
 
   .search input {
     flex: 1;
     min-width: 0;
-    padding: 0 6px;
+    padding: 0 6px 0 28px;
   }
 
-  .toolbar button {
+  .toolbar select {
+    flex: 0 1 11em;
+    min-width: 0;
+  }
+
+  .toolbar button.icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height);
     height: var(--control-height);
-    padding: 0 10px;
+    padding: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-m);
     background: var(--content);
     color: var(--ink);
-    font-size: var(--text-m);
-    white-space: nowrap;
   }
 
-  .toolbar button:disabled {
+  .toolbar button.icon[aria-disabled='true'] {
     color: var(--muted);
   }
 
+  /* The count sits next to the title, so it needs no row of its own. */
   .summary {
+    flex: 0 1 auto;
+    min-width: 0;
     margin: 0;
-    padding: 0 16px 8px;
-    border-bottom: 1px solid var(--line);
+    overflow: hidden;
     color: var(--text);
     font-family: var(--font-code);
     font-size: var(--text-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .list {

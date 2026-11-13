@@ -95,6 +95,7 @@
   {#if shown.durationMs !== null}
     <span class="measure">
       <span class="line">
+        {#if hero}<span class="lead" use:tooltip={t('response.measure.time')}><Icon name="clock" size={12} /></span>{/if}
         {#if shown.timings}
           <button
             type="button"
@@ -114,14 +115,17 @@
         {:else}
           <span class="value">{formatDuration(shown.durationMs)}</span>
         {/if}
+        {#if hero}<span class="caption">{t('response.measure.time')}</span>{/if}
       </span>
-      {#if hero}<span class="caption">{t('response.measure.time')}</span>{/if}
     </span>
   {/if}
   {#if shown.sizeBytes !== null}
     <span class="measure">
-      <span class="line"><span class="value">{formatSize(shown.sizeBytes)}</span></span>
-      {#if hero}<span class="caption">{t('response.measure.size')}</span>{/if}
+      <span class="line">
+        {#if hero}<span class="lead" use:tooltip={t('response.measure.size')}><Icon name="file" size={12} /></span>{/if}
+        <span class="value">{formatSize(shown.sizeBytes)}</span>
+        {#if hero}<span class="caption">{t('response.measure.size')}</span>{/if}
+      </span>
     </span>
   {/if}
   {#if hero && pill}
@@ -222,10 +226,19 @@
     height: 16px;
   }
 
-  .caption {
-    font-family: var(--font-ui);
-    font-size: var(--text-s);
+  .lead {
+    display: inline-flex;
     color: var(--muted);
+  }
+
+  /* The name stays for assistive tech; the icon in front of the value says it to the eye. */
+  .caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .spark {

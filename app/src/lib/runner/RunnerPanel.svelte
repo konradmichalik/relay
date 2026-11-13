@@ -4,6 +4,7 @@
   import { t } from '../i18n';
   import Icon from '../icons/Icon.svelte';
   import { formatDuration } from '../response/format';
+  import PanelHeader from '../shell/PanelHeader.svelte';
   import { countRows, failedIds, type RunCounts } from '../state/runner';
   import type { RunnerPanelProps } from '../views';
   import RunnerResults from './RunnerResults.svelte';
@@ -69,17 +70,12 @@
 
 <div class="runner" aria-label={t('runner.label')} role="region">
   <p class="visually-hidden" aria-live="polite" aria-atomic="true">{announcement}</p>
-  <div class="header">
-    <button type="button" class="back" aria-label={t('runner.back.label')} use:tooltip={t('runner.back.label')} onclick={onBack}>
-      <span aria-hidden="true">‹</span>
-      {t('runner.back')}
-    </button>
-    <h2 class="label" use:tooltip={run.paths.join('\n')}>{run.label}</h2>
+  <PanelHeader backText={t('runner.back')} backLabel={t('runner.back.label')} heading={run.label} headingHint={run.paths.join('\n')} {onBack}>
     <span class="environment">{run.environment ?? t('runner.environment.none')}</span>
     {#if finished && run.summary}
       <span class="duration">{formatDuration(run.summary.run.durationMs)}</span>
     {/if}
-  </div>
+  </PanelHeader>
 
   {#if run.phase === 'refused' && run.refusal}
     <div class="refused">
@@ -165,47 +161,6 @@
     display: flex;
     flex-direction: column;
     background: var(--content);
-  }
-
-  .header {
-    flex: 0 0 var(--bar-height);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    padding: 0 12px 0 8px;
-    border-bottom: 1px solid var(--line);
-    background: var(--raised);
-  }
-
-  .back {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 6px;
-    border: 0;
-    border-radius: var(--radius-s);
-    background: transparent;
-    color: var(--ink);
-    font-size: var(--text-m);
-  }
-
-  .back span {
-    font-size: var(--text-l);
-  }
-
-  .label {
-    flex: 0 1 auto;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--ink);
-    font-size: var(--text-l);
-    font-weight: 600;
   }
 
   .environment {

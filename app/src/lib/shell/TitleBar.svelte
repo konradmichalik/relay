@@ -50,6 +50,10 @@
   </button>
 
   <EnvironmentSwitcher {environments} selected={environment} openRequest={environmentRequest} onSelect={onSelectEnvironment} />
+
+  <button type="button" class="icon-button" aria-label={t('titlebar.settings')} use:tooltip={t('titlebar.settings')} onclick={() => dispatch('app.settings')}>
+    <Icon name="settings" size={16} />
+  </button>
 </header>
 
 <style>

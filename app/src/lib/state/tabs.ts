@@ -6,7 +6,6 @@ export interface TabRef {
   preview: boolean;
 }
 
-export const TAB_MAX_WIDTH = 168;
 export const TAB_MIN_WIDTH = 72;
 
 /**

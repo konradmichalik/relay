@@ -25,6 +25,7 @@
   import ImportSheet from './lib/shell/ImportSheet.svelte';
   import Toasts from './lib/shell/Toasts.svelte';
   import TrustBanner from './lib/shell/TrustBanner.svelte';
+  import SpecPanel from './lib/spec/SpecPanel.svelte';
   import VariablesPanel from './lib/variables/VariablesPanel.svelte';
   import Welcome from './lib/shell/Welcome.svelte';
   import { AppState } from './lib/state/app.svelte';
@@ -127,6 +128,7 @@
     if (!layout.prefs.responseVisible) layout.toggleResponse();
     if (runner.open) runner.close();
     app.variables.close();
+    specs.closeScreen();
     specs.showDocs();
   }
 
@@ -236,6 +238,10 @@
       closeVariables();
       return;
     }
+    if (event.key === 'Escape' && app.specs.screen) {
+      closeSpecScreen();
+      return;
+    }
     if (event.key === 'Escape' && runner.open) {
       closeRunner();
       return;
@@ -268,12 +274,21 @@
 
   // The response column shows one thing at a time: a run that starts takes it from the variables.
   $effect(() => {
-    if (runner.open) untrack(() => app.variables.close());
+    if (!runner.open) return;
+    untrack(() => {
+      app.variables.close();
+      app.specs.closeScreen();
+    });
   });
 
   /** The back button goes away with the screen, so focus returns to the editor. */
   function closeVariables(): void {
     app.variables.close();
+    void tick().then(() => document.querySelector<HTMLElement>('.editor .cm-content')?.focus());
+  }
+
+  function closeSpecScreen(): void {
+    app.specs.closeScreen();
     void tick().then(() => document.querySelector<HTMLElement>('.editor .cm-content')?.focus());
   }
 
@@ -370,6 +385,7 @@
             onClose={(path) => app.tabs.close(path)}
             onCloseOthers={(path) => app.tabs.closeOthers(path)}
             onCloseToTheRight={(path) => app.tabs.closeToTheRight(path)}
+            onCopyPath={(path) => void app.copyText(path)}
           >
             {#snippet trailing()}
               {#if active?.loaded}
@@ -441,6 +457,8 @@
           {/if}
           {#if app.variables.open}
             <VariablesPanel {app} onBack={closeVariables} />
+          {:else if app.specs.screen}
+            <SpecPanel {app} onBack={closeSpecScreen} />
           {:else if runner.open && runner.run}
             <RunnerPanel
               run={runner.run}

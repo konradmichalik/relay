@@ -141,6 +141,20 @@ describe('EditorPane', () => {
     expect(onSend).toHaveBeenCalledWith(1);
   });
 
+  it('leaves the focused field before ⌘↵ sends, so a textarea writes its value, and takes the focus back', async () => {
+    const { findByRole, onSend } = setup();
+    const body = (await findByRole('textbox', { name: 'Body' })) as HTMLTextAreaElement;
+    // jsdom fires no `change` on blur; the browser does, which is what writes the value.
+    const events: string[] = [];
+    body.addEventListener('blur', () => events.push('blur'));
+    onSend.mockImplementation(() => events.push('send'));
+    body.focus();
+    await fireEvent.keyDown(body, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith(1));
+    expect(events).toEqual(['blur', 'send']);
+    expect(document.activeElement).toBe(body);
+  });
+
   it('switches with ⌥⌘F, and opens read-only parts in the text', async () => {
     const { onView } = setup({ view: 'text' });
     dispatch('view.toggleForm');

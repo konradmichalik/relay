@@ -3,7 +3,7 @@
 import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, keymap, WidgetType, type Command, type DecorationSet } from '@codemirror/view';
 import { t } from '../i18n';
-import { chipAnchor, requestAt, visibleLines, type CharSpan, type ChipAnchor } from './blocks';
+import { FULL_CHIPS_CHARS, headAnchors, requestAt, visibleLines, type CharSpan } from './blocks';
 import { iconElement } from '../icons/dom';
 import type { ResultChip } from '../state/resultChip';
 import { attachTooltip } from '../ui/tooltip';
@@ -56,8 +56,15 @@ const NO_CHIPS: ReadonlyMap<number, ResultChip> = new Map();
 function resultDom(chip: ResultChip): HTMLElement {
   const element = document.createElement('span');
   element.className = `rl-result rl-result-${chip.tone}`;
+  // An image with the full sentence: a label on a plain span is not reliably announced.
+  element.setAttribute('role', 'img');
   element.setAttribute('aria-label', chip.label);
-  element.textContent = chip.text;
+  // The status stays when the chip shortens next to a long line; the rest is in the tooltip.
+  const [status, ...rest] = chip.text.split(' · ');
+  const more = document.createElement('span');
+  more.className = 'rl-result-more';
+  more.textContent = rest.length > 0 ? ` · ${rest.join(' · ')}` : '';
+  element.append(status, more);
   attachTooltip(element, () => chip.label);
   return element;
 }
@@ -114,9 +121,9 @@ class SendChip extends WidgetType {
   constructor(
     readonly span: CharSpan,
     readonly active: boolean,
-    readonly placement: ChipAnchor['placement'],
-    readonly label: SpecLabel | null,
     readonly result: ResultChip | null,
+    /** Characters of the line the chips float next to. */
+    readonly lineChars: number,
   ) {
     super();
   }
@@ -133,9 +140,8 @@ class SendChip extends WidgetType {
     return (
       other.index === this.index &&
       other.active === this.active &&
-      other.placement === this.placement &&
+      other.lineChars === this.lineChars &&
       other.blockedLine === this.blockedLine &&
-      labelKey(other.label) === labelKey(this.label) &&
       `${other.result?.tone}:${other.result?.text}` === `${this.result?.tone}:${this.result?.text}`
     );
   }
@@ -167,21 +173,49 @@ class SendChip extends WidgetType {
     // Keep focus and cursor in the text, so the click does not move the active block.
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', () => sendSpan(view, currentSpan(view.state, this.index)));
-    const parts: HTMLElement[] = [];
-    if (this.label) parts.push(specLabelDom(view, this.index, this.label));
-    if (this.result) parts.push(resultDom(this.result));
-    parts.push(button);
-    if (this.placement === 'afterSeparator') {
-      if (parts.length === 1) return button;
-      const head = document.createElement('span');
-      head.className = 'rl-head';
-      head.append(...parts);
-      return head;
-    }
-    const line = document.createElement('div');
-    line.className = 'rl-send-line';
-    line.append(...parts);
-    return line;
+    const head = document.createElement('span');
+    head.className = 'rl-head';
+    // Next to a long line the chips shorten; the theme reads the tier.
+    head.dataset.tier = this.lineChars <= FULL_CHIPS_CHARS ? 'full' : 'compact';
+    head.append(...(this.result ? [resultDom(this.result), button] : [button]));
+    return head;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** The spec route at the end of the request line, when the chips float on another line. */
+class RouteLabel extends WidgetType {
+  constructor(
+    readonly index: number,
+    readonly label: SpecLabel,
+    /** Characters of the request line it floats next to. */
+    readonly lineChars: number,
+    /** The chips float on the same line and keep their room. */
+    readonly sharesLine: boolean,
+  ) {
+    super();
+  }
+
+  eq(other: RouteLabel): boolean {
+    return (
+      other.index === this.index &&
+      other.lineChars === this.lineChars &&
+      other.sharesLine === this.sharesLine &&
+      labelKey(other.label) === labelKey(this.label)
+    );
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const route = document.createElement('span');
+    route.className = 'rl-route';
+    // What the line leaves is the most the route may take, and it is cut with an ellipsis.
+    route.style.setProperty('--rl-line', String(this.lineChars));
+    route.style.setProperty('--rl-shared', this.sharesLine ? '18rem' : '0px');
+    route.append(specLabelDom(view, this.index, this.label));
+    return route;
   }
 
   ignoreEvent(): boolean {
@@ -203,12 +237,14 @@ function buildDecorations(
   labels: ReadonlyMap<number, SpecLabel>,
   chips: ReadonlyMap<number, ResultChip>,
 ): DecorationSet {
-  const ranges = spans.map((span) => {
-    const anchor = chipAnchor(state.doc, span);
-    const widget = new SendChip(span, span === active, anchor.placement, labels.get(span.index) ?? null, chips.get(span.index) ?? null);
-    return anchor.placement === 'afterSeparator'
-      ? Decoration.widget({ widget, side: 1 }).range(anchor.pos)
-      : Decoration.widget({ widget, side: -1, block: true }).range(anchor.pos);
+  const ranges = spans.flatMap((span) => {
+    const { chips: anchor, route } = headAnchors(state.doc, span);
+    const label = labels.get(span.index) ?? null;
+    const widget = new SendChip(span, span === active, chips.get(span.index) ?? null, anchor.chars);
+    // The chips come first, so they float furthest to the right where the two share a line.
+    const placed = [Decoration.widget({ widget, side: 1 }).range(anchor.pos)];
+    if (label) placed.push(Decoration.widget({ widget: new RouteLabel(span.index, label, route.chars, route.pos === anchor.pos), side: 1 }).range(route.pos));
+    return placed;
   });
   const lines = active ? visibleLines(state.doc, active) : null;
   if (lines) {

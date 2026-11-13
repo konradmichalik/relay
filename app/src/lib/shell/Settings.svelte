@@ -2,6 +2,7 @@
   // Settings (⌘,, concept §6.9) as an in-window modal sheet: a native <dialog> traps focus and
   // closes on ⎋. Only sections with working entries are listed.
   import { t, type MessageKey } from '../i18n';
+  import { closeModal, openModal } from '../ui/dialog';
   import type { SettingsSection, SettingsStore } from '../state/settings.svelte';
   import type { TrustStore } from '../state/trust.svelte';
   import type { TerminalStore } from '../state/terminal.svelte';
@@ -50,16 +51,10 @@
     if (!dialog) {
       return;
     }
-    // jsdom has no showModal; the open attribute keeps the sheet testable there.
     if (settings.open && !dialog.open) {
-      if (typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute('open', '');
-      }
+      openModal(dialog);
     } else if (!settings.open && dialog.open) {
-      dialog.close?.();
-      dialog.removeAttribute('open');
+      closeModal(dialog);
     }
   });
 </script>

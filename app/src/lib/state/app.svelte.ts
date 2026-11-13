@@ -1,7 +1,7 @@
 // Composes the stores of one window and wires workspace events and menu commands to them.
 import { dispatch, registerCommand, setCommandGate, type CommandId } from '../commands';
 import { t } from '../i18n';
-import type { ExternalLink, Ipc, SpecEndpoint, VariableInfo, WorkspaceEvent } from '../ipc/contract';
+import type { EnvFile, ExternalLink, Ipc, SpecEndpoint, VariableInfo, WorkspaceEvent } from '../ipc/contract';
 import { baseOf, blankRequestText, requestText } from '../spec/requestText';
 import type { PaletteItem } from '../palette/items';
 import { focusWindow } from '../platform';
@@ -238,7 +238,8 @@ export class AppState {
         dispatch(item.command);
         return;
       case 'variable':
-        await this.copyReference(item.label);
+        // The reference, not the value: a private value would leave the masked view through the clipboard.
+        await this.copyText(`{{${item.label}}}`);
         return;
       case 'endpoint': {
         const [request] = item.requests;
@@ -272,6 +273,17 @@ export class AppState {
     this.insertRequest = { path: tab.path, text: requestText(docs, baseOf(tab.text)), seq: (this.insertRequest?.seq ?? 0) + 1 };
   }
 
+  /**
+   * "Send" in the context menu of a request in the sidebar: opens it and sends it, unless another
+   * file became the active one while it was opening, so that file's request is never sent.
+   */
+  async sendRequestAt(path: string, index: number): Promise<void> {
+    await this.tabs.openRequest(path, index, false);
+    await this.runs.activeRequestChanged(path, index);
+    if (this.tabs.activePath !== path) return;
+    await this.runs.send(index);
+  }
+
   /** "New request" (⌘N): a blank request at the end of the open file, on the base URL the file uses. */
   newRequest(): void {
     const tab = this.tabs.active;
@@ -282,14 +294,13 @@ export class AppState {
     this.insertRequest = { path: tab.path, text: blankRequestText(baseOf(tab.text)), seq: (this.insertRequest?.seq ?? 0) + 1 };
   }
 
-  /** The reference, not the value: a private value would leave the masked view through the clipboard. */
-  private async copyReference(name: string): Promise<void> {
-    const reference = `{{${name}}}`;
+  /** Puts `text` on the clipboard and says what was copied, or that it could not be. */
+  async copyText(text: string): Promise<void> {
     try {
-      await navigator.clipboard.writeText(reference);
-      this.toasts.show({ tone: 'info', title: t('palette.copied', { reference }), actions: [] });
+      await navigator.clipboard.writeText(text);
+      this.toasts.show({ tone: 'info', title: t('copy.done', { text }), actions: [] });
     } catch (error) {
-      this.toasts.show({ tone: 'warn', title: t('palette.copyFailed'), message: errorMessage(error), actions: [] });
+      this.toasts.show({ tone: 'warn', title: t('copy.failed'), message: errorMessage(error), actions: [] });
     }
   }
 
@@ -313,7 +324,10 @@ export class AppState {
         void this.variables.reload();
         break;
       case 'created':
+        break;
       case 'rescan':
+        // Also sent when the watcher is ready: what changed before that was not seen.
+        await Promise.all(this.tabs.tabs.map((tab) => this.tabs.externalChange(tab.path)));
         break;
     }
     await this.workspace.refresh();
@@ -332,8 +346,23 @@ export class AppState {
   /** Handlers for the native menu ids; returns a function that removes them all. */
   /** ⌘⇧E: the variables screen takes the response column, so the runner steps aside (D9). */
   toggleVariables(): void {
-    this.variables.toggle();
+    if (this.variables.open) this.variables.close();
+    else this.showVariables();
+  }
+
+  /** The same screen from an env file in the sidebar, which shows it and never switches it off. */
+  showVariables(file: EnvFile | null = null): void {
+    this.variables.show(file);
     if (!this.variables.open) return;
+    this.specs.closeScreen();
+    this.runs.runner.close();
+    if (!this.layout.prefs.responseVisible) this.layout.toggleResponse();
+  }
+
+  /** A spec from the sidebar: the spec itself in the response column, not its settings. */
+  showSpec(specId: string): void {
+    this.specs.showScreen(specId);
+    this.variables.close();
     this.runs.runner.close();
     if (!this.layout.prefs.responseVisible) this.layout.toggleResponse();
   }

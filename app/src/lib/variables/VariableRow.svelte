@@ -68,6 +68,7 @@
     {/if}
   </th>
   <td class="value">
+    <div class="value-line">
     {#if missing}
       {#if !hasFile}
         <span class="muted">{t('variables.save.noFile')}</span>
@@ -102,8 +103,8 @@
     {:else}
       <code class="selectable">{entry.value}</code>
     {/if}
-  </td>
-  <td class="source">
+    </div>
+    <div class="source">
     {#if entry.source}
       <span class="kind">{kindLabel(entry.source)}</span>
       {#if definition?.kind === 'open'}
@@ -132,6 +133,7 @@
     {:else}
       <span class="muted">{t('editor.variable.missingHint')}</span>
     {/if}
+    </div>
   </td>
 </tr>
 
@@ -157,12 +159,12 @@
     font-family: var(--font-code);
     font-size: var(--text-m);
     color: var(--ink);
-    word-break: break-all;
+    overflow-wrap: anywhere;
   }
 
   .name code {
     color: var(--variable);
-    word-break: normal;
+    overflow-wrap: normal;
   }
 
   .flag {
@@ -179,12 +181,28 @@
   }
 
   .value {
-    width: 30%;
+    width: 100%;
   }
 
-  .source code {
-    word-break: normal;
-    overflow-wrap: anywhere;
+  /* The value as one block of text, so a URL breaks where it must and not in a 30 % column. */
+  .value-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Under the value, as small print: the kind of source, where it is defined, what it overrides. */
+  .source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    margin-top: 2px;
+  }
+
+  .source .overrides {
+    flex-basis: 100%;
   }
 
   .muted {
@@ -193,7 +211,6 @@
   }
 
   .kind {
-    display: block;
     color: var(--text);
     font-size: var(--text-s);
   }

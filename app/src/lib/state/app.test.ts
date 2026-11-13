@@ -117,3 +117,52 @@ describe('send and production guard', () => {
     expect(app.runs.confirmation).toBeNull();
   });
 });
+
+describe('copyText', () => {
+  it('copies and says what was copied, or says that it could not', async () => {
+    const { app } = await setup();
+    const write = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+    vi.stubGlobal('navigator', { clipboard: { writeText: write } });
+
+    await app.copyText('tests/http/general.http');
+    await app.copyText('{{host}}');
+
+    expect(write).toHaveBeenNthCalledWith(1, 'tests/http/general.http');
+    expect(app.toasts.items.map((toast) => [toast.tone, toast.title])).toEqual([
+      ['info', 'Copied tests/http/general.http'],
+      ['warn', 'Could not copy to the clipboard'],
+    ]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('sendRequestAt', () => {
+  it('sends the request of the menu only while its file is still the active one', async () => {
+    const { app } = await setup();
+    const send = vi.spyOn(app.runs, 'send').mockResolvedValue();
+
+    await app.sendRequestAt(AUTH, 2);
+    expect(send).toHaveBeenCalledWith(2);
+
+    // The user switches to another file while the request is being opened: that one is not sent.
+    send.mockClear();
+    vi.spyOn(app.runs, 'activeRequestChanged').mockImplementationOnce(async () => {
+      await app.tabs.open(CATALOG, false);
+    });
+    await app.sendRequestAt(AUTH, 2);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('a rescan of the workspace', () => {
+  it('checks every open buffer for a change on disk, since the watcher missed what happened before it was ready', async () => {
+    const { app } = await setup();
+    await app.tabs.open(AUTH, false);
+    await app.tabs.open(CATALOG, false);
+    const check = vi.spyOn(app.tabs, 'externalChange').mockResolvedValue();
+
+    await app.handleWorkspaceEvent({ type: 'rescan' });
+
+    expect(check.mock.calls.map(([path]) => path).sort()).toEqual([AUTH, CATALOG].sort());
+  });
+});

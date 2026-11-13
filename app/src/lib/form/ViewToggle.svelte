@@ -23,19 +23,20 @@
   }
 </script>
 
-<div class="toggle" role="group" aria-label={t('form.toggle.label')} use:tooltip={t('form.toggle.hint')}>
-  <button type="button" aria-pressed={shown === 'text'} onclick={() => show('text')}>{t('form.toggle.text')}</button>
+<div class="toggle" role="group" aria-label={t('form.toggle.label')}>
+  <button type="button" aria-label={t('form.toggle.text')} use:tooltip={`${t('form.toggle.text')} (⌥⌘F)`} aria-pressed={shown === 'text'} onclick={() => show('text')}>
+    <Icon name="code" size={14} />
+  </button>
   <button
     type="button"
+    aria-label={t('form.toggle.form')}
+    use:tooltip={`${t('form.toggle.form')} (⌥⌘F)`}
     aria-pressed={shown === 'form'}
     aria-disabled={readOnly}
     aria-describedby={readOnly ? 'form-read-only' : undefined}
     onclick={() => show('form')}
   >
-    {#if readOnly}
-      <Icon name="lock" size={11} />
-    {/if}
-    {t('form.toggle.form')}
+    <Icon name={readOnly ? 'lock' : 'forms'} size={14} />
   </button>
 </div>
 {#if readOnly}
@@ -55,8 +56,10 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 22px;
-    padding: 0 10px;
+    justify-content: center;
+    width: 28px;
+    height: 24px;
+    padding: 0;
     border: 0;
     border-radius: var(--radius-s);
     background: transparent;

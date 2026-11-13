@@ -2,7 +2,7 @@
 // the selected environment, shown in place of the response panel like the runner. Revealed
 // values live only here, one per explicit request, and are dropped on every reload and on close.
 import { t } from '../i18n';
-import type { Ipc, VariableEntry, VariableOverviewQuery } from '../ipc/contract';
+import type { EnvFile, Ipc, VariableEntry, VariableOverviewQuery } from '../ipc/contract';
 import { errorMessage } from './errors';
 import type { TabsStore } from './tabs.svelte';
 import type { Toasts } from './toasts.svelte';
@@ -18,6 +18,12 @@ export class VariablesStore {
   filter = $state<VariableFilter>('all');
   /** Unmasked values by name, only those the user asked to reveal. */
   revealed = $state<Record<string, string>>({});
+  /** The env file the screen was opened from; where the lookup starts when no file is open. */
+  #anchor: string | null = null;
+  /** The search the env file click filled in; one the user typed is never touched. */
+  #fileQuery: string | null = null;
+  /** The active file when the screen was opened from an env file; another one ends that. */
+  #activePath: string | null = null;
   #seq = 0;
 
   private readonly ipc: Ipc;
@@ -32,8 +38,25 @@ export class VariablesStore {
     this.toasts = toasts;
   }
 
-  show(): void {
-    this.open = this.workspace.workspace !== null;
+  /**
+   * Opens the screen, or keeps it open. With an env file the lookup starts next to it and the list
+   * is narrowed to the names that file defines (the search matches the defining file).
+   */
+  show(file: EnvFile | null = null): void {
+    if (this.workspace.workspace === null) {
+      this.open = false;
+      return;
+    }
+    this.#anchor = file?.path ?? null;
+    if (file) {
+      this.query = file.relative;
+      this.#fileQuery = file.relative;
+      this.#activePath = this.tabs.active?.path ?? null;
+      this.filter = 'all';
+    }
+    const wasOpen = this.open;
+    this.open = true;
+    if (wasOpen) void this.reload();
   }
 
   toggle(): void {
@@ -44,17 +67,37 @@ export class VariablesStore {
   close(): void {
     this.open = false;
     this.revealed = {};
+    this.#dropFileQuery();
+  }
+
+  /** Ends the narrowing to one env file, once another file is active or the screen closes. */
+  #dropFileQuery(): void {
+    if (this.#fileQuery !== null && this.query === this.#fileQuery) this.query = '';
+    this.#fileQuery = null;
+    this.#anchor = null;
   }
 
   #query(): VariableOverviewQuery {
     const tab = this.tabs.active;
     const loaded = tab?.loaded ? tab : null;
-    return { path: loaded?.path ?? null, text: loaded?.text ?? null, environment: this.workspace.environmentName };
+    const environment = this.workspace.environmentName;
+    // An env file that was clicked is looked up as it is, with none of the open file's text.
+    if (this.#anchor !== null) return { path: this.#anchor, text: null, environment };
+    // Otherwise env files are looked up next to the open file, or next to the first one, because
+    // the root often holds none (they sit in a test folder).
+    const path = loaded?.path ?? this.workspace.workspace?.envFiles[0]?.path ?? null;
+    return { path, text: loaded?.text ?? null, environment };
   }
 
   /** Reads the overview again; revealed values are forgotten, since the value may have changed. */
   async reload(): Promise<void> {
     if (!this.open) return;
+    // Another file became the active one: the click on an env file no longer applies.
+    const active = this.tabs.active?.path ?? null;
+    if (active !== this.#activePath) {
+      this.#activePath = active;
+      this.#dropFileQuery();
+    }
     const seq = ++this.#seq;
     this.loading = true;
     this.revealed = {};

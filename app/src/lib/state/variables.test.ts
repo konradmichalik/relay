@@ -43,6 +43,21 @@ describe('visibleEntries', () => {
   });
 });
 
+describe('visibleEntries with a file name as the search', () => {
+  it('also finds the names a file defines but another file overrides, so a click on it never shows an empty list', () => {
+    const overridden = entry('host', {
+      source: source('privateEnv', 'http-client.private.env.json', 3),
+      overrides: [source('publicEnv', 'http-client.env.json', 2)],
+    });
+    const mine = entry('token', { source: source('publicEnv', 'http-client.env.json', 4) });
+    const other = entry('page', { source: source('privateEnv', 'http-client.private.env.json', 5) });
+
+    const found = visibleEntries([overridden, mine, other], 'http-client.env.json', 'all');
+
+    expect(found.map((e) => e.name)).toEqual(['host', 'token']);
+  });
+});
+
 describe('isMissing and canSave', () => {
   it('needs a use without any source; saving also needs an environment', () => {
     expect(entries.filter(isMissing).map((e) => e.name)).toEqual(['zeta', 'alpha']);

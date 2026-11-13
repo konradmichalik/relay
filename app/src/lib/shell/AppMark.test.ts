@@ -45,6 +45,17 @@ describe('where the mark appears', () => {
     expect(screen.queryByText('r/')).toBeNull();
   });
 
+  it('draws the dot and arrow, without the tile, large and faint in the corner of the welcome screen', () => {
+    const terminal = new TerminalStore(new MockIpc({ stepDelayMs: 0 }));
+    const { container } = render(Welcome, { recent: [], terminal, onOpen: vi.fn(), onOpenRecent: vi.fn(), onOpenExample: vi.fn() });
+    const watermark = container.querySelector('.watermark');
+    expect(watermark?.getAttribute('aria-hidden')).toBe('true');
+    const mark = watermark?.querySelector('svg.app-mark');
+    expect(mark).not.toBeNull();
+    expect(mark?.querySelector('rect')).toBeNull();
+    expect(mark?.getAttribute('width')).toBe('360');
+  });
+
   it('shows the arrow next to the name under Settings › About', async () => {
     const { ipc } = fakeIpc();
     const app = new AppState(ipc, vi.fn());

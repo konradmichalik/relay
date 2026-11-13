@@ -103,6 +103,7 @@ describe('Tabs', () => {
       onClose: vi.fn(),
       onCloseOthers,
       onCloseToTheRight: vi.fn(),
+      onCopyPath: vi.fn(),
     });
     const tab = screen.getByRole('tab', { name: /catalog\.http/ });
     tab.focus();
