@@ -47,7 +47,7 @@ jobs:
           tool: cargo-nextest
       - run: cargo nextest run --workspace
       # The file watcher is an opt-in feature the CLI does not compile; test it on both platforms.
-      - run: cargo nextest run -p relay-core --features watch -E 'binary(workspace_watch)'
+      - run: cargo nextest run -p relay-core --features watch --lib --test workspace_watch
 
   deny:
     name: Dependencies (cargo-deny)
