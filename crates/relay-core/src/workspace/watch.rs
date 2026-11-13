@@ -103,6 +103,11 @@ impl Tracker {
                 push_new(&mut out, WatchEvent::Rescan);
                 continue;
             }
+            // Before `seen`: inotify reports the open of a written file first, and that must not
+            // use up the path for the write that follows.
+            if matches!(event.kind, EventKind::Access(_)) {
+                continue;
+            }
             if let EventKind::Modify(ModifyKind::Name(RenameMode::Both)) = event.kind
                 && let [from, to] = event.paths.as_slice()
                 && let Some(renamed) = self.rename(from, to)
@@ -137,7 +142,7 @@ impl Tracker {
     }
 
     fn path_event(&mut self, kind: EventKind, path: &Path) -> Option<WatchEvent> {
-        if matches!(kind, EventKind::Access(_)) || !self.is_visible(path) {
+        if !self.is_visible(path) {
             return None;
         }
         if is_env_file(path) {
@@ -232,4 +237,44 @@ fn is_gitignored(path: &Path, is_dir: bool) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use notify_debouncer_full::notify::Event;
+    use notify_debouncer_full::notify::event::{AccessKind, AccessMode, DataChange};
+
+    use super::*;
+
+    fn debounced(kind: EventKind, path: &Path) -> DebouncedEvent {
+        DebouncedEvent::new(
+            Event::new(kind).add_path(path.to_path_buf()),
+            Instant::now(),
+        )
+    }
+
+    #[test]
+    fn a_write_is_a_change_even_when_the_platform_reports_the_open_first() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().canonicalize().expect("root");
+        let file = root.join("a.http");
+        std::fs::write(&file, "GET http://a/\n").expect("write");
+        let mut tracker = Tracker {
+            root,
+            known: HashSet::from([file.clone()]),
+        };
+        // inotify reports the open, the write and the close apart, in that order.
+        let events = [
+            debounced(EventKind::Access(AccessKind::Open(AccessMode::Any)), &file),
+            debounced(EventKind::Modify(ModifyKind::Data(DataChange::Any)), &file),
+            debounced(
+                EventKind::Access(AccessKind::Close(AccessMode::Write)),
+                &file,
+            ),
+        ];
+
+        assert_eq!(tracker.batch(&events), [WatchEvent::Changed(file)]);
+    }
 }
