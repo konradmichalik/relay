@@ -315,7 +315,7 @@
     {/if}
   </div>
 
-  <div class="columns" class:narrow={layout.narrow} bind:this={columns}>
+  <div class="columns" class:narrow={layout.narrow} class:alone={!showResponse} bind:this={columns}>
     {#if showSidebar}
       <div class="sidebar-column" style:width={`${layout.prefs.sidebarWidth}px`}>
         <Sidebar {app} />
@@ -547,6 +547,11 @@
     margin: var(--card-gap) var(--card-gap) var(--card-gap) 0;
   }
 
+  /* Without the response card nothing else supplies the gap at the window edge. */
+  .alone .editor {
+    margin-right: var(--card-gap);
+  }
+
   .narrow .editor,
   .narrow .response {
     flex-basis: 0;
@@ -560,6 +565,10 @@
 
   .narrow .response {
     margin: 0 var(--card-gap) var(--card-gap);
+  }
+
+  .narrow.alone .editor {
+    margin-bottom: var(--card-gap);
   }
 
   .narrow .editor {
