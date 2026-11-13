@@ -144,6 +144,7 @@
           oncontextmenu={(event) => openContext(event, tab.path)}
           onauxclick={(event) => onAuxClick(event, tab.path)}
         >
+          <span class="ico"><Icon name="file-code" size={13} /></span>
           <span class="name">{baseName(tab.path)}</span>
           {#if suffixes[index]}
             <span class="suffix">{suffixes[index]}</span>
@@ -217,12 +218,14 @@
 {/if}
 
 <style>
+  /* Tabs are chips on the card, the selected one tinted ("Signal" boards). */
   .tabbar {
     flex: 0 0 var(--bar-height);
     display: flex;
-    align-items: stretch;
+    align-items: center;
     min-width: 0;
-    background: var(--raised);
+    padding: 0 8px;
+    background: var(--content);
     border-bottom: 1px solid var(--line);
   }
 
@@ -230,7 +233,8 @@
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
-    align-items: stretch;
+    align-items: center;
+    gap: 4px;
     overflow: hidden;
   }
 
@@ -241,15 +245,25 @@
     max-width: 168px;
     display: flex;
     align-items: stretch;
-    border-right: 1px solid var(--line);
+    height: var(--control-height);
+    border-radius: var(--radius-m);
     color: var(--muted);
   }
 
   .tab.selected {
-    margin-bottom: -1px;
-    background: var(--content);
+    background: color-mix(in srgb, var(--action) 12%, transparent);
     color: var(--ink);
     font-weight: 500;
+  }
+
+  .ico {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--muted);
+  }
+
+  .tab.selected .ico {
+    color: var(--action);
   }
 
   .label {

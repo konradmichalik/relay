@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { render } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import type { Tab } from '../state/tabs.svelte';
+import Tabs from './Tabs.svelte';
+
+// jsdom has no layout: the tab list measures its width with a ResizeObserver.
+globalThis.ResizeObserver = class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+
+const tab = (path: string, over: Record<string, unknown> = {}): Tab => ({ path, preview: false, text: 'GET /\n', baseText: 'GET /\n', baseHash: 'h', loaded: true, ...over }) as unknown as Tab;
+
+function setup(activePath = '/w/a.http') {
+  return render(Tabs, {
+    tabs: [tab('/w/a.http'), tab('/w/b.http', { preview: true })],
+    activePath,
+    allTabsRequest: 0,
+    testing: false,
+    onActivate: vi.fn(),
+    onClose: vi.fn(),
+    onCloseOthers: vi.fn(),
+    onCloseToTheRight: vi.fn(),
+  });
+}
+
+describe('Tabs as chips', () => {
+  it('puts a file icon in front of every tab name, decorative', () => {
+    const { container } = setup();
+    const labels = container.querySelectorAll('.tab .label');
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      const icon = label.querySelector('.ico svg');
+      expect(icon).not.toBeNull();
+      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
+  it('marks the selected tab and keeps the preview tab italic', () => {
+    const { container } = setup();
+    expect(container.querySelector('.tab.selected .name')?.textContent).toBe('a.http');
+    expect(container.querySelector('.tab.preview .name')?.textContent).toBe('b.http');
+  });
+});
