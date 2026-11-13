@@ -8,6 +8,7 @@
   import type { AppState } from '../state/app.svelte';
   import { shortcutLabel } from '../state/keys';
   import { commandItems, endpointItems, rankItems, requestItems, variableItems, type PaletteItem } from './items';
+  import Icon from '../icons/Icon.svelte';
 
   let { app }: { app: AppState } = $props();
 
@@ -141,10 +142,7 @@
 <dialog bind:this={dialog} class="palette" aria-label={t('palette.label')} oncancel={onCancel} onclick={onBackdrop}>
   {#if open}
     <div class="field">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" />
-      </svg>
+      <Icon name="search" size={14} />
       <input
         bind:this={input}
         bind:value={query}

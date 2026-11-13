@@ -7,6 +7,7 @@
   import { errorLook, methodColor } from '../response/status';
   import { requestPath } from '../state/files';
   import { groupRows, isFailure, ROW_GLYPHS, type RunnerRow } from '../state/runner';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     rows,
@@ -60,9 +61,7 @@
                 aria-label={t('runner.row.details', { name: info.label })}
                 onclick={() => (toggled = { ...toggled, [row.planned.id]: !open })}
               >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                  <path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
-                </svg>
+                <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
               </button>
             {:else}
               <span class="toggle" aria-hidden="true"></span>
@@ -70,7 +69,7 @@
             <button type="button" class="open" title={info.url ?? t('runner.row.open')} onclick={() => onOpenRow(row.planned)}>
               <span class="glyph" data-status={row.status} aria-hidden="true">
                 {#if row.status === 'running'}
-                  <svg class="rl-spin" width="12" height="12" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="40 20" /></svg>
+                  <Icon name="loader-2" size={12} class="rl-spin" />
                 {:else}
                   {ROW_GLYPHS[row.status]}
                 {/if}
@@ -182,7 +181,7 @@
     font-weight: 700;
   }
 
-  .glyph svg {
+  .glyph :global(svg) {
     display: block;
     margin: 0 auto;
   }

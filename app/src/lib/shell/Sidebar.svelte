@@ -4,6 +4,7 @@
   import type { AppState } from '../state/app.svelte';
   import FileTree from './FileTree.svelte';
   import SpecCoverage from './SpecCoverage.svelte';
+  import Icon from '../icons/Icon.svelte';
 
   let { app, onPicked }: { app: AppState; /** Called after a file or request was picked (closes the narrow overlay). */ onPicked?: () => void } = $props();
 
@@ -40,9 +41,7 @@
   <div class="header">
     <h2>{t('sidebar.heading')}</h2>
     <button type="button" class="icon-button" aria-label={t('sidebar.import')} onclick={() => dispatch('file.import')}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
-      </svg>
+      <Icon name="file-import" size={14} />
     </button>
   </div>
   <div class="body">

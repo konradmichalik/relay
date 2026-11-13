@@ -5,6 +5,7 @@
   import { environmentTone } from '../state/environment';
   import AppMark from './AppMark.svelte';
   import EnvironmentSwitcher from './EnvironmentSwitcher.svelte';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     workspaceName,
@@ -32,10 +33,7 @@
     aria-label={t('titlebar.toggleSidebar')}
     onclick={() => dispatch('view.toggleSidebar')}
   >
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="M9 5v14" />
-    </svg>
+    <Icon name="layout-sidebar" size={16} />
   </button>
 
   <span class="logo"><AppMark size={20} /></span>
@@ -47,9 +45,7 @@
     onclick={() => dispatch('file.openFolder')}
   >
     {workspace}
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
+    <Icon name="chevron-down" size={12} style="color: var(--muted)" />
   </button>
 
   <!-- Looks like a search field but only opens the palette, where the typing happens. -->
@@ -61,10 +57,7 @@
     aria-keyshortcuts="Meta+K"
     onclick={() => dispatch('view.jumpTo')}
   >
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
+    <Icon name="search" size={14} />
     <span class="placeholder">{t('titlebar.jumpTo.placeholder')}</span>
     <kbd>⌘K</kbd>
   </button>

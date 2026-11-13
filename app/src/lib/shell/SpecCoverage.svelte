@@ -4,6 +4,7 @@
   import { t } from '../i18n';
   import type { SpecCoverage, SpecEndpoint } from '../ipc/contract';
   import { methodColor } from '../response/status';
+  import Icon from '../icons/Icon.svelte';
 
   let { coverage, onCreate }: { coverage: SpecCoverage | null; onCreate: (endpoint: SpecEndpoint) => void } = $props();
 
@@ -34,7 +35,7 @@
         onclick={() => (open = !open)}
       >
         <span>{label}</span>
-        <svg class="chevron" class:open width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+        <span class="chevron" class:open><Icon name="chevron-up" size={11} /></span>
       </button>
       {#if open}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -89,13 +90,9 @@
   }
 
   .chevron {
+    display: inline-flex;
     flex: 0 0 auto;
     margin-left: auto;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .chevron.open {

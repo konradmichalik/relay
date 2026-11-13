@@ -4,6 +4,7 @@
   import { t } from '../i18n';
   import type { SchemaResult } from '../ipc/contract';
   import { schemaSummary } from './shown';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     schema,
@@ -45,7 +46,7 @@
           <span class="mark" aria-hidden="true">{warn ? '⚠' : '✓'}</span>
           <span class="text">{summary}</span>
           {#if operation}<span class="operation">· {operation}</span>{/if}
-          <svg class="chevron" class:open width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          <span class="chevron" class:open><Icon name="chevron-down" size={11} /></span>
         </button>
       {:else}
         <p class="summary rl-in">
@@ -153,13 +154,10 @@
   }
 
   .chevron {
+    display: inline-flex;
     flex: 0 0 auto;
     margin-left: auto;
-    fill: none;
-    stroke: var(--muted);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    color: var(--muted);
   }
 
   .chevron.open {

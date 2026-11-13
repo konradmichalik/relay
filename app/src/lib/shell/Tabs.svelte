@@ -5,6 +5,7 @@
   import { isDirty, type Tab } from '../state/tabs.svelte';
   import { baseName, filterTabs, fittingCount, folderSuffixes, visibleTabIndices } from '../state/tabs';
   import TabMenu from './TabMenu.svelte';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     tabs,
@@ -156,7 +157,7 @@
         </button>
         <!-- Pointer only: a tablist may hold only tabs. ⌘W and the tab's context menu (⇧F10) close by keyboard. -->
         <button type="button" class="close" tabindex="-1" aria-hidden="true" aria-label={t('tabs.close', { name: baseName(tab.path) })} onclick={() => onClose(tab.path)}>
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          <Icon name="x" size={10} stroke={2.5} />
         </button>
       </div>
     {/each}
@@ -174,7 +175,7 @@
       onclick={openAll}
     >
       +{hiddenCount}
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      <Icon name="chevron-down" size={10} style="color: var(--muted)" />
     </button>
   {/if}
 
@@ -183,7 +184,7 @@
       <div class="trailing">{@render trailing()}</div>
     {/if}
     <button type="button" class="test" title={t('tabs.testFile.title')} disabled={testing} onclick={() => dispatch('run.testFile')}>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16l8-8zM13 4v16l8-8z" /></svg>
+      <Icon name="list-check" size={12} />
       {testing ? t('tabs.testFile.running') : t('tabs.testFile')}
       <kbd>⌘⇧R</kbd>
     </button>

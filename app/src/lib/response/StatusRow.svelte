@@ -3,6 +3,7 @@
   // Not a live region: ResponsePanel announces outcomes, so the ticking elapsed time stays silent.
   import type { Snippet } from 'svelte';
   import type { Tone } from './status';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     tone,
@@ -32,9 +33,7 @@
 
 <div class="row" class:hero={!!status}>
   {#if busy}
-    <svg class="spinner rl-spin" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="40 20" />
-    </svg>
+    <span class="spinner"><Icon name="loader-2" size={12} class="rl-spin" /></span>
   {:else if tone && !status}
     <span class="square {tone}" aria-hidden="true"></span>
   {/if}
@@ -157,6 +156,7 @@
   }
 
   .spinner {
+    display: inline-flex;
     flex: 0 0 auto;
     color: var(--muted);
   }

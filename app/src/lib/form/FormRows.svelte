@@ -3,6 +3,7 @@
   // writes into the file when it loses focus or on ↵; a draft row once focus leaves the row.
   import { tick } from 'svelte';
   import { t } from '../i18n';
+  import Icon from '../icons/Icon.svelte';
 
   interface Row {
     name: string;
@@ -138,13 +139,13 @@
       />
       <span class="tools">
         <button type="button" class="tool" data-tool="up" aria-disabled={index === 0} aria-label={t('form.row.up', { name: rowName(row, index) })} title={t('form.row.up', { name: rowName(row, index) })} onclick={() => move(index, index - 1, 'up')}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+          <Icon name="chevron-up" size={12} />
         </button>
         <button type="button" class="tool" data-tool="down" aria-disabled={index === rows.length - 1} aria-label={t('form.row.down', { name: rowName(row, index) })} title={t('form.row.down', { name: rowName(row, index) })} onclick={() => move(index, index + 1, 'down')}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          <Icon name="chevron-down" size={12} />
         </button>
         <button type="button" class="tool" data-tool="remove" aria-label={t('form.row.remove', { name: rowName(row, index) })} title={t('form.row.remove', { name: rowName(row, index) })} onclick={() => void act(() => onRemove(index), { index, tool: 'remove' })}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          <Icon name="x" size={12} />
         </button>
       </span>
     </li>
@@ -160,7 +161,7 @@
 </ul>
 {#if !draft}
   <button type="button" class="add" bind:this={addButton} onclick={() => void openDraft()}>
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+    <Icon name="plus" size={12} />
     {t('form.add.row')} <span class="visually-hidden">{kind === 'query' ? t('form.add.query') : t('form.add.header')}</span>
   </button>
 {/if}

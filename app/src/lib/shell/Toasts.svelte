@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n';
   import type { Toasts } from '../state/toasts.svelte';
+  import Icon from '../icons/Icon.svelte';
 
   let { toasts }: { toasts: Toasts } = $props();
 </script>
@@ -13,7 +14,7 @@
         <span class="square" aria-hidden="true"></span>
         <span class="title">{toast.title}</span>
         <button type="button" class="dismiss" aria-label={t('toast.dismiss')} onclick={() => toasts.dismiss(toast.id)}>
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          <Icon name="x" size={10} stroke={2.5} />
         </button>
       </div>
       {#if toast.message}

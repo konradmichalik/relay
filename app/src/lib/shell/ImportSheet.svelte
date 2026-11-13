@@ -4,6 +4,7 @@
   // closes on ⎋.
   import { t } from '../i18n';
   import type { CreateOutcome } from '../state/app.svelte';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     open,
@@ -54,7 +55,7 @@
   <header>
     <h2 id="import-title">{t('import.title')}</h2>
     <button type="button" class="close" aria-label={t('import.close')} onclick={onClose}>
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      <Icon name="x" size={10} stroke={2.5} />
     </button>
   </header>
   <form onsubmit={submit}>

@@ -5,6 +5,7 @@
   import { GLYPHS, type LastRun } from '../state/glyphs';
   import { methodColor } from '../response/status';
   import TabMenu from './TabMenu.svelte';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     files,
@@ -99,9 +100,7 @@
 </script>
 
 {#snippet chevron(open: boolean)}
-  <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-    <path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} />
-  </svg>
+  <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
 {/snippet}
 
 {#snippet file(node: HttpFile, depth: number)}

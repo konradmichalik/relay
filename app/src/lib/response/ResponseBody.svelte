@@ -13,6 +13,7 @@
   import type { SpecView } from '../views';
   import type { BodySchema } from './bodyHover';
   import type { BodyDeviation } from './deviations';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     status,
@@ -193,7 +194,7 @@
   {/if}
   {#if onSave && bytes && bytes.length > 0}
     <button type="button" class="save" aria-label={t('response.save')} title={t('response.save')} onclick={onSave}>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" /></svg>
+      <Icon name="download" size={12} />
       {t('response.save.short')}
     </button>
   {/if}

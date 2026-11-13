@@ -13,6 +13,7 @@
   import SettingsPrivacy from './SettingsPrivacy.svelte';
   import SettingsTerminal from './SettingsTerminal.svelte';
   import SettingsWorkspace from './SettingsWorkspace.svelte';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     settings,
@@ -67,7 +68,7 @@
   <header>
     <h2 id="settings-title">{t('settings.title')}</h2>
     <button type="button" class="close" aria-label={t('settings.close')} onclick={() => settings.close()}>
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      <Icon name="x" size={10} stroke={2.5} />
     </button>
   </header>
   <div class="body">

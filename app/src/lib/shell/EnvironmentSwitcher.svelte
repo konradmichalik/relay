@@ -2,6 +2,7 @@
   import { t } from '../i18n';
   import type { Environment } from '../ipc/contract';
   import { environmentTone } from '../state/environment';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     environments,
@@ -103,9 +104,7 @@
       <span class="square" aria-hidden="true"></span>
     {/if}
     <span class="name">{label}</span>
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
+    <Icon name="chevron-down" size={12} />
   </button>
 
   {#if open}

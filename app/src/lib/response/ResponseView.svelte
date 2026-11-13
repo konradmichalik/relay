@@ -14,6 +14,7 @@
   import StatusRow from './StatusRow.svelte';
   import Timing from './Timing.svelte';
   import type { SpecView } from '../views';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     shown,
@@ -123,9 +124,7 @@
   {/if}
   {#if hero && pill}
     <span class="pill {pill.tone}" aria-hidden="true">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
-        >{#if pill.tone === 'risk'}<path d="M6 6l12 12M18 6L6 18" />{:else}<path d="M5 12.5l4.5 4.5L19 7" />{/if}</svg
-      >
+      <Icon name={pill.tone === 'risk' ? 'x' : 'check'} size={11} stroke={3} />
       {t('response.pill.checks', { passed: String(pill.passed), total: String(pill.total) })}
     </span>
   {/if}

@@ -5,6 +5,7 @@
   import { t } from '../i18n';
   import type { Confirmation } from '../state/runs.svelte';
   import { fileName } from '../state/files';
+  import Icon from '../icons/Icon.svelte';
 
   let { confirmation, onConfirm, onCancel }: { confirmation: Confirmation; onConfirm: () => void; onCancel: () => void } = $props();
 
@@ -35,10 +36,7 @@
 
 <div bind:this={region} class="guard rl-in" tabindex="-1" role="alertdialog" aria-labelledby="guard-title" aria-describedby="guard-hint">
   <div class="status">
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M12 3 2 20h20z" />
-      <path d="M12 10v4M12 17h.01" />
-    </svg>
+    <Icon name="alert-triangle" size={13} />
     {confirmation.environment}
   </div>
   <div class="body">

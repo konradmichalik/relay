@@ -8,6 +8,7 @@
   import type { ReadOnlyPart, RequestEdit, RequestForm } from '../ipc/form-contract';
   import FormRows from './FormRows.svelte';
   import { methodChoices, SECTIONS, visibleSections, type Section } from './form';
+  import Icon from '../icons/Icon.svelte';
 
   interface Props {
     form: RequestForm;
@@ -223,7 +224,7 @@
       <span class="label" aria-hidden="true">{t('form.add.label')}</span>
       {#each missing as section (section)}
         <button type="button" class="chip" onclick={() => void addSection(section)}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <Icon name="plus" size={12} />
           {t(ADD_LABEL[section])}
         </button>
       {/each}

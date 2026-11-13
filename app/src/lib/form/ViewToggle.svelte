@@ -2,6 +2,7 @@
   // The Text/Form switch (⌥⌘F, concept §5.2 and §6.3). It sits in the tab bar, next to "Test file",
   // because the choice belongs to the open tab. Read-only files keep the text view (§6.7).
   import { t } from '../i18n';
+  import Icon from '../icons/Icon.svelte';
 
   let {
     view,
@@ -31,7 +32,7 @@
     onclick={() => show('form')}
   >
     {#if readOnly}
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+      <Icon name="lock" size={11} />
     {/if}
     {t('form.toggle.form')}
   </button>
