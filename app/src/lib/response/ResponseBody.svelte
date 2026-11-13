@@ -8,6 +8,7 @@
   import { statusLine } from './status';
   import DocsView from '../spec/DocsView.svelte';
   import DiffView from './DiffView.svelte';
+  import ResponseSearch from './ResponseSearch.svelte';
   import type { DiffTab } from './diff';
   import { jsonContent, responseFor } from '../spec/schema';
   import type { SpecView } from '../views';
@@ -181,6 +182,9 @@
       >
     {/each}
   </div>
+  {#if tab === 'body' && (view === 'json' || view === 'text' || view === 'source')}
+    <ResponseSearch watch={`${currentUrl}:${view}`} />
+  {/if}
   {#if tab === 'body' && views.length > 1 && view}
     <select
       class="switcher"
@@ -197,7 +201,7 @@
   {#if onSave && bytes && bytes.length > 0}
     <button type="button" class="save" aria-label={t('response.save')} use:tooltip={t('response.save')} onclick={onSave}>
       <Icon name="download" size={12} />
-      {t('response.save.short')}
+      <span class="save-label">{t('response.save.short')}</span>
     </button>
   {/if}
 </div>
@@ -234,6 +238,7 @@
 
 <style>
   .tabs {
+    container-type: inline-size;
     flex: 0 0 var(--bar-height);
     display: flex;
     align-items: center;
@@ -305,6 +310,13 @@
 
   .save:hover {
     background: var(--selection);
+  }
+
+  /* A narrow card has no room for the word: the icon stays, the full name is its label and tooltip. */
+  @container (max-width: 520px) {
+    .save-label {
+      display: none;
+    }
   }
 
   .panel {

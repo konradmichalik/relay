@@ -140,6 +140,25 @@ describe('ResponsePanel', () => {
     expect(tab.querySelector('.count')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('searches the body from a field in the tab bar, counts the hits and steps through them', async () => {
+    renderPanel(done({ body: '{"token":"abc","tokenType":"x","n":1}' }));
+    await screen.findByText('"token"');
+    const field = screen.getByRole('searchbox', { name: 'Search in the response' });
+    await fireEvent.input(field, { target: { value: 'token' } });
+    expect(document.querySelector('.search .count')?.textContent).toBe('1 of 2');
+    expect(document.querySelectorAll('.rl-hit')).toHaveLength(2);
+    expect(document.querySelectorAll('.rl-hit-current')).toHaveLength(1);
+    await fireEvent.keyDown(field, { key: 'Enter' });
+    expect(document.querySelector('.search .count')?.textContent).toBe('2 of 2');
+    await fireEvent.keyDown(field, { key: 'Enter', shiftKey: true });
+    expect(document.querySelector('.search .count')?.textContent).toBe('1 of 2');
+    await fireEvent.input(field, { target: { value: 'zzz' } });
+    expect(document.querySelector('.search .count')?.textContent).toBe('No hits');
+    await fireEvent.keyDown(field, { key: 'Escape' });
+    expect((field as HTMLInputElement).value).toBe('');
+    expect(document.querySelectorAll('.rl-hit')).toHaveLength(0);
+  });
+
   it('renders a JSON response pretty-printed with the JSON view selected', async () => {
     renderPanel(done({ body: '{"token":"abc","n":1}' }));
     expect(screen.getByText('200', { selector: '.figure' })).toBeTruthy();

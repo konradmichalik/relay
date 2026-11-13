@@ -12,6 +12,7 @@
   import { t } from '../i18n';
   import { bodyHover, bodySchema, type BodySchema } from './bodyHover';
   import { deviationHighlight, revealPointer, type BodyDeviation } from './deviations';
+  import { hitsField } from './searchHits';
 
   let {
     text,
@@ -59,6 +60,9 @@
     '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--selection, rgba(61, 95, 232, 0.18))' },
     '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--warn) 30%, transparent)' },
     '.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--warn) 55%, transparent)' },
+    // The hits of the field in the tab bar: all in the same yellow, the current one stronger.
+    '.rl-hit': { backgroundColor: 'color-mix(in srgb, var(--warn) 30%, transparent)' },
+    '.rl-hit-current': { backgroundColor: 'color-mix(in srgb, var(--warn) 55%, transparent)', outline: '1px solid var(--warn)' },
     '.cm-panels': { backgroundColor: 'var(--bar)', color: 'var(--text)', borderColor: 'var(--line)' },
     '.cm-panels-top': { borderBottom: '1px solid var(--line)' },
     '.cm-search': {
@@ -145,6 +149,7 @@
       phrases,
       theme,
       search({ top: true }),
+      hitsField,
       keymap.of([...searchKeymap, ...foldKeymap, ...defaultKeymap]),
       EditorView.contentAttributes.of({ 'aria-label': t('response.body.label') }),
     ];
