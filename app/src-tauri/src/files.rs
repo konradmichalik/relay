@@ -10,7 +10,7 @@ use relay_core::paths::{canonical_or_same, replace_file};
 use relay_core::runner::ProductionPattern;
 use relay_core::workspace::{ContentHash, EnvFileKind, ExternalChange, WorkspaceScan};
 
-use crate::dto::{CommandError, Environment, OpenedFile, SaveResult};
+use crate::dto::{CommandError, EnvFile, Environment, OpenedFile, SaveResult};
 
 pub fn hash(bytes: &[u8]) -> String {
     ContentHash::of(bytes).to_hex()
@@ -116,6 +116,24 @@ pub fn external_change(base_hash: &str, dirty: bool, path: &Path) -> io::Result<
     } else {
         ExternalChange::ReloadSilently
     })
+}
+
+/// Every env file below the root, sorted by path, for the sidebar. A symlink that leaves the root
+/// is left out, like in [`environments`].
+pub fn env_files(scan: &WorkspaceScan) -> Vec<EnvFile> {
+    let mut files: Vec<EnvFile> = scan
+        .env_files
+        .iter()
+        .filter(|file| !file.outside_root)
+        .map(|file| EnvFile {
+            path: file.path.display().to_string(),
+            relative: file.relative.display().to_string().replace('\\', "/"),
+            kind: file.kind,
+            gitignored: file.gitignored,
+        })
+        .collect();
+    files.sort_by(|a, b| a.relative.cmp(&b.relative));
+    files
 }
 
 /// Environment names from every env file of the scan, sorted; `$shared` and other `$` keys are
@@ -305,6 +323,35 @@ mod tests {
         assert_eq!(
             names,
             [("local", false), ("production", true), ("staging", false)]
+        );
+    }
+
+    #[test]
+    fn env_files_list_every_file_with_its_kind_and_whether_git_ignores_it() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        std::fs::write(temp.path().join(".gitignore"), "*.private.env.json\n").expect("write");
+        std::fs::write(temp.path().join("http-client.env.json"), "{}").expect("write");
+        std::fs::write(temp.path().join("http-client.private.env.json"), "{}").expect("write");
+        std::fs::create_dir(temp.path().join("api")).expect("mkdir");
+        std::fs::write(temp.path().join("api/http-client.private.env.json"), "{}").expect("write");
+
+        let listed = env_files(&scan(temp.path()));
+
+        let shown: Vec<_> = listed
+            .iter()
+            .map(|file| (file.relative.as_str(), file.kind, file.gitignored))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (
+                    "api/http-client.private.env.json",
+                    EnvFileKind::Private,
+                    true
+                ),
+                ("http-client.env.json", EnvFileKind::Public, false),
+                ("http-client.private.env.json", EnvFileKind::Private, true),
+            ]
         );
     }
 }

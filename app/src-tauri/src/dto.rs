@@ -41,7 +41,18 @@ pub struct Workspace {
     pub name: String,
     pub files: Vec<HttpFile>,
     pub environments: Vec<Environment>,
+    pub env_files: Vec<EnvFile>,
     pub unprotected_private_env_files: Vec<String>,
+}
+
+/// An `http-client.env.json` or `http-client.private.env.json` below the root, for the sidebar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvFile {
+    pub path: String,
+    pub relative: String,
+    pub kind: relay_core::workspace::EnvFileKind,
+    pub gitignored: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

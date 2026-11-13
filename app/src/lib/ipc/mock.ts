@@ -39,7 +39,7 @@ import type {
   WorkspaceEvent,
   WorkspaceSettings,
 } from './contract';
-import { MOCK_APP_INFO, MOCK_DEFAULT_NETWORK, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_LATEST_APP_VERSION, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
+import { MOCK_APP_INFO, MOCK_DEFAULT_NETWORK, MOCK_DEFAULT_PRODUCTION_PATTERN, MOCK_ENV_FILES, MOCK_ENVIRONMENTS, MOCK_FILES, MOCK_LATEST_APP_VERSION, MOCK_ROOT, MOCK_UNPROTECTED_PRIVATE_ENV_FILES } from './mock-data';
 import { mockOutline, mockRequests } from './mock-outline';
 import { type MockBody, type MockSession, type MockStep, type StepOutcome, missingVariables, plannedId, simulate, stepEvents, summary } from './mock-run';
 import { mockInsertSchemaCheck } from './mock-specCheck';
@@ -142,6 +142,7 @@ export class MockIpc implements Ipc {
       name: root.split('/').filter(Boolean).pop() ?? root,
       files,
       environments: Object.keys(MOCK_ENVIRONMENTS).map((name) => ({ name, production: this.isProduction(name) })),
+      envFiles: MOCK_ENV_FILES,
       unprotectedPrivateEnvFiles: MOCK_UNPROTECTED_PRIVATE_ENV_FILES,
     };
   }

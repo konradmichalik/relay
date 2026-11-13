@@ -3,6 +3,7 @@
   import { t } from '../i18n';
   import type { AppState } from '../state/app.svelte';
   import FileTree from './FileTree.svelte';
+  import EnvSpecGroup from './EnvSpecGroup.svelte';
   import SpecCoverage from './SpecCoverage.svelte';
   import Icon from '../icons/Icon.svelte';
 
@@ -73,6 +74,14 @@
     {/if}
   </div>
   {#if workspace}
+    <EnvSpecGroup
+      envFiles={workspace.envFiles}
+      environment={app.workspace.environmentName}
+      specs={app.specs.overview?.specs ?? []}
+      coverage={app.specs.coverage}
+      onOpenVariables={() => dispatch('view.variables')}
+      onOpenSpecs={() => void app.settings.show('workspace')}
+    />
     <SpecCoverage coverage={app.specs.coverage} onCreate={(endpoint) => void app.createRequest(endpoint)} />
   {/if}
 </nav>

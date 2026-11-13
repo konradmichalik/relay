@@ -60,6 +60,7 @@ pub async fn open_workspace(
         root: scanned.root.display().to_string(),
         files,
         environments: files::environments(&scanned, &lock(&workspace.config).production_pattern()),
+        env_files: files::env_files(&scanned),
         unprotected_private_env_files: files::display(&scanned.unprotected_private_env_files()),
     };
     crate::launch::trace("workspace-opened");

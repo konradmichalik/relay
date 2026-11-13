@@ -68,11 +68,23 @@ export interface Environment {
   production: boolean;
 }
 
+/** An `http-client.env.json` or `http-client.private.env.json` below the root. */
+export interface EnvFile {
+  path: string;
+  /** Relative to the workspace root, `/`-separated. */
+  relative: string;
+  kind: 'public' | 'private';
+  /** A `.gitignore` file covers it; a private file without that is a risk (status bar warning). */
+  gitignored: boolean;
+}
+
 export interface Workspace {
   root: string;
   name: string;
   files: HttpFile[];
   environments: Environment[];
+  /** Every env file below the root, sorted by path (sidebar "Environment & spec"). */
+  envFiles: EnvFile[];
   /** Private env files `.gitignore` does not cover (status bar warning). */
   unprotectedPrivateEnvFiles: string[];
 }

@@ -1,6 +1,6 @@
 // Synthetic workspace for the in-memory IPC mock (browser dev server and tests). Invented domain,
 // like `fixtures/`; no file here may come from a client project.
-import type { AppInfo, NetworkSettings } from './contract';
+import type { AppInfo, EnvFile, NetworkSettings } from './contract';
 
 export const MOCK_ROOT = '/mock/bookshelf';
 
@@ -122,6 +122,12 @@ export const MOCK_DEFAULT_NETWORK: NetworkSettings = {
   proxyUrl: '',
   noProxy: '',
 };
+
+export const MOCK_ENV_FILES: EnvFile[] = [
+  { path: `${MOCK_ROOT}/http-client.env.json`, relative: 'http-client.env.json', kind: 'public', gitignored: false },
+  { path: `${MOCK_ROOT}/http-client.private.env.json`, relative: 'http-client.private.env.json', kind: 'private', gitignored: true },
+  { path: `${MOCK_ROOT}/shelves/http-client.private.env.json`, relative: 'shelves/http-client.private.env.json', kind: 'private', gitignored: false },
+];
 
 export const MOCK_UNPROTECTED_PRIVATE_ENV_FILES = [`${MOCK_ROOT}/shelves/http-client.private.env.json`];
 
