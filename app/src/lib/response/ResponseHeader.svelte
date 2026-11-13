@@ -3,6 +3,7 @@
   import LastRunButton from '../runner/LastRunButton.svelte';
   import type { LastRunLink } from '../views';
   import { methodColor } from './status';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     method,
@@ -34,7 +35,7 @@
   {#if method}
     <span class="method" data-method={methodColor(method)}>{method.toUpperCase()}</span>
   {/if}
-  <span class="url selectable" title={url ?? undefined}><span class="origin">{parts.origin}</span>{parts.rest}</span>
+  <span class="url selectable" use:tooltip={url ?? undefined}><span class="origin">{parts.origin}</span>{parts.rest}</span>
   {#if position !== null}
     <div class="history" role="group" aria-label={t('response.history.label')}>
       <button type="button" aria-label={t('response.history.previous')} disabled={!onPrevious} onclick={() => onPrevious?.()}>‹</button>

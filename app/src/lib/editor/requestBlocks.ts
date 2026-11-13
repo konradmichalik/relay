@@ -4,6 +4,8 @@ import { Facet, Prec, StateEffect, StateField, type EditorState, type Extension 
 import { Decoration, EditorView, keymap, WidgetType, type Command, type DecorationSet } from '@codemirror/view';
 import { t } from '../i18n';
 import { chipAnchor, requestAt, visibleLines, type CharSpan, type ChipAnchor } from './blocks';
+import { iconElement } from '../icons/dom';
+import { attachTooltip } from '../ui/tooltip';
 
 type SendHandler = (index: number) => void;
 
@@ -81,21 +83,6 @@ function specLabelDom(view: EditorView, index: number, label: SpecLabel): HTMLEl
   return button;
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
-
-function playIcon(): SVGSVGElement {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('width', '8');
-  svg.setAttribute('height', '8');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'currentColor');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', 'M6 4v16l14-8z');
-  svg.append(path);
-  return svg;
-}
-
 /** Moves the cursor to the error that blocks `span` and tells screen readers why nothing was sent. */
 function showBlocker(view: EditorView, span: CharSpan): void {
   if (!span.blocked) return;
@@ -151,13 +138,14 @@ class SendChip extends WidgetType {
       button.classList.add('rl-send-blocked');
       button.setAttribute('aria-disabled', 'true');
       button.setAttribute('aria-label', reason);
-      button.title = reason;
     }
+    // The label says what the chip does (or why it cannot); the tooltip shows it to the mouse too.
+    attachTooltip(button, () => button.getAttribute('aria-label'));
     const label = document.createElement('span');
     label.textContent = t('editor.send');
     const shortcut = document.createElement('kbd');
     shortcut.textContent = '⌘↵';
-    button.append(playIcon(), label, shortcut);
+    button.append(iconElement('player-play', 11), label, shortcut);
     // Keep focus and cursor in the text, so the click does not move the active block.
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', () => sendSpan(view, currentSpan(view.state, this.index)));

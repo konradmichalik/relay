@@ -3,6 +3,7 @@
   // because the choice belongs to the open tab. Read-only files keep the text view (§6.7).
   import { t } from '../i18n';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     view,
@@ -22,7 +23,7 @@
   }
 </script>
 
-<div class="toggle" role="group" aria-label={t('form.toggle.label')} title={t('form.toggle.hint')}>
+<div class="toggle" role="group" aria-label={t('form.toggle.label')} use:tooltip={t('form.toggle.hint')}>
   <button type="button" aria-pressed={shown === 'text'} onclick={() => show('text')}>{t('form.toggle.text')}</button>
   <button
     type="button"

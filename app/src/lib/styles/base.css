@@ -85,3 +85,27 @@ code {
 [data-method='other'] {
   color: var(--muted);
 }
+
+/* Tooltips (ui/tooltip.ts): inverted, as on the Foundations board. Shadows are allowed for popovers. */
+.rl-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 280px;
+  padding: 4px 8px;
+  border-radius: var(--radius-m);
+  background: var(--ink);
+  color: var(--content);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 22%);
+  font-size: var(--text-s);
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .rl-tooltip {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

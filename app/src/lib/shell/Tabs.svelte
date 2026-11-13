@@ -6,6 +6,7 @@
   import { baseName, filterTabs, fittingCount, folderSuffixes, visibleTabIndices } from '../state/tabs';
   import TabMenu from './TabMenu.svelte';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     tabs,
@@ -137,7 +138,7 @@
           class="label"
           aria-selected={selected}
           tabindex={selected ? 0 : -1}
-          title={tab.path}
+          use:tooltip={tab.path}
           onclick={() => onActivate(tab.path)}
           onkeydown={(event) => onTabKey(event, position, tab.path)}
           oncontextmenu={(event) => openContext(event, tab.path)}
@@ -171,7 +172,7 @@
       aria-haspopup="menu"
       aria-expanded={menu?.kind === 'all'}
       aria-label={t('tabs.more', { count: String(hiddenCount) })}
-      title={t('tabs.all')}
+      use:tooltip={t('tabs.all')}
       onclick={openAll}
     >
       +{hiddenCount}
@@ -183,7 +184,7 @@
     {#if trailing}
       <div class="trailing">{@render trailing()}</div>
     {/if}
-    <button type="button" class="test" title={t('tabs.testFile.title')} disabled={testing} onclick={() => dispatch('run.testFile')}>
+    <button type="button" class="test" use:tooltip={t('tabs.testFile.title')} disabled={testing} onclick={() => dispatch('run.testFile')}>
       <Icon name="list-check" size={12} />
       {testing ? t('tabs.testFile.running') : t('tabs.testFile')}
       <kbd>⌘⇧R</kbd>
@@ -348,9 +349,16 @@
     background: var(--selection);
   }
 
+  /* A real button like the others in the app: edge and fill, not bare text. */
   .test {
     gap: 6px;
-    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--content);
+  }
+
+  .test:hover:not(:disabled) {
+    background: var(--selection);
   }
 
   .test:disabled {

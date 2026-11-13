@@ -5,6 +5,7 @@
   import type { OperationDocs, OperationRef, RequestSpecMatch, SpecEndpoint, SpecMediaType, SpecParameter } from '../ipc/spec-contract';
   import { methodColor } from '../response/status';
   import SchemaTree from './SchemaTree.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     match,
@@ -93,7 +94,7 @@
         {#if docs.operationId}<code>{docs.operationId}</code>{/if}
         <span>{docs.specTitle ?? docs.specId}</span>
         {#if docs.location}
-          <code class="location selectable" title={t('spec.docs.locationHint')}>{docs.location.file}:{docs.location.line}</code>
+          <code class="location selectable" use:tooltip={t('spec.docs.locationHint')}>{docs.location.file}:{docs.location.line}</code>
         {/if}
       </p>
       {#if docs.description}<p class="description">{docs.description}</p>{/if}

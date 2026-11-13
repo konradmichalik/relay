@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
+import { iconElement } from './dom';
 import Icon from './Icon.svelte';
 import { ICONS } from './paths';
 
@@ -24,6 +25,17 @@ describe('Icon', () => {
   });
 });
 
+describe('iconElement', () => {
+  it('builds the same icon for code that creates DOM itself, such as the editor widgets', () => {
+    const svg = iconElement('player-play', 12);
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.getAttribute('width')).toBe('12');
+    expect(svg.getAttribute('stroke')).toBe('currentColor');
+    expect(svg.querySelectorAll('path').length).toBe(ICONS['player-play'].length);
+    expect(svg.querySelector('path')?.getAttribute('d')).toBe(ICONS['player-play'][0][1].d);
+  });
+});
+
 // The icon set is Tabler (owner decision, docs/implementation.md §13): components do not draw their own.
 describe('icons in components', () => {
   const root = 'src';
@@ -38,6 +50,20 @@ describe('icons in components', () => {
   walk(root);
   // The app mark is a logo, `Icon` is the one place that draws an svg.
   const ALLOWED = ['src/lib/shell/AppMark.svelte', 'src/lib/icons/Icon.svelte'];
+
+  it('creates no svg by hand in code either', () => {
+    const scripts: string[] = [];
+    const walkTs = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        const path = join(dir, entry);
+        if (statSync(path).isDirectory()) walkTs(path);
+        else if (path.endsWith('.ts') && !path.endsWith('.test.ts')) scripts.push(path);
+      }
+    };
+    walkTs(root);
+    const offenders = scripts.filter((file) => file !== 'src/lib/icons/dom.ts' && /createElementNS\(/.test(readFileSync(file, 'utf8')));
+    expect(offenders).toEqual([]);
+  });
 
   it('draws no svg by hand', () => {
     const offenders = files.filter((file) => !ALLOWED.includes(file) && /<svg\b/.test(readFileSync(file, 'utf8')));

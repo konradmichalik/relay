@@ -5,6 +5,7 @@
   import type { SchemaResult } from '../ipc/contract';
   import { schemaSummary } from './shown';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     schema,
@@ -56,7 +57,7 @@
         </p>
       {/if}
       {#if canInsert}
-        <button type="button" class="insert" title={t('response.schema.insert.label')} onclick={() => onInsertCheck?.()}>
+        <button type="button" class="insert" use:tooltip={t('response.schema.insert.label')} onclick={() => onInsertCheck?.()}>
           {t('response.schema.insert')}
         </button>
       {/if}
@@ -71,7 +72,7 @@
                 type="button"
                 class="jump"
                 aria-label="{t('response.schema.reveal', { path: deviation.path })}: {detail}"
-                title={t('response.schema.reveal', { path: deviation.path })}
+                use:tooltip={t('response.schema.reveal', { path: deviation.path })}
                 onclick={() => onReveal(deviation.pointer)}><code>{deviation.path}</code> {detail}</button
               >
             </li>

@@ -2,11 +2,13 @@
   // The runner (concept §6.3, D9): shown in place of the response panel while a file or folder
   // runs and afterwards, until "‹ Response" or ⎋. One live region announces start and outcome.
   import { t } from '../i18n';
+  import Icon from '../icons/Icon.svelte';
   import { formatDuration } from '../response/format';
   import { countRows, failedIds, type RunCounts } from '../state/runner';
   import type { RunnerPanelProps } from '../views';
   import RunnerResults from './RunnerResults.svelte';
   import RunProgress from './RunProgress.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     run,
@@ -68,11 +70,11 @@
 <div class="runner" aria-label={t('runner.label')} role="region">
   <p class="visually-hidden" aria-live="polite" aria-atomic="true">{announcement}</p>
   <div class="header">
-    <button type="button" class="back" aria-label={t('runner.back.label')} title={t('runner.back.label')} onclick={onBack}>
+    <button type="button" class="back" aria-label={t('runner.back.label')} use:tooltip={t('runner.back.label')} onclick={onBack}>
       <span aria-hidden="true">‹</span>
       {t('runner.back')}
     </button>
-    <h2 class="label" title={run.paths.join('\n')}>{run.label}</h2>
+    <h2 class="label" use:tooltip={run.paths.join('\n')}>{run.label}</h2>
     <span class="environment">{run.environment ?? t('runner.environment.none')}</span>
     {#if finished && run.summary}
       <span class="duration">{formatDuration(run.summary.run.durationMs)}</span>
@@ -89,7 +91,9 @@
         <pre class="selectable">{run.refusal.message}</pre>
       {/if}
       <div class="actions">
-        <button type="button" onclick={onRunAgain}>{t('runner.runAgain')}</button>
+        <button type="button" aria-label={t('runner.runAgain')} use:tooltip={t('runner.runAgain')} onclick={onRunAgain}>
+          <Icon name="reload" size={14} />{t('runner.runAgain.short')}
+        </button>
       </div>
     </div>
   {:else}
@@ -111,20 +115,26 @@
 
     <div class="toolbar">
       {#if running}
-        <button type="button" onclick={onCancel}>{t('runner.cancel')}</button>
+        <button type="button" onclick={onCancel}><Icon name="player-stop" size={14} />{t('runner.cancel')}</button>
       {:else}
-        <button type="button" onclick={onRunAgain}>{t('runner.runAgain')}</button>
-        <button type="button" disabled={failures === 0} onclick={onRerunFailed}>{t('runner.rerunFailed')}</button>
-        <button type="button" disabled={run.runId === null} onclick={onExportJunit}>{t('runner.export')}</button>
+        <button type="button" aria-label={t('runner.runAgain')} use:tooltip={t('runner.runAgain')} onclick={onRunAgain}>
+          <Icon name="reload" size={14} />{t('runner.runAgain.short')}
+        </button>
+        <button type="button" aria-label={t('runner.rerunFailed')} use:tooltip={t('runner.rerunFailed')} disabled={failures === 0} onclick={onRerunFailed}>
+          <Icon name="refresh-alert" size={14} />{t('runner.rerunFailed.short')}
+        </button>
+        <button type="button" aria-label={t('runner.export')} use:tooltip={t('runner.export')} disabled={run.runId === null} onclick={onExportJunit}>
+          <Icon name="file-export" size={14} />{t('runner.export.short')}
+        </button>
       {/if}
       <span class="spacer"></span>
       <label class="check">
         <input type="checkbox" checked={failuresOnly} onchange={(event) => onFailuresOnly(event.currentTarget.checked)} />
-        {t('runner.failuresOnly')}
+        <Icon name="filter" size={14} />{t('runner.failuresOnly')}
       </label>
       <label class="check">
         <input type="checkbox" checked={bail} onchange={(event) => onBail(event.currentTarget.checked)} />
-        {t('runner.bail')}
+        <Icon name="hand-stop" size={14} />{t('runner.bail')}
       </label>
     </div>
 
@@ -139,7 +149,7 @@
     <span class="command-label">{t('runner.command.label')}</span>
     <code class="selectable">{run.command ?? ''}</code>
     <button type="button" aria-label={t('runner.command.copyLabel')} disabled={run.command === null} onclick={() => run.command && void copyCommand(run.command)}>
-      {copied === 'copied' ? t('runner.command.copied') : t('runner.command.copy')}
+      <Icon name={copied === 'copied' ? 'check' : 'copy'} size={14} />{copied === 'copied' ? t('runner.command.copied') : t('runner.command.copy')}
     </button>
     <span class="visually-hidden" role="status">
       {copied === 'copied' ? t('runner.command.copied') : copied === 'failed' ? t('runner.command.copyFailed') : ''}

@@ -49,7 +49,9 @@ describe('send in a block with a syntax error', () => {
     const [first, second] = container.querySelectorAll<HTMLButtonElement>('button.rl-send');
     expect(first.getAttribute('aria-disabled')).toBe('true');
     expect(first.getAttribute('aria-label')).toBe('Fix the syntax error on line 3 first');
-    expect(first.title).toBe('Fix the syntax error on line 3 first');
+    first.dispatchEvent(new Event('focus'));
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the syntax error on line 3 first');
+    first.dispatchEvent(new Event('blur'));
     expect(second.getAttribute('aria-disabled')).toBeNull();
   });
 

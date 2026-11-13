@@ -67,6 +67,35 @@ function renderPanel(run: RunView, overrides: Partial<RunnerPanelProps> = {}) {
 const statusLive = (): string => document.querySelector('[aria-live="polite"]')?.textContent ?? '';
 const countsText = (): string => document.querySelector('.counts')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
+/** What a keyboard user sees: the tooltip after the element took focus. */
+function tooltipOf(element: Element): string | undefined {
+  element.dispatchEvent(new Event('focus'));
+  const text = document.querySelector('[role="tooltip"]')?.textContent ?? undefined;
+  element.dispatchEvent(new Event('blur'));
+  return text;
+}
+
+describe('RunnerPanel toolbar', () => {
+  it('shows each action as an icon with a short label and keeps the full name for assistive tech and the tooltip', () => {
+    renderPanel(finished());
+    for (const [name, short] of [['Run again', 'Again'], ['Re-run failed', 'Failed'], ['Export JUnit', 'JUnit']] as const) {
+      const button = screen.getByRole('button', { name });
+      expect(button.textContent?.trim()).toBe(short);
+      expect(tooltipOf(button)).toBe(name);
+      expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+  });
+
+  it('puts an icon on Cancel, Copy and the two switches', () => {
+    renderPanel(running());
+    expect(screen.getByRole('button', { name: 'Cancel' }).querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy the CLI command' }).querySelector('svg')).not.toBeNull();
+    for (const label of ['Failures only', 'Stop at first failure']) {
+      expect(screen.getByLabelText(label).closest('label')?.querySelector('svg')).not.toBeNull();
+    }
+  });
+});
+
 describe('RunnerPanel while running', () => {
   it('shows one segment per request, the running row and only Cancel', async () => {
     const props = renderPanel(running());

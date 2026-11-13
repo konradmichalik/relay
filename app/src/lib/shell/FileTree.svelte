@@ -6,6 +6,7 @@
   import { methodColor } from '../response/status';
   import TabMenu from './TabMenu.svelte';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     files,
@@ -123,10 +124,10 @@
       >
         <span class="name">{node.relative.split('/').pop()}</span>
         {#if node.readOnly}
-          <span class="lock" title={t('sidebar.readOnly')} aria-hidden="true">🔒︎</span>
+          <span class="lock" use:tooltip={t('sidebar.readOnly')} aria-hidden="true">🔒︎</span>
           <span class="visually-hidden">{t('sidebar.readOnly')}</span>
         {/if}
-        <span class="badge" title={glyphTitle(node)}>
+        <span class="badge" use:tooltip={glyphTitle(node)}>
           <span class="glyph" data-glyph={glyph} aria-hidden="true">{GLYPHS[glyph]}</span><span aria-hidden="true">{node.requestCount}</span>
           <span class="visually-hidden">{glyphTitle(node)}</span>
         </span>
@@ -144,7 +145,7 @@
                 class:active={current}
                 aria-current={current ? 'true' : undefined}
                 style:--depth={depth + 1}
-                title={request.url}
+                use:tooltip={request.url}
                 onclick={() => onOpenRequest(node.path, request.index, false)}
                 ondblclick={() => onOpenRequest(node.path, request.index, true)}
               >

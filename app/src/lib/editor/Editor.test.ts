@@ -52,6 +52,14 @@ function setup(props: Partial<EditorProps> = {}) {
   return { ...result, view, onSend, onChange, onActiveRequest };
 }
 
+describe('Editor selection', () => {
+  it('draws the selection above the active block, whose opaque background would hide it', () => {
+    setup();
+    const css = [...document.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n');
+    expect(css).toMatch(/\.cm-selectionLayer\s*\{[^}]*z-index:\s*1/);
+  });
+});
+
 describe('Editor', () => {
   it('sends the request under the cursor with ⌘↵', () => {
     const { view, onSend, onActiveRequest } = setup();
@@ -76,6 +84,15 @@ describe('Editor', () => {
     expect(chips).toHaveLength(2);
     await fireEvent.click(chips[1]);
     expect(onSend).toHaveBeenCalledWith(1);
+  });
+
+  it('explains the chip with a tooltip and has no native title on it', () => {
+    const { container } = setup();
+    const chip = container.querySelector<HTMLButtonElement>('button.rl-send');
+    expect(chip?.hasAttribute('title')).toBe(false);
+    chip?.dispatchEvent(new Event('focus'));
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Send this request (⌘↵)');
+    chip?.dispatchEvent(new Event('blur'));
   });
 
   it('shows the core diagnostics', () => {

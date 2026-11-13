@@ -3,11 +3,19 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import StatusBar from './StatusBar.svelte';
 
+/** What a keyboard user sees: the tooltip after the element took focus. */
+function tooltipOf(element: Element): string | undefined {
+  element.dispatchEvent(new Event('focus'));
+  const text = document.querySelector('[role="tooltip"]')?.textContent ?? undefined;
+  element.dispatchEvent(new Event('blur'));
+  return text;
+}
+
 describe('StatusBar dialect', () => {
   it('names a dialect other than JetBrains next to the format', () => {
     render(StatusBar, { unprotected: [], dialect: 'restClient' });
     const note = screen.getByText('Looks like VS Code REST Client');
-    expect(note.getAttribute('title')).toContain('IntelliJ, ijhttp and relay');
+    expect(tooltipOf(note)).toContain('IntelliJ, ijhttp and relay');
     expect(note.querySelector('.visually-hidden')?.textContent).toContain('IntelliJ, ijhttp and relay');
   });
 
@@ -25,7 +33,7 @@ describe('StatusBar dialect', () => {
     };
     render(StatusBar, { unprotected: [], invalidSpecs: [spec], onSpecs: () => opened++ });
     const notice = screen.getByRole('button', { name: /Spec invalid: docs\/broken.yaml:12/ });
-    expect(notice.getAttribute('title')).toBe('expected a value');
+    expect(tooltipOf(notice)).toBe('expected a value');
     expect(document.getElementById(notice.getAttribute('aria-describedby') ?? '')?.textContent).toBe('expected a value');
     notice.click();
     expect(opened).toBe(1);

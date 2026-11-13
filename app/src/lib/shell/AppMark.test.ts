@@ -25,6 +25,18 @@ describe('AppMark', () => {
   });
 });
 
+describe('AppMark glyph', () => {
+  it('drops the dark tile so the arrow stays readable at title bar size, in light and dark mode', () => {
+    const tile = render(AppMark, { size: 40 }).container.querySelector('svg.app-mark');
+    expect(tile?.querySelector('rect')).not.toBeNull();
+    const { container } = render(AppMark, { size: 20, glyph: true });
+    const mark = container.querySelectorAll('svg.app-mark')[1] ?? container.querySelector('svg.app-mark');
+    expect(mark?.querySelector('rect')).toBeNull();
+    expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    expect(mark?.querySelector('path')?.getAttribute('style')).toContain('var(--action)');
+  });
+});
+
 describe('where the mark appears', () => {
   it('shows the arrow on the welcome screen instead of the letters "r/"', () => {
     const terminal = new TerminalStore(new MockIpc({ stepDelayMs: 0 }));

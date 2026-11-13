@@ -17,9 +17,11 @@
     /** Resolves with the error message, or `null` once the edit is in the text. */
     onEdit: (edit: RequestEdit) => Promise<string | null>;
     onEditInText: (line: number) => void;
+    /** Sends the request shown; the text editor behind the form is hidden, so its chip is out of reach. */
+    onSend: () => void;
   }
 
-  let { form, requests, onSelectRequest, onEdit, onEditInText }: Props = $props();
+  let { form, requests, onSelectRequest, onEdit, onEditInText, onSend }: Props = $props();
 
   let added = $state<ReadonlySet<Section>>(new Set());
   let drafts = $state({ query: false, headers: false });
@@ -157,6 +159,9 @@
         onkeydown={(e) => onEnter(e, setUrl)}
       />
     </div>
+    <button type="button" class="send" aria-label={t('editor.send.label')} onclick={onSend}>
+      <Icon name="player-play" size={13} />{t('editor.send')}<kbd>⌘↵</kbd>
+    </button>
   </div>
 
   {#if error}
@@ -273,6 +278,31 @@
 
   .url {
     flex: 1 1 auto;
+  }
+
+  /* The label above the fields takes a line, so the button lines up with the inputs at the bottom. */
+  .send {
+    flex: 0 0 auto;
+    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--control-height);
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-m);
+    background: var(--action);
+    color: var(--on-action);
+    font-size: var(--text-m);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .send kbd {
+    font-family: inherit;
+    font-size: var(--text-s);
+    font-weight: 500;
+    opacity: 0.85;
   }
 
   input.text,

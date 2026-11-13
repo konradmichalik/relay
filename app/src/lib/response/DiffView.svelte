@@ -6,6 +6,7 @@
   import { errorMessage } from '../state/errors';
   import { type DiffSource, diffSummary, formatSizes, formatValue, isDiffKey, shownHeaders } from './diff';
   import { formatSize } from './format';
+  import { tooltip } from '../ui/tooltip';
 
   let { source, onReveal }: { source: DiffSource; onReveal?: (pointer: string) => void } = $props();
 
@@ -91,7 +92,7 @@
         class="step"
         bind:this={older}
         aria-label={t('response.diff.older')}
-        title={t('response.diff.older')}
+        use:tooltip={t('response.diff.older')}
         disabled={basePosition <= 1}
         onclick={() => step(-1)}>‹</button
       >
@@ -101,12 +102,12 @@
         class="step"
         bind:this={newer}
         aria-label={t('response.diff.newer')}
-        title={t('response.diff.newer')}
+        use:tooltip={t('response.diff.newer')}
         disabled={basePosition >= source.current - 1}
         onclick={() => step(1)}>›</button
       >
     </div>
-    <label class="toggle" title={t('response.diff.volatileHint')}>
+    <label class="toggle" use:tooltip={t('response.diff.volatileHint')}>
       <input type="checkbox" bind:checked={showVolatile} />
       {t('response.diff.volatile', { count: String(volatileCount) })}
     </label>
@@ -205,7 +206,7 @@
                 <td class="glyph"><span aria-hidden="true">{CHANGE[change.change].glyph}</span><span class="visually-hidden">{t(CHANGE[change.change].word)}</span></td>
                 <th scope="row">
                   {#if onReveal && change.change !== 'removed' && !diff.partial}
-                    <button type="button" class="pointer" title={t('response.diff.reveal', { pointer: label })} aria-label={t('response.diff.reveal', { pointer: label })} onclick={() => onReveal(change.pointer)}
+                    <button type="button" class="pointer" use:tooltip={t('response.diff.reveal', { pointer: label })} aria-label={t('response.diff.reveal', { pointer: label })} onclick={() => onReveal(change.pointer)}
                       >{label}</button
                     >
                   {:else}

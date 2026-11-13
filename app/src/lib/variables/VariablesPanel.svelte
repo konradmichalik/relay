@@ -6,6 +6,7 @@
   import type { AppState } from '../state/app.svelte';
   import { decidingKinds, isMissing, visibleEntries, type VariableFilter } from '../state/variables';
   import VariableRow from './VariableRow.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let { app, onBack }: { app: AppState; onBack: () => void } = $props();
 
@@ -68,7 +69,7 @@
 
 <div class="variables" role="region" aria-label={t('variables.label')}>
   <div class="header">
-    <button type="button" class="back" aria-label={t('variables.back.label')} title={t('variables.back.label')} onclick={onBack}>
+    <button type="button" class="back" aria-label={t('variables.back.label')} use:tooltip={t('variables.back.label')} onclick={onBack}>
       <span aria-hidden="true">‹</span>
       {t('variables.back')}
     </button>

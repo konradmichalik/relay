@@ -15,6 +15,7 @@
   import Timing from './Timing.svelte';
   import type { SpecView } from '../views';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     shown,
@@ -66,7 +67,7 @@
     if (!t0) return [];
     const values = [t0.dnsMs, t0.connectMs, t0.tlsMs, t0.firstByteMs, t0.downloadMs].flatMap((ms, index) => (ms === null ? [] : [{ ms, wait: index === 3 }]));
     const max = Math.max(...values.map((value) => value.ms), 1);
-    return values.map(({ ms, wait }) => ({ height: Math.max(3, Math.round((ms / max) * 14)), wait }));
+    return values.map(({ ms, wait }) => ({ height: Math.max(3, Math.round((ms / max) * 12)), wait }));
   });
   // The checks at a glance; the line below the body keeps the details and tells assistive tech.
   const pill = $derived.by(() => {
@@ -101,7 +102,7 @@
             aria-expanded={timingOpen}
             aria-controls="{id}-timing"
             aria-label={t('response.timing.label', { duration: formatDuration(shown.durationMs) })}
-            title={t('response.timing.toggle')}
+            use:tooltip={t('response.timing.toggle')}
             onclick={() => (timingOpen = !timingOpen)}>{formatDuration(shown.durationMs)}</button
           >
           {#if hero && spark.length > 0}
@@ -200,6 +201,7 @@
   .value {
     color: var(--ink);
     font-weight: 600;
+    line-height: 16px;
   }
 
   .measure {
@@ -210,10 +212,12 @@
     line-height: 1.2;
   }
 
+  /* One fixed height for the value line, so time with its chart and size sit on the same line. */
   .line {
     display: flex;
     align-items: center;
     gap: 6px;
+    height: 16px;
   }
 
   .caption {
@@ -226,7 +230,7 @@
     display: inline-flex;
     align-items: flex-end;
     gap: 2px;
-    height: 14px;
+    height: 12px;
   }
 
   .spark span {
@@ -276,7 +280,7 @@
   }
 
   .duration {
-    height: 24px;
+    height: 16px;
     margin: 0 -6px;
     padding: 0 6px;
     border: 0;
@@ -284,6 +288,7 @@
     background: transparent;
     font-family: var(--font-code);
     font-size: var(--text-m);
+    line-height: 16px;
     color: var(--text);
     text-decoration: underline dotted var(--muted);
     text-underline-offset: 3px;

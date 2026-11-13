@@ -4,6 +4,7 @@
   import { tick } from 'svelte';
   import { t } from '../i18n';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   interface Row {
     name: string;
@@ -138,13 +139,13 @@
         onkeydown={(e) => onEnter(e, (input) => setValue(index, input))}
       />
       <span class="tools">
-        <button type="button" class="tool" data-tool="up" aria-disabled={index === 0} aria-label={t('form.row.up', { name: rowName(row, index) })} title={t('form.row.up', { name: rowName(row, index) })} onclick={() => move(index, index - 1, 'up')}>
+        <button type="button" class="tool" data-tool="up" aria-disabled={index === 0} aria-label={t('form.row.up', { name: rowName(row, index) })} use:tooltip={t('form.row.up', { name: rowName(row, index) })} onclick={() => move(index, index - 1, 'up')}>
           <Icon name="chevron-up" size={12} />
         </button>
-        <button type="button" class="tool" data-tool="down" aria-disabled={index === rows.length - 1} aria-label={t('form.row.down', { name: rowName(row, index) })} title={t('form.row.down', { name: rowName(row, index) })} onclick={() => move(index, index + 1, 'down')}>
+        <button type="button" class="tool" data-tool="down" aria-disabled={index === rows.length - 1} aria-label={t('form.row.down', { name: rowName(row, index) })} use:tooltip={t('form.row.down', { name: rowName(row, index) })} onclick={() => move(index, index + 1, 'down')}>
           <Icon name="chevron-down" size={12} />
         </button>
-        <button type="button" class="tool" data-tool="remove" aria-label={t('form.row.remove', { name: rowName(row, index) })} title={t('form.row.remove', { name: rowName(row, index) })} onclick={() => void act(() => onRemove(index), { index, tool: 'remove' })}>
+        <button type="button" class="tool" data-tool="remove" aria-label={t('form.row.remove', { name: rowName(row, index) })} use:tooltip={t('form.row.remove', { name: rowName(row, index) })} onclick={() => void act(() => onRemove(index), { index, tool: 'remove' })}>
           <Icon name="x" size={12} />
         </button>
       </span>

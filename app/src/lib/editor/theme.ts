@@ -55,6 +55,10 @@ const theme = EditorView.theme({
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
     background: 'color-mix(in srgb, var(--action) 20%, transparent)',
   },
+  // The active block paints an opaque surface on its lines, which would cover the selection layer
+  // behind the text. Above the lines the translucent selection shows and the text stays readable.
+  // CodeMirror's own rule is !important, so this one has to be as well.
+  '.cm-selectionLayer': { zIndex: '1 !important' },
   '.cm-gutters': {
     background: 'var(--content)',
     color: 'var(--muted)',

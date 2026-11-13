@@ -25,6 +25,7 @@ const outline: FileOutline = {
 function setup(props: { view?: 'text' | 'form'; readOnly?: boolean; gate?: Promise<void>; refuse?: RequestEdit['kind'] } = {}) {
   const onView = vi.fn();
   const onChange = vi.fn();
+  const onSend = vi.fn();
   const edits: RequestEdit[] = [];
   const result = render(EditorPane, {
     path: '/a.http',
@@ -32,7 +33,7 @@ function setup(props: { view?: 'text' | 'form'; readOnly?: boolean; gate?: Promi
     outline,
     readOnly: props.readOnly ?? false,
     onChange,
-    onSend: vi.fn(),
+    onSend,
     view: props.view ?? 'form',
     onView,
     activeRequest: 1,
@@ -44,7 +45,7 @@ function setup(props: { view?: 'text' | 'form'; readOnly?: boolean; gate?: Promi
       return mockEditRequest({ path: '/a.http', text: current, index, edit }).text;
     },
   });
-  return { ...result, onView, onChange, edits };
+  return { ...result, onView, onChange, onSend, edits };
 }
 
 describe('EditorPane', () => {
@@ -118,6 +119,26 @@ describe('EditorPane', () => {
     const form = container.querySelector('.form') as HTMLElement;
     await fireEvent.keyDown(form, { code: 'KeyZ', metaKey: true });
     expect(onChange).toHaveBeenLastCalledWith(text);
+  });
+
+  it('sends the request of the form with the Send button next to the URL', async () => {
+    const { findByRole, onSend } = setup();
+    // The text editor stays mounted behind the form and has its own chip: the button must be the form's.
+    const form = (await findByRole('button', { name: 'Edit in text' })).closest('.form');
+    const button = [...document.querySelectorAll('button')].find((candidate) => form?.contains(candidate) && candidate.getAttribute('aria-label') === 'Send this request (⌘↵)');
+    expect(button).toBeTruthy();
+    if (!button) return;
+    expect(button.textContent).toContain('Send');
+    expect(button.querySelector('svg')).not.toBeNull();
+    await fireEvent.click(button);
+    expect(onSend).toHaveBeenCalledWith(1);
+  });
+
+  it('sends with ⌘↵ from a field of the form, where the text editor is hidden', async () => {
+    const { findByLabelText, onSend } = setup();
+    const url = await findByLabelText('URL');
+    await fireEvent.keyDown(url, { key: 'Enter', metaKey: true });
+    expect(onSend).toHaveBeenCalledWith(1);
   });
 
   it('switches with ⌥⌘F, and opens read-only parts in the text', async () => {

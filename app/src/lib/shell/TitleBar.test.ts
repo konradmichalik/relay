@@ -6,6 +6,11 @@ import TitleBar from './TitleBar.svelte';
 const props = { workspaceName: 'bookshelf', environments: [], environment: null, environmentRequest: 0, onSelectEnvironment: () => {} };
 
 describe('TitleBar logo', () => {
+  it('uses the glyph without the dark tile, which is nearly invisible on the title bar', () => {
+    render(TitleBar, props);
+    expect(document.querySelector('.logo svg.app-mark rect')).toBeNull();
+  });
+
   it('shows the app mark between the sidebar toggle and the workspace switcher, hidden from assistive tech', () => {
     render(TitleBar, props);
     const logo = document.querySelector('.logo');

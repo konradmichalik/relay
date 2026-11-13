@@ -102,7 +102,21 @@
     onView(next);
   }
 
+  // After the edits still in flight: a field that was just left has written its value by then.
+  function send(): void {
+    const at = index;
+    void queue.then(() => {
+      if (at !== null) editorProps.onSend(at);
+    });
+  }
+
   function onFormKey(event: KeyboardEvent): void {
+    // The editor's own ⌘↵ binding is out of reach while the form shows; in Tauri the menu repeats it.
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      send();
+      return;
+    }
     const action = isUndoKey(event);
     if (!action || !undoGoesToHistory(event.target)) return;
     event.preventDefault();
@@ -134,6 +148,7 @@
           onSelectRequest={(at) => editor?.selectRequest(at)}
           onEdit={edit}
           onEditInText={(line) => show('text', line)}
+          onSend={send}
         />
       {/if}
     </div>

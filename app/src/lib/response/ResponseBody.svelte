@@ -14,6 +14,7 @@
   import type { BodySchema } from './bodyHover';
   import type { BodyDeviation } from './deviations';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     status,
@@ -183,7 +184,7 @@
     <select
       class="switcher"
       aria-label={t('response.view.label', { type: contentType ?? '–' })}
-      title={t('response.view.hint')}
+      use:tooltip={t('response.view.hint')}
       value={view}
       onchange={(event) => (chosenView = event.currentTarget.value as BodyView)}
     >
@@ -193,7 +194,7 @@
     </select>
   {/if}
   {#if onSave && bytes && bytes.length > 0}
-    <button type="button" class="save" aria-label={t('response.save')} title={t('response.save')} onclick={onSave}>
+    <button type="button" class="save" aria-label={t('response.save')} use:tooltip={t('response.save')} onclick={onSave}>
       <Icon name="download" size={12} />
       {t('response.save.short')}
     </button>

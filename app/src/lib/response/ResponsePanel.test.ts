@@ -422,7 +422,9 @@ describe('ResponsePanel states (concept §6.7)', () => {
     renderPanel(done({}));
     const button = await screen.findByRole('button', { name: 'Save body …' });
     expect(button.textContent?.trim()).toBe('Save');
-    expect(button.getAttribute('title')).toBe('Save body …');
+    button.dispatchEvent(new Event('focus'));
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Save body …');
+    button.dispatchEvent(new Event('blur'));
     expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   });
 

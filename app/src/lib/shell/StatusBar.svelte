@@ -3,6 +3,7 @@
   import type { Dialect, SpecSummary } from '../ipc/contract';
   import { fileName } from '../state/files';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     unprotected,
@@ -39,20 +40,20 @@
 </script>
 
 <footer class="statusbar" aria-label={t('status.label')}>
-  <span class="format" title={t('status.format.hint')}>
+  <span class="format" use:tooltip={t('status.format.hint')}>
     {t('status.format')}
     <span class="visually-hidden">, {t('status.format.hint')}</span>
     <Icon name="info-circle" size={11} />
   </span>
   {#if dialect && dialect !== 'jetBrains'}
-    <span class="dialect" title={t('status.dialect.hint')} data-dialect={dialect}>
+    <span class="dialect" use:tooltip={t('status.dialect.hint')} data-dialect={dialect}>
       <Icon name="code" size={11} />
       {t(DIALECT_LABELS[dialect])}
       <span class="visually-hidden">, {t('status.dialect.hint')}</span>
     </span>
   {/if}
   {#each unprotected as path (path)}
-    <span class="warning" title={path}>
+    <span class="warning" use:tooltip={path}>
       <span class="square" aria-hidden="true"></span>
       {t('status.unprotected', { name: fileName(path) })}
     </span>
@@ -61,7 +62,7 @@
     <button
       type="button"
       class="warning spec"
-      title={spec.problems[0]?.message ?? ''}
+      use:tooltip={spec.problems[0]?.message ?? ''}
       aria-describedby={spec.problems[0] ? `${id}-spec-${index}` : undefined}
       onclick={() => onSpecs?.()}
     >

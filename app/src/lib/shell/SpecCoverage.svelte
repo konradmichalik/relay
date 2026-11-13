@@ -5,6 +5,7 @@
   import type { SpecCoverage, SpecEndpoint } from '../ipc/contract';
   import { methodColor } from '../response/status';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let { coverage, onCreate }: { coverage: SpecCoverage | null; onCreate: (endpoint: SpecEndpoint) => void } = $props();
 
@@ -31,7 +32,7 @@
         bind:this={toggle}
         aria-expanded={open}
         aria-controls="{id}-list"
-        title={t('spec.coverage.hint')}
+        use:tooltip={t('spec.coverage.hint')}
         onclick={() => (open = !open)}
       >
         <span>{label}</span>
@@ -44,7 +45,7 @@
             <li>
               <button
                 type="button"
-                title={t('spec.coverage.create', { endpoint: `${endpoint.method} ${endpoint.path}` })}
+                use:tooltip={t('spec.coverage.create', { endpoint: `${endpoint.method} ${endpoint.path}` })}
                 aria-label={[t('spec.coverage.create', { endpoint: `${endpoint.method} ${endpoint.path}` }), endpoint.summary].filter(Boolean).join(', ')}
                 onclick={() => onCreate(endpoint)}
               >

@@ -3,13 +3,14 @@
   import { t } from '../i18n';
   import { OUTCOME_GLYPHS } from '../state/runner';
   import type { LastRunLink } from '../views';
+  import { tooltip } from '../ui/tooltip';
 
   let { link }: { link: LastRunLink } = $props();
 
   const label = $derived(t('runner.lastRun.label', { label: link.label, outcome: t(`runner.outcome.${link.outcome}`) }));
 </script>
 
-<button type="button" class="last-run" aria-label={label} title={label} onclick={link.onOpen}>
+<button type="button" class="last-run" aria-label={label} use:tooltip={label} onclick={link.onOpen}>
   <span class="glyph" data-outcome={link.outcome} aria-hidden="true">{OUTCOME_GLYPHS[link.outcome]}</span>
   {t('runner.lastRun')}
 </button>

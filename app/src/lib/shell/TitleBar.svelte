@@ -36,7 +36,7 @@
     <Icon name="layout-sidebar" size={16} />
   </button>
 
-  <span class="logo"><AppMark size={20} /></span>
+  <span class="logo"><AppMark size={20} glyph /></span>
 
   <button
     type="button"

@@ -3,6 +3,7 @@
   // glyph of its status. The counts next to it carry the same information as text.
   import { t } from '../i18n';
   import { ROW_GLYPHS, type RunnerRow } from '../state/runner';
+  import { tooltip } from '../ui/tooltip';
 
   let { rows }: { rows: RunnerRow[] } = $props();
 
@@ -18,7 +19,7 @@
   aria-valuenow={done}
 >
   {#each rows as row (row.planned.id)}
-    <span class="segment" data-status={row.status} title={`${row.planned.name ?? row.planned.id}: ${t(`runner.status.${row.status}`)}`} aria-hidden="true">
+    <span class="segment" data-status={row.status} use:tooltip={`${row.planned.name ?? row.planned.id}: ${t(`runner.status.${row.status}`)}`} aria-hidden="true">
       <span class:rl-spin={row.status === 'running'}>{ROW_GLYPHS[row.status]}</span>
     </span>
   {/each}

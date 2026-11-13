@@ -8,6 +8,7 @@
   import { requestPath } from '../state/files';
   import { groupRows, isFailure, ROW_GLYPHS, type RunnerRow } from '../state/runner';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     rows,
@@ -66,7 +67,7 @@
             {:else}
               <span class="toggle" aria-hidden="true"></span>
             {/if}
-            <button type="button" class="open" title={info.url ?? t('runner.row.open')} onclick={() => onOpenRow(row.planned)}>
+            <button type="button" class="open" use:tooltip={info.url ?? t('runner.row.open')} onclick={() => onOpenRow(row.planned)}>
               <span class="glyph" data-status={row.status} aria-hidden="true">
                 {#if row.status === 'running'}
                   <Icon name="loader-2" size={12} class="rl-spin" />

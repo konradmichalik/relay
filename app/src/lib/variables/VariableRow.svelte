@@ -5,6 +5,7 @@
   import { t } from '../i18n';
   import type { VariableEntry, VariableSource } from '../ipc/contract';
   import { canSave, definitionOf, isMissing } from '../state/variables';
+  import { tooltip } from '../ui/tooltip';
 
   let {
     entry,
@@ -63,7 +64,7 @@
     {#if missing}
       <span class="flag"><span aria-hidden="true">!</span> {t('editor.variable.missing')}</span>
     {:else if entry.used}
-      <span class="used" title={t('variables.used')}><span aria-hidden="true">●</span><span class="visually-hidden">{t('variables.used')}</span></span>
+      <span class="used" use:tooltip={t('variables.used')}><span aria-hidden="true">●</span><span class="visually-hidden">{t('variables.used')}</span></span>
     {/if}
   </th>
   <td class="value">
@@ -88,7 +89,7 @@
       {#if revealed !== undefined}
         <code class="selectable revealed">{revealed}</code>
       {:else}
-        <code title={t('editor.variable.masked')}>{entry.value}</code>
+        <code use:tooltip={t('editor.variable.masked')}>{entry.value}</code>
         <span class="visually-hidden">{t('editor.variable.masked')}</span>
       {/if}
       <button
