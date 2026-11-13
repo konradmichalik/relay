@@ -43,8 +43,9 @@
 //!   first run's variables in `tryGetSubstituted()`. relay runs it once.
 //! - An exception in a pre-request handler stops the whole `ijhttp` run with exit code 1 and
 //!   no report. relay fails only that request (`script.exception`, exit code 1 like a failing
-//!   response handler, the request is not sent) and runs the next one; globals the failing
-//!   handler set are discarded, as with response handlers.
+//!   response handler, the request is not sent) and runs the next one; globals and
+//!   `client.global.headers` the failing handler set are discarded, as if the run had stopped
+//!   there. (A failing response handler keeps its global headers, as in `ijhttp`.)
 //! - relay runs several pre-request handlers of one block in order, sharing
 //!   `request.variables`, and warns (`parse.multiple_pre_request_handlers`).
 //! - `crypto.subtle`, `request.iteration()` and `request.templateValue()` raise
@@ -114,11 +115,11 @@ pub(super) fn apply(
             limits: Limits::default(),
         };
         let outcome = run_pre_request_handler(&source.code, &input);
-        *shared.global_headers = outcome.global_headers;
         shared.logs.extend(outcome.logs);
         if let Some(error) = &outcome.error {
             return Err(script_error(source, error, "pre-request handler: "));
         }
+        *shared.global_headers = outcome.global_headers;
         *shared.globals = outcome.globals;
         variables = outcome.variables;
     }
@@ -131,17 +132,22 @@ pub(super) fn apply(
 /// Masks every value from a secret source: in an error raised before the request was resolved,
 /// and in handler logs, which can print private values the request itself does not use.
 pub(super) fn secret_masker(ctx: &ResolveContext) -> Masker {
+    Masker::new(&secret_values(ctx))
+}
+
+/// Every value a handler can read from a secret source (private env values, `-P`, once
+/// values). A handler can copy one into `request.variables` or a global, where the resolver no
+/// longer sees it as secret.
+pub(super) fn secret_values(ctx: &ResolveContext) -> Vec<String> {
     let render = |value: &Value| match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     };
-    let secrets: Vec<String> = ctx
-        .env
+    ctx.env
         .private
         .values()
         .map(|var| render(&var.value))
         .chain(ctx.cli_private_variables.values().cloned())
         .chain(ctx.once_values.values().cloned())
-        .collect();
-    Masker::new(&secrets)
+        .collect()
 }

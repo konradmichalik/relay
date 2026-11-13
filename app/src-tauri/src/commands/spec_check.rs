@@ -2,22 +2,26 @@
 //! response with the workspace's spec, and "Insert schema check as client.test" writes a
 //! portable check into the request's response handler.
 //!
-//! [`loaded_spec`] is the one place that decides which spec applies: the first spec the app
-//! state has loaded, or, while the first background load after opening runs, a direct load.
+//! [`spec_for_request`] picks the spec for a send: the one whose operation the request matched,
+//! a remembered choice settling an ambiguous match. Otherwise, and for runs of several requests,
+//! [`loaded_spec`] applies: the first spec the app state has loaded, or, while the first
+//! background load after opening runs, a direct load.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use relay_core::runner::{RunOptions, Selector, select};
-use relay_core::spec::{
-    LoadOptions, Spec, client_test_script, detect, insert_response_check, load_file,
-};
+use relay_core::spec::{Spec, client_test_script, detect, insert_response_check};
 use relay_core::syntax::parse_file;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::run::open_workspace;
+use super::spec::targets;
 use crate::dto::CommandError;
+use crate::dto_spec::MatchResult;
+use crate::dto_wave3::relative;
+use crate::spec_state;
 use crate::state::{AppState, WorkspaceState, lock};
 
 /// The spec the workspace's responses are compared with, if it has one that loads.
@@ -33,16 +37,42 @@ pub fn loaded_spec(workspace: &WorkspaceState) -> Option<Arc<Spec>> {
     spec_below(&workspace.root, trusted).map(Arc::new)
 }
 
-/// The first spec below `root` that loads; symlinks out of an untrusted root are skipped.
+/// The first spec below `root` that loads, by the rules of the background load.
 fn spec_below(root: &Path, trusted: bool) -> Option<Spec> {
-    let options = LoadOptions {
-        allow_outside_workspace: trusted,
-        ..LoadOptions::new(root)
-    };
     detect(root)
-        .into_iter()
-        .filter(|file| trusted || !file.outside_root)
-        .find_map(|file| load_file(&file.path, &options).ok())
+        .iter()
+        .find_map(|file| spec_state::load_detected(file, root, trusted).ok())
+}
+
+/// The spec a send of the request at `index` (`RequestOutline.index`) of `text` is checked
+/// against: the spec of the operation it matched (with the remembered choice), else
+/// [`loaded_spec`]. A choice between operations of one spec is not carried into the check.
+pub fn spec_for_request(
+    workspace: &WorkspaceState,
+    path: &Path,
+    text: &str,
+    index: usize,
+    environment: Option<String>,
+) -> Option<Arc<Spec>> {
+    let matched = targets(workspace, path, text, environment)
+        .ok()
+        .and_then(|targets| {
+            let target: Vec<_> = targets.into_iter().filter(|t| t.index == index).collect();
+            let choices = lock(&workspace.config).operation_choices.clone();
+            let file = relative(path, &workspace.root);
+            let specs = lock(&workspace.specs);
+            let found = spec_state::match_targets(&specs, &target, &file, &choices);
+            match &found.first()?.result {
+                MatchResult::Matched { operation, .. } => specs
+                    .find(&operation.spec_id)?
+                    .result
+                    .as_ref()
+                    .ok()
+                    .cloned(),
+                MatchResult::Ambiguous { .. } | MatchResult::NotInSpec { .. } => None,
+            }
+        });
+    matched.or_else(|| loaded_spec(workspace))
 }
 
 /// `options` with the advisory schema check on; the app never runs strict, a deviation is a hint.
@@ -67,6 +97,10 @@ pub struct SchemaCheckRequest {
     pub method: String,
     pub operation_path: String,
     pub status: u16,
+    /// `SpecEndpoint.specId` of the matched operation; without it, the first ready spec that
+    /// documents `method` and `operationPath`.
+    #[serde(default)]
+    pub spec_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -83,7 +117,39 @@ pub async fn insert_schema_check(
     request: SchemaCheckRequest,
 ) -> Result<SchemaCheckEdit, CommandError> {
     let workspace = open_workspace(&state)?;
-    insert_check(loaded_spec(&workspace).as_deref(), &request)
+    insert_in(&workspace, &request)
+}
+
+pub fn insert_in(
+    workspace: &WorkspaceState,
+    request: &SchemaCheckRequest,
+) -> Result<SchemaCheckEdit, CommandError> {
+    insert_check(spec_for_insert(workspace, request).as_deref(), request)
+}
+
+/// The spec named by `specId`, else the first ready one that documents the operation, else
+/// [`loaded_spec`] (which reports an unknown operation).
+fn spec_for_insert(workspace: &WorkspaceState, request: &SchemaCheckRequest) -> Option<Arc<Spec>> {
+    let found = {
+        let specs = lock(&workspace.specs);
+        match &request.spec_id {
+            Some(id) => specs
+                .find(id)
+                .and_then(|loaded| loaded.result.as_ref().ok().cloned()),
+            None => specs
+                .ready()
+                .map(|(_, spec)| spec)
+                .find(|spec| operation_index(spec, request).is_some())
+                .cloned(),
+        }
+    };
+    found.or_else(|| loaded_spec(workspace))
+}
+
+fn operation_index(spec: &Spec, request: &SchemaCheckRequest) -> Option<usize> {
+    spec.operations.iter().position(|op| {
+        op.method.eq_ignore_ascii_case(&request.method) && op.path == request.operation_path
+    })
 }
 
 pub fn insert_check(
@@ -91,21 +157,15 @@ pub fn insert_check(
     request: &SchemaCheckRequest,
 ) -> Result<SchemaCheckEdit, CommandError> {
     let spec = spec.ok_or_else(|| CommandError::new("spec.none", "the workspace has no spec"))?;
-    let operation = spec
-        .operations
-        .iter()
-        .position(|op| {
-            op.method.eq_ignore_ascii_case(&request.method) && op.path == request.operation_path
-        })
-        .ok_or_else(|| {
-            CommandError::new(
-                "spec.unknown_operation",
-                format!(
-                    "{} {} is not in the spec",
-                    request.method, request.operation_path
-                ),
-            )
-        })?;
+    let operation = operation_index(spec, request).ok_or_else(|| {
+        CommandError::new(
+            "spec.unknown_operation",
+            format!(
+                "{} {} is not in the spec",
+                request.method, request.operation_path
+            ),
+        )
+    })?;
     let script = client_test_script(spec, operation, request.status).ok_or_else(|| {
         CommandError::new(
             "spec.undocumented_status",
@@ -131,6 +191,8 @@ pub fn insert_check(
 
 #[cfg(test)]
 mod tests {
+    use relay_core::spec::{LoadOptions, load_file};
+
     use super::*;
 
     fn bookshelf() -> Spec {
@@ -150,6 +212,7 @@ mod tests {
             method: "GET".to_owned(),
             operation_path: "/catalog/books/{bookId}".to_owned(),
             status,
+            spec_id: None,
         }
     }
 

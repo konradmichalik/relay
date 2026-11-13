@@ -130,30 +130,37 @@ async fn run_steps<E: Engine>(
             };
         }
     };
+    // An error message can quote a value a handler copied from a secret source.
+    let failed = |mut result: RequestResult, error: ResultError, ctx: &ResolveContext| {
+        result.error = Some(error);
+        if file.show_secrets {
+            result
+        } else {
+            masked(result, &pre_request::secret_masker(ctx))
+        }
+    };
     if let Err(diagnostics) = session
         .tokens
         .prepare(engine, file.parsed, request, &mut ctx)
         .await
     {
-        result.error = Some(first_error(&diagnostics));
-        return result;
+        return failed(result, first_error(&diagnostics), &ctx);
     }
     let prepared = match prepare(file, request, &ctx) {
         Ok(prepared) => prepared,
-        Err(error) => {
-            result.error = Some(error);
-            return result;
-        }
+        Err(error) => return failed(result, error, &ctx),
     };
     let masker = if file.show_secrets {
         Masker::default()
     } else {
+        let copied = pre_request::secret_values(&ctx);
         Masker::new(
             prepared
                 .resolved
                 .secrets
                 .iter()
-                .chain(&prepared.redirect_secrets),
+                .chain(&prepared.redirect_secrets)
+                .chain(&copied),
         )
     };
     let result = send(engine, result, &prepared, file, session, &masker, events).await;

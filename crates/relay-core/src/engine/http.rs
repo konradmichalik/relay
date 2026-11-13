@@ -27,7 +27,8 @@ use super::{Engine, PhaseSink, ResolvedRequest, Response};
 use crate::exchange::{Redirect, RequestOptions, Timings};
 
 /// Bodies are collected in memory; the cap keeps a broken or hostile server from exhausting it.
-const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;
+/// The default of [`RequestOptions::max_body_bytes`].
+pub const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;
 
 /// HTTP/1.1 engine on hyper with platform TLS verification. Cheap to share; holds no connections.
 #[derive(Clone)]
@@ -202,7 +203,7 @@ impl HttpEngine {
         let (parts, body) = response.into_parts();
         on_phase(Phase::Download);
         let started = Instant::now();
-        let body = tokio::time::timeout(limit, collect_limited(body, MAX_BODY_BYTES))
+        let body = tokio::time::timeout(limit, collect_limited(body, options.max_body_bytes))
             .await
             .map_err(|_| TransportError::timeout(Phase::Download, limit))??;
         let download = started.elapsed();

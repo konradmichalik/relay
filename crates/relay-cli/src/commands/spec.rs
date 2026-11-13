@@ -73,7 +73,7 @@ fn run_coverage(args: &CoverageArgs, style: Style) -> u8 {
     };
     let spec_path = match &args.spec {
         Some(path) => path.clone(),
-        None => match find_spec(&paths[0]) {
+        None => match find_spec(&paths[0], args.env.allow_outside_workspace) {
             Ok(path) => path,
             Err(code) => return code,
         },
@@ -97,16 +97,26 @@ fn run_coverage(args: &CoverageArgs, style: Style) -> u8 {
     0
 }
 
-/// The one spec below `start`'s workspace; none or several are usage errors.
-fn find_spec(start: &Path) -> Result<PathBuf, u8> {
+/// The one spec below `start`'s workspace; none or several are usage errors. A symlink that
+/// leads out of the workspace counts only with `--allow-outside-workspace`.
+fn find_spec(start: &Path, allow_outside_workspace: bool) -> Result<PathBuf, u8> {
     let root = if start.is_dir() {
         start.canonicalize().unwrap_or_else(|_| start.to_path_buf())
     } else {
         trust_root(start)
     };
-    let found = detect(&root);
+    let (found, outside): (Vec<_>, Vec<_>) = detect(&root)
+        .into_iter()
+        .partition(|file| allow_outside_workspace || !file.outside_root);
     match found.as_slice() {
         [only] => Ok(only.path.clone()),
+        [] if !outside.is_empty() => Err(fail(
+            "usage.no_spec",
+            &format!(
+                "{} resolves outside the workspace; pass --allow-outside-workspace or --spec",
+                outside[0].relative.display()
+            ),
+        )),
         [] => Err(fail(
             "usage.no_spec",
             &format!(

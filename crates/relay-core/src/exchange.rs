@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{MAX_REDIRECTS, ProxyConfig};
+use crate::engine::{MAX_BODY_BYTES, MAX_REDIRECTS, ProxyConfig};
 
 /// A request with every variable substituted, ready to be sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,11 +34,14 @@ pub struct RequestOptions {
     pub max_redirects: usize,
     /// Replaces the engine's proxy configuration (read from the environment) when set.
     pub proxy: Option<Arc<ProxyConfig>>,
+    /// Response bodies above this fail with `transport.body_too_large`; [`MAX_BODY_BYTES`]
+    /// by default, lower for downloads with a smaller cap of their own.
+    pub max_body_bytes: usize,
 }
 
 impl Default for RequestOptions {
     /// Defaults as in the `IntelliJ` HTTP Client: redirects on, 60 s timeouts, cookie jar on;
-    /// up to [`MAX_REDIRECTS`] redirects and the engine's proxy.
+    /// up to [`MAX_REDIRECTS`] redirects, the engine's proxy and [`MAX_BODY_BYTES`] per body.
     fn default() -> Self {
         Self {
             follow_redirects: true,
@@ -47,6 +50,7 @@ impl Default for RequestOptions {
             use_cookie_jar: true,
             max_redirects: MAX_REDIRECTS,
             proxy: None,
+            max_body_bytes: MAX_BODY_BYTES,
         }
     }
 }

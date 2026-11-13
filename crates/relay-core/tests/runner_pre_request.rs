@@ -93,6 +93,56 @@ async fn a_failing_handler_fails_its_request_and_the_run_goes_on() {
 }
 
 #[tokio::test]
+async fn private_values_a_handler_copies_into_the_request_are_masked() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let private = write(
+        temp.path(),
+        "http-client.private.env.json",
+        r#"{"local": {"apiKey": "synthetic-key-123"}}"#,
+    );
+    let http = write(
+        temp.path(),
+        "copy.http",
+        "### Copy\n< {%\n  request.variables.set(\"t\", request.environment.get(\"apiKey\"));\n%}\nGET {{host}}/copy?k={{t}}\nX-Key: {{t}}\n\n> {%\n  client.test(\"echo\", () => client.assert(false, response.body.query.k[0]));\n%}\n\n### Later\n< {%\n  client.global.set(\"g\", request.environment.get(\"apiKey\"));\n%}\nGET {{host}}/later?g={{g}}\n",
+    );
+    let mut options = options(temp.path(), &host);
+    options.private_env_file = Some(private);
+
+    let summary = run(options, &[http]).await.expect("run");
+
+    let json = relay_core::report::to_json(&summary).to_string();
+    let junit = relay_core::report::to_junit(&summary);
+    let debug = format!("{summary:?}");
+    assert!(json.contains("k=***"), "{json}");
+    for (name, text) in [("json", &json), ("junit", &junit), ("debug", &debug)] {
+        assert!(!text.contains("synthetic-key-123"), "{name}: {text}");
+    }
+}
+
+#[tokio::test]
+async fn a_failing_handler_also_loses_its_global_headers() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let http = write(
+        temp.path(),
+        "headers.http",
+        "### Fails\n< {%\n  client.global.headers.set(\"X-Lost\", \"1\");\n  throw new Error(\"boom\");\n%}\nGET {{host}}/fail\n\n### Next\nGET {{host}}/next\n\n> {%\n  client.test(\"no header\", () => {\n    client.assert(response.body.headers[\"x-lost\"] === undefined, \"kept\");\n  });\n%}\n",
+    );
+
+    let summary = run(options(temp.path(), &host), &[http])
+        .await
+        .expect("run");
+
+    assert_eq!(error_kind(&summary, 0), Some("script.exception"));
+    assert!(
+        failed_checks(&summary).is_empty(),
+        "{:?}",
+        failed_checks(&summary)
+    );
+}
+
+#[tokio::test]
 async fn handler_files_follow_the_trust_rules() {
     let host = start_echo().await;
     let temp = tempfile::tempdir().expect("tempdir");
@@ -169,6 +219,22 @@ async fn the_app_check_counts_variables_a_pre_request_handler_sets() {
     let plan = runner.plan_request(&http, &Selector::Only).expect("plan");
 
     assert_eq!(plan.missing_variables(&RunSession::default()), ["other"]);
+}
+
+#[tokio::test]
+async fn the_app_check_compares_the_root_of_a_path_reference() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let text = "< {%\n  request.variables.set(\"user\", {id: 1});\n  client.global.set(\"list\", [1]);\n%}\nGET {{host}}/x?id={{user.id}}&first={{ list[0] }}&other={{other.id}}\n";
+    let http = write(temp.path(), "app.http", text);
+    let runner = Runner::new(
+        HttpEngine::new().expect("engine"),
+        options(temp.path(), &host),
+    );
+
+    let plan = runner.plan_request(&http, &Selector::Only).expect("plan");
+
+    assert_eq!(plan.missing_variables(&RunSession::default()), ["other.id"]);
 }
 
 #[tokio::test]

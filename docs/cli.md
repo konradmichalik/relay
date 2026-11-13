@@ -232,7 +232,7 @@ Lists every operation of the spec in spec order, `✓` with the first request th
 
 Requests are matched by their resolved URL; `-e`, `--env-file`, `-V` and the other env flags of `check` apply. A URL that does not resolve (no environment, a variable a handler sets) is matched with each `{{…}}` replaced: a leading one is taken for the host, any other fills one path segment, so `{{host}}/books/{{id}}` counts for `GET /books/{id}`.
 
-Without `--spec`, coverage uses the one spec below the first path's folder, found like the app finds it (`openapi.*`, `swagger.*`, `*.openapi.*`, files below `docs/`, `api/`, `spec/` with an `openapi` or `swagger` root key). None exits `64` with `usage.no_spec`, several with `usage.ambiguous_spec` and their names.
+Without `--spec`, coverage uses the one spec below the first path's folder, found like the app finds it (`openapi.*`, `swagger.*`, `*.openapi.*`, files below `docs/`, `api/`, `spec/` with an `openapi` or `swagger` root key). None exits `64` with `usage.no_spec`, several with `usage.ambiguous_spec` and their names. A found spec that is a symlink out of the workspace counts only with `--allow-outside-workspace`; otherwise the `usage.no_spec` message names it.
 
 ## Spec checks
 
@@ -334,7 +334,7 @@ When a run against such an environment contains `POST`, `PUT`, `PATCH` or `DELET
 
 ## Masking
 
-Values from the private env file, from `-P`, from `$env.*` and OAuth tokens are shown as `***` in the summary, the log, reports and error messages, unless `run --show-secrets` is given. Masking works by value, including URL-encoded forms. Values shorter than 4 characters are not masked, and a secret a handler copies into a global is not masked.
+Values from the private env file, from `-P`, from `$env.*` and OAuth tokens are shown as `***` in the summary, the log, reports and error messages, unless `run --show-secrets` is given. Masking works by value, including URL-encoded forms. Values shorter than 4 characters are not masked. Every private env value and `-P` value is masked in each request's output, so one a handler copies into `request.variables` or a global stays masked too.
 
 ## OAuth 2.0
 

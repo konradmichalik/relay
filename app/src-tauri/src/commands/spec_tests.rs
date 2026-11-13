@@ -1,7 +1,9 @@
 use super::*;
 use crate::commands::settings::save_settings;
-use crate::dto_spec::MatchResult;
+use crate::commands::spec_check;
+use crate::dto_spec::{MatchResult, SpecState};
 use crate::dto_wave3::WorkspaceSettings;
+use crate::network::{NetworkSettings, ProxyMode};
 use crate::settings;
 use serde_json::json;
 use std::path::PathBuf;
@@ -189,6 +191,81 @@ fn requests_match_with_the_environment_and_a_choice_settles_an_ambiguous_one() {
     assert!(stored.contains_key("api.http#all"), "{stored:?}");
 }
 
+const SHELF_JSON: &str = "openapi: 3.0.3
+info: {title: Shelf, version: '2'}
+paths:
+  /v1/books:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {type: array, items: {type: object, required: [id]}}
+";
+
+#[test]
+fn a_send_and_the_inserted_check_use_the_spec_the_request_matched() {
+    let f = fixture(&[
+        ("openapi.yaml", BOOKS),
+        ("spec/shelf.yaml", SHELF_JSON),
+        (
+            "http-client.env.json",
+            r#"{"local": {"host": "http://localhost:8080"}}"#,
+        ),
+        ("api.http", ""),
+    ]);
+    let path = f.root.join("api.http");
+    let text = "GET {{host}}/v1/books/7\n\n###\n# @name all\nGET {{host}}/v1/books\n";
+    load(&f.workspace);
+    let title = |index: usize| {
+        spec_check::spec_for_request(&f.workspace, &path, text, index, Some("local".to_owned()))
+            .and_then(|spec| spec.title.clone())
+    };
+    assert_eq!(title(1).as_deref(), Some("Books"));
+    assert_eq!(
+        title(2).as_deref(),
+        Some("Books"),
+        "ambiguous: the first spec"
+    );
+    choose_in(
+        &f.state,
+        OperationChoice {
+            path: path.display().to_string(),
+            key: "all".to_owned(),
+            operation: Some(OperationRef {
+                spec_id: "spec/shelf.yaml".to_owned(),
+                method: "GET".to_owned(),
+                path: "/v1/books".to_owned(),
+            }),
+        },
+    )
+    .expect("chosen");
+    assert_eq!(title(2).as_deref(), Some("Shelf"));
+
+    let request = spec_check::SchemaCheckRequest {
+        path: path.display().to_string(),
+        text: text.to_owned(),
+        index: 2,
+        method: "GET".to_owned(),
+        operation_path: "/v1/books".to_owned(),
+        status: 200,
+        spec_id: None,
+    };
+    let edit = spec_check::insert_in(&f.workspace, &request).expect("inserted");
+    assert!(edit.text.contains("returns 200"), "{}", edit.text);
+    let unknown = spec_check::SchemaCheckRequest {
+        spec_id: Some("openapi.yaml".to_owned()),
+        ..request
+    };
+    assert_eq!(
+        spec_check::insert_in(&f.workspace, &unknown)
+            .expect_err("not in that spec")
+            .kind,
+        "spec.unknown_operation"
+    );
+}
+
 #[test]
 fn operation_docs_carry_bundled_schemas_in_the_contract_shape() {
     let f = fixture(&[("openapi.yaml", BOOKS)]);
@@ -293,6 +370,59 @@ fn a_changed_spec_document_concerns_the_specs_and_other_files_do_not() {
     ));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_detected_spec_that_links_outside_an_untrusted_workspace_is_not_loaded() {
+    let outside = tempfile::tempdir().expect("outside");
+    std::fs::write(outside.path().join("openapi.yaml"), BOOKS).expect("spec");
+    let f = fixture(&[]);
+    std::os::unix::fs::symlink(
+        outside.path().join("openapi.yaml"),
+        f.root.join("openapi.yaml"),
+    )
+    .expect("symlink");
+
+    load(&f.workspace);
+
+    let index = lock(&f.workspace.specs);
+    let summary = spec_state::summary(&index.specs[0], &f.root);
+    assert_eq!(summary.state, SpecState::Invalid);
+    assert_eq!(summary.problems[0].code, "spec.outside_workspace");
+    assert_eq!(summary.problems[0].file, "openapi.yaml");
+    assert!(index.first_ready().is_none());
+    drop(index);
+    assert!(spec_check::loaded_spec(&f.workspace).is_none());
+}
+
+#[test]
+fn spec_downloads_use_the_network_settings_with_short_timeouts_and_the_spec_cap() {
+    let network = NetworkSettings {
+        connect_timeout_ms: 2_000,
+        max_redirects: 3,
+        proxy: ProxyMode::Manual,
+        proxy_url: "http://proxy.test:3128".to_owned(),
+        ..NetworkSettings::default()
+    };
+
+    let options = fetch_options(&network).expect("options");
+
+    assert!(options.proxy.is_some());
+    assert_eq!(options.max_redirects, 3);
+    assert_eq!(options.connection_timeout, Duration::from_secs(2));
+    assert_eq!(options.read_timeout, Duration::from_secs(10));
+    assert_eq!(options.max_body_bytes, 20 * 1024 * 1024);
+    assert!(!options.use_cookie_jar);
+    let broken = NetworkSettings {
+        proxy: ProxyMode::Manual,
+        proxy_url: "socks5://proxy.test:1".to_owned(),
+        ..NetworkSettings::default()
+    };
+    assert_eq!(
+        fetch_options(&broken).expect_err("broken").kind,
+        "usage.invalid_proxy"
+    );
+}
+
 #[test]
 fn origins_come_from_absolute_urls_only() {
     assert_eq!(
@@ -306,6 +436,14 @@ fn origins_come_from_absolute_urls_only() {
     assert_eq!(origin_of("/books"), None);
     assert_eq!(origin_of("{{host}}/books"), None);
     assert_eq!(origin_of("ftp://x/y"), None);
+    assert_eq!(
+        origin_of("https://user:pw@api.example.com/x").as_deref(),
+        Some("https://api.example.com")
+    );
+    assert_eq!(
+        origin_of("user:pw@localhost:8080/a@b").as_deref(),
+        Some("http://localhost:8080")
+    );
 }
 
 #[test]
@@ -318,6 +456,7 @@ fn only_http_and_https_urls_can_be_added() {
         "https:///x",
         "api.example.com",
         "https://a b",
+        "https://user:pw@api.example.com/openapi.json",
     ] {
         assert_eq!(checked_url(bad).expect_err(bad).kind, "spec.invalid_url");
     }

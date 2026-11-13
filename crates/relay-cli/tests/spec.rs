@@ -222,3 +222,31 @@ fn coverage_without_a_unique_spec_is_a_usage_error() {
     assert_eq!(out.status.code(), Some(64));
     assert!(String::from_utf8_lossy(&out.stderr).contains("usage.ambiguous_spec"));
 }
+
+#[cfg(unix)]
+#[test]
+fn coverage_skips_a_found_spec_that_links_outside_the_workspace() {
+    let ws = Workspace::new("GET {{host}}/health\n");
+    let outside = tempfile::tempdir().expect("outside");
+    std::fs::write(
+        outside.path().join("openapi.yaml"),
+        "openapi: 3.1.0\ninfo: {title: Outside, version: '1'}\npaths: {}\n",
+    )
+    .expect("spec");
+    std::os::unix::fs::symlink(
+        outside.path().join("openapi.yaml"),
+        ws.path().join("openapi.yaml"),
+    )
+    .expect("symlink");
+
+    let refused = ws.relay(&["spec", "coverage"]);
+    let allowed = ws.relay(&["spec", "coverage", "--allow-outside-workspace"]);
+
+    assert_eq!(refused.status.code(), Some(64));
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("--allow-outside-workspace"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    assert_eq!(allowed.status.code(), Some(0), "{}", stdout(&allowed));
+}

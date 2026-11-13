@@ -118,7 +118,7 @@ fn from_hex(text: &str) -> Result<Vec<u8>, String> {
             std::str::from_utf8(pair)
                 .ok()
                 .and_then(|digits| u8::from_str_radix(digits, 16).ok())
-                .ok_or_else(|| format!("invalid hex: {text}"))
+                .ok_or_else(|| "invalid hex digits".to_owned())
         })
         .collect()
 }
@@ -132,6 +132,12 @@ mod tests {
         assert_eq!(decode("hex", "ABcd", ""), Ok("abcd".to_owned()));
         assert!(decode("hex", "abc", "").is_err());
         assert!(decode("hex", "zz", "").is_err());
+    }
+
+    #[test]
+    fn invalid_hex_error_does_not_echo_the_input() {
+        let error = decode("hex", "zzsecretkey0", "").unwrap_err();
+        assert!(!error.contains("secretkey"), "{error}");
     }
 
     #[test]

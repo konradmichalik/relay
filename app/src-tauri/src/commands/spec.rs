@@ -15,6 +15,7 @@ use relay_core::workspace::scan;
 use relay_core::{RequestOptions, ResolvedRequest};
 use tauri::{AppHandle, Emitter, State};
 
+use super::app::network_settings_in;
 use super::run::{open_workspace, run_options};
 use super::updates::now_ms;
 use super::workspace::inside_workspace;
@@ -25,6 +26,7 @@ use crate::dto_spec::{
     SpecSource, SpecSummary,
 };
 use crate::dto_wave3::relative;
+use crate::network::NetworkSettings;
 use crate::settings::{RemoteSpec, WorkspaceConfig};
 use crate::spec_state::{self, LoadedSpec};
 use crate::state::{AppState, WorkspaceState, lock};
@@ -102,7 +104,7 @@ pub fn match_in(
 
 /// Request URLs resolved like a send of `text`, nothing sent. Globals are left out while a run
 /// holds the session, as for the variable hover.
-fn targets(
+pub fn targets(
     workspace: &WorkspaceState,
     path: &Path,
     text: &str,
@@ -214,7 +216,8 @@ pub async fn add_remote_spec(
 ) -> Result<SpecSummary, CommandError> {
     let workspace = open_workspace(&state)?;
     let url = checked_url(&url)?;
-    let bytes = fetch(&app, &url).await?;
+    let options = fetch_options(&network_settings_in(state.data_dir()))?;
+    let bytes = fetch(&app, &url, &options).await?;
     let summary = store_remote(&workspace, &url, &bytes, now_ms())?;
     reindex(&app, &workspace);
     Ok(summary)
@@ -279,11 +282,12 @@ pub async fn ask_server(
         .iter()
         .find_map(|target| origin_of(&target.url))
         .ok_or_else(no_host)?;
+    let options = fetch_options(&network_settings_in(state.data_dir()))?;
     let mut tried = Vec::new();
     for probe in PROBE_PATHS {
         let url = format!("{origin}{probe}");
         tried.push(url.clone());
-        let Ok(bytes) = fetch(&app, &url).await else {
+        let Ok(bytes) = fetch(&app, &url, &options).await else {
             continue;
         };
         if load_bytes(&bytes, &url).is_err() {
@@ -306,7 +310,7 @@ pub async fn ask_server(
     })
 }
 
-/// `scheme://host[:port]` of a resolved URL. A URL without scheme gets `http://`, as a send does;
+/// `scheme://host[:port]` of a resolved URL, without user name and password. A URL without scheme gets `http://`, as a send does;
 /// one that starts with a path or still holds a variable in its host has no origin.
 pub fn origin_of(url: &str) -> Option<String> {
     let url = url.trim();
@@ -320,19 +324,30 @@ pub fn origin_of(url: &str) -> Option<String> {
     } else {
         ("http", url)
     };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // User name and password never reach the settings, labels or messages.
+    let host = authority.rsplit('@').next().unwrap_or(authority);
     let usable = !host.is_empty() && !host.contains("{{") && !host.contains(char::is_whitespace);
     usable.then(|| format!("{scheme}://{host}"))
 }
 
+/// An http or https URL to fetch a spec from. A URL with user name or password is refused,
+/// since the URL is stored in the workspace settings and shown as the spec's name.
 pub fn checked_url(url: &str) -> Result<String, CommandError> {
     let url = url.trim();
     let lower = url.to_ascii_lowercase();
-    let has_host = |rest: &str| !rest.is_empty() && !rest.starts_with('/');
-    let ok = lower
+    let rest = lower
         .strip_prefix("https://")
-        .or_else(|| lower.strip_prefix("http://"))
-        .is_some_and(has_host);
+        .or_else(|| lower.strip_prefix("http://"));
+    let authority = rest.map(|rest| rest.split(['/', '?', '#']).next().unwrap_or(""));
+    if authority.is_some_and(|authority| authority.contains('@')) {
+        return Err(CommandError::new(
+            "spec.invalid_url",
+            "a spec URL cannot hold a user name or password",
+        ));
+    }
+    let has_host = |rest: &str| !rest.is_empty() && !rest.starts_with('/');
+    let ok = rest.is_some_and(has_host);
     if ok && !url.contains(char::is_whitespace) {
         Ok(url.to_owned())
     } else {
@@ -394,8 +409,28 @@ pub fn store_remote(
     Ok(spec_state::summary(&loaded, &workspace.root))
 }
 
-/// One GET through relay-core's engine (platform TLS, environment proxy, no cookies kept).
-async fn fetch(app: &AppHandle, url: &str) -> Result<Vec<u8>, CommandError> {
+/// Settings › Network (proxy, redirect limit) for a spec download, with timeouts no longer than
+/// the short ones of a download, no cookie jar, and the spec cap enforced while reading.
+pub fn fetch_options(network: &NetworkSettings) -> Result<RequestOptions, CommandError> {
+    let defaults = network
+        .request_defaults()
+        .map_err(|message| CommandError::new("usage.invalid_proxy", message))?;
+    Ok(RequestOptions {
+        follow_redirects: true,
+        connection_timeout: defaults.connection_timeout.min(PHASE_TIMEOUT),
+        read_timeout: defaults.read_timeout.min(PHASE_TIMEOUT),
+        use_cookie_jar: false,
+        max_body_bytes: MAX_SPEC_BYTES,
+        ..defaults
+    })
+}
+
+/// One GET through relay-core's engine (platform TLS, no cookies kept).
+async fn fetch(
+    app: &AppHandle,
+    url: &str,
+    options: &RequestOptions,
+) -> Result<Vec<u8>, CommandError> {
     let failed = |message: String| CommandError::new("spec.fetch_failed", message);
     let engine = HttpEngine::new().map_err(|error| failed(error.to_string()))?;
     let request = ResolvedRequest {
@@ -412,13 +447,7 @@ async fn fetch(app: &AppHandle, url: &str) -> Result<Vec<u8>, CommandError> {
             ),
         ],
         body: None,
-        options: RequestOptions {
-            follow_redirects: true,
-            connection_timeout: PHASE_TIMEOUT,
-            read_timeout: PHASE_TIMEOUT,
-            use_cookie_jar: false,
-            ..RequestOptions::default()
-        },
+        options: options.clone(),
     };
     let response = tokio::time::timeout(TOTAL_TIMEOUT, engine.send(&request))
         .await
@@ -426,9 +455,6 @@ async fn fetch(app: &AppHandle, url: &str) -> Result<Vec<u8>, CommandError> {
         .map_err(|error| failed(format!("{url}: {error}")))?;
     if !(200..300).contains(&response.status) {
         return Err(failed(format!("{url} answered {}", response.status)));
-    }
-    if response.body.len() > MAX_SPEC_BYTES {
-        return Err(failed(format!("{url} sent more than 20 MiB")));
     }
     Ok(response.body)
 }

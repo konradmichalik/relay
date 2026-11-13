@@ -107,14 +107,13 @@ export class NetworkStore {
     if (redirects === null || !Number.isInteger(redirects) || redirects < 0 || redirects > MAX_REDIRECTS) {
       return invalid('maxRedirects', 'settings.network.redirects.invalid');
     }
-    if (this.proxy === 'manual') {
-      const url = this.proxyUrl.trim();
-      if (url === '') {
-        return invalid('proxyUrl', 'settings.network.proxyUrl.empty');
-      }
-      if (hasCredentials(url)) {
-        return invalid('proxyUrl', 'settings.network.proxyUrl.credentials');
-      }
+    const url = this.proxyUrl.trim();
+    // The URL is stored in every mode, so its credentials would be too.
+    if (hasCredentials(url)) {
+      return invalid('proxyUrl', 'settings.network.proxyUrl.credentials');
+    }
+    if (this.proxy === 'manual' && url === '') {
+      return invalid('proxyUrl', 'settings.network.proxyUrl.empty');
     }
     return null;
   }

@@ -49,6 +49,8 @@ A spec that cannot be used is the error of `load_*`; problems that leave the res
 
 Each `$ref` is reported once per document.
 
+`load_file` does not check the file it is given against the root, so callers that find specs on their own do: the app reports a found spec that is a symlink out of an untrusted workspace as `spec.outside_workspace` (error) and does not read it, and `relay spec coverage` skips it without `--allow-outside-workspace`.
+
 ### Positions
 
 Mapping keys up to five levels deep get file, line and column: operations (`/paths/{path}/{method}`), responses, component schemas and their properties. Deeper nodes report the line of their nearest recorded ancestor. A schema that is a `$ref` reports the line of its target.
@@ -58,7 +60,7 @@ Mapping keys up to five levels deep get file, line and column: operations (`/pat
 `Spec::match_request(method, url)` takes the resolved request URL and returns `Matched`, `Ambiguous` (all equally good candidates) or `NotInSpec` (with the methods the spec documents for that path, if any).
 
 1. Query and fragment are ignored. Path segments are percent-decoded one by one, so `%2F` stays inside its segment. Empty segments are dropped: a trailing or doubled slash does not matter.
-2. The servers of the operation (its own, its path's, else the spec's, else `/`) are expanded with each variable's default and `enum` values, at most 64 combinations per server. A server whose host and port equal the request's and whose path is a prefix of the request path is stripped first. When no host matches (a local DDEV host against the production server), a matching server path is stripped without the host. When no server path is a prefix, the whole path is matched.
+2. The servers of the operation (its own, its path's, else the spec's, else `/`) are expanded with each variable's default and `enum` values, at most 64 combinations per server. A server whose host and port equal the request's and whose path is a prefix of the request path is stripped first. When no host matches (a local DDEV host against the production server), a matching server path is stripped without the host. The whole path is tried last, after every server path that is a prefix, so a template that spells out the server path (`/v1/health` under server `/v1`) still matches. A server URL without scheme or `//` is a path relative to the spec, so `url: v1` means `/v1`, not a host.
 3. Templates are compared segment by segment. A literal segment beats a mixed one (`{id}.json`), which beats a plain parameter, from left to right: `/loans/overdue` wins over `/loans/{loanId}`.
 4. Ranking: host match, then the longer stripped server path, then the template. Several operations on the best rank are ambiguous. The method is compared case-insensitively before the path ranking, so `GET /books/new` goes to `GET /books/{id}` even when only `POST /books/new` exists.
 

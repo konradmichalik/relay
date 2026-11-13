@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use relay_core::Severity;
 use relay_core::spec::{
-    CoverageRequest, LoadOptions, MediaType, Operation, Spec, SpecDiagnostic, SpecMatch, coverage,
-    detect, load_bytes, load_file, sniff,
+    CoverageRequest, LoadOptions, MediaType, Operation, Spec, SpecDiagnostic, SpecFile, SpecMatch,
+    coverage, detect, load_bytes, load_file, sniff,
 };
 use relay_core::workspace::ContentHash;
 
@@ -18,6 +18,7 @@ use crate::dto_spec::{
     SpecEndpoint, SpecLocation, SpecMediaType, SpecOverview, SpecParameter, SpecProblem,
     SpecRequestBody, SpecResponse, SpecSource, SpecState, SpecSummary,
 };
+use crate::dto_wave3::relative;
 use crate::settings::RemoteSpec;
 use crate::state::{WorkspaceState, lock};
 
@@ -112,24 +113,18 @@ pub fn load_all(
     remotes: &[RemoteSpec],
     cache_dir: &Path,
 ) -> (Vec<LoadedSpec>, HashSet<PathBuf>) {
-    let options = LoadOptions {
-        root: root.to_path_buf(),
-        allow_outside_workspace: trusted,
-    };
     let mut documents = HashSet::new();
     let mut specs = Vec::new();
     for file in detect(root) {
         documents.insert(canonical(&file.path));
-        let result = load_file(&file.path, &options)
-            .map(Arc::new)
-            .map_err(|error| problem(&error, root));
+        let result = load_detected(&file, root, trusted).map(Arc::new);
         if let Ok(spec) = &result {
             documents.extend(
                 spec.documents()
                     .map(|(_, label)| canonical(Path::new(label))),
             );
         }
-        let relative = slashed(&file.relative);
+        let relative = relative(&file.relative, Path::new(""));
         specs.push(LoadedSpec {
             id: relative.clone(),
             source: SpecSource::File {
@@ -150,6 +145,29 @@ pub fn load_all(
         });
     }
     (specs, documents)
+}
+
+/// Loads a spec file `detect` found. A symlink out of an untrusted workspace is a problem and
+/// stays unread: `load_file` exempts the file it is given from the workspace check.
+pub fn load_detected(file: &SpecFile, root: &Path, trusted: bool) -> Result<Spec, SpecProblem> {
+    if file.outside_root && !trusted {
+        let shown = relative(&file.relative, Path::new(""));
+        return Err(SpecProblem {
+            code: "spec.outside_workspace",
+            severity: ProblemSeverity::Error,
+            message: format!(
+                "{shown} resolves outside the workspace and is not loaded without trust"
+            ),
+            file: shown,
+            line: None,
+            column: None,
+        });
+    }
+    let options = LoadOptions {
+        root: root.to_path_buf(),
+        allow_outside_workspace: trusted,
+    };
+    load_file(&file.path, &options).map_err(|error| problem(&error, root))
 }
 
 fn load_cached(file: &Path, url: &str, root: &Path) -> Result<Arc<Spec>, SpecProblem> {
@@ -412,14 +430,15 @@ pub fn problem(diagnostic: &SpecDiagnostic, root: &Path) -> SpecProblem {
 /// Relative to the workspace when the source is a file inside it; a URL or outside path as is.
 fn shown_source(source: &str, root: &Path) -> String {
     let path = Path::new(source);
-    path.strip_prefix(root)
-        .map(Path::to_path_buf)
-        .or_else(|_| canonical(path).strip_prefix(root).map(Path::to_path_buf))
-        .map_or_else(|_| source.to_owned(), |rest| slashed(&rest))
-}
-
-fn slashed(path: &Path) -> String {
-    path.display().to_string().replace('\\', "/")
+    if path.starts_with(root) {
+        return relative(path, root);
+    }
+    let canonical = canonical(path);
+    if canonical.starts_with(root) {
+        relative(&canonical, root)
+    } else {
+        source.to_owned()
+    }
 }
 
 fn canonical(path: &Path) -> PathBuf {

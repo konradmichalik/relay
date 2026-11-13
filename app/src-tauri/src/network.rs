@@ -79,13 +79,14 @@ impl NetworkSettings {
         if self.max_redirects > MAX_REDIRECT_LIMIT {
             return error("usage.invalid_max_redirects", "must be between 0 and 100");
         }
+        // The URL is stored in every mode, so its credentials would be too.
+        if has_credentials(&self.proxy_url) {
+            return error(
+                "usage.invalid_proxy",
+                "credentials are not stored; set HTTPS_PROXY with them and choose Environment",
+            );
+        }
         if self.proxy == ProxyMode::Manual {
-            if has_credentials(&self.proxy_url) {
-                return error(
-                    "usage.invalid_proxy",
-                    "credentials are not stored; set HTTPS_PROXY with them and choose Environment",
-                );
-            }
             self.proxy_config().map_err(|message| NetworkError {
                 kind: "usage.invalid_proxy",
                 message,
@@ -275,5 +276,20 @@ mod tests {
 
         assert_eq!(settings.validate(), Ok(()));
         assert!(settings.cli_flags().is_empty());
+    }
+
+    #[test]
+    fn a_kept_url_with_credentials_is_refused_in_every_mode() {
+        for proxy in [ProxyMode::Environment, ProxyMode::None] {
+            let settings = NetworkSettings {
+                proxy,
+                ..manual("http://user:secret@proxy.test:1", "")
+            };
+
+            let error = settings.validate().expect_err("credentials");
+
+            assert_eq!(error.kind, "usage.invalid_proxy");
+            assert!(!error.message.contains("secret"), "{}", error.message);
+        }
     }
 }

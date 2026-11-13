@@ -126,3 +126,13 @@ async fn announced_body_above_the_limit_is_body_too_large() {
     assert_eq!(error.kind.code(), "transport.body_too_large");
     assert_eq!(error.phase, Some(Phase::Download));
 }
+
+#[tokio::test]
+async fn a_request_can_lower_the_body_limit() {
+    let (base, _received) =
+        raw_server("HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\nhello world").await;
+    let mut req = request("GET", &format!("{base}/"));
+    req.options.max_body_bytes = 5;
+    let error = send(&req).await.expect_err("too large");
+    assert_eq!(error.kind.code(), "transport.body_too_large");
+}

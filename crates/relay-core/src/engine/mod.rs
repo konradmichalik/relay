@@ -41,7 +41,7 @@ mod target;
 
 pub use cookies::CookieJar;
 pub use error::{Phase, TransportError, TransportErrorKind};
-pub use http::HttpEngine;
+pub use http::{HttpEngine, MAX_BODY_BYTES};
 pub use proxy::ProxyConfig;
 pub use redirect::MAX_REDIRECTS;
 
