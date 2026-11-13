@@ -33,6 +33,8 @@ export interface Shown {
   past: { timestampMs: number; environment: string | null } | null;
   /** The spec check of a live response; history does not keep it. */
   schema: SchemaResult | null;
+  /** When the response came, milliseconds since the epoch; `null` when unknown. */
+  at: number | null;
 }
 
 export function shownResponse(
@@ -60,6 +62,7 @@ export function shownResponse(
       bodyTruncated: entry.bodyTruncated,
       past: { timestampMs: entry.timestampMs, environment: entry.environment },
       schema: null,
+      at: entry.timestampMs,
     };
   }
   if (state.kind !== 'done') {
@@ -83,6 +86,7 @@ export function shownResponse(
     bodyTruncated: false,
     past: null,
     schema: result.schema ?? null,
+    at: state.finishedAt ?? null,
   };
 }
 

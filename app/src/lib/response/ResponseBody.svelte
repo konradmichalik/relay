@@ -176,7 +176,8 @@
         aria-controls="{id}-panel"
         tabindex={tab === item.id ? 0 : -1}
         onclick={() => choose(item.id)}
-        onkeydown={(event) => onTabKey(event, index)}>{t(item.label)}</button
+        onkeydown={(event) => onTabKey(event, index)}
+        >{t(item.label)}{#if item.id === 'header' && headers.length > 0}<span class="count" aria-hidden="true">{headers.length}</span>{/if}</button
       >
     {/each}
   </div>
@@ -235,30 +236,46 @@
   .tabs {
     flex: 0 0 var(--bar-height);
     display: flex;
-    align-items: stretch;
+    align-items: center;
     gap: 4px;
     padding: 0 8px;
     border-bottom: 1px solid var(--line);
   }
 
+  /* A segmented control, as on the Signal boards: the selected tab is a raised chip. */
   .tablist {
     display: flex;
-    align-items: stretch;
-    gap: 4px;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-m);
+    background: var(--selection);
   }
 
   [role='tab'] {
-    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 10px;
     border: 0;
+    border-radius: var(--radius-s);
     background: transparent;
     color: var(--muted);
     font-size: var(--text-m);
   }
 
   [role='tab'][aria-selected='true'] {
+    background: var(--content);
     color: var(--ink);
-    font-weight: 500;
-    box-shadow: inset 0 -2px 0 var(--ink);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  .count {
+    color: var(--muted);
+    font-size: var(--text-s);
+    font-weight: 400;
   }
 
   .switcher,

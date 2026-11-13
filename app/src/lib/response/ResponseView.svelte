@@ -1,6 +1,7 @@
 <script lang="ts">
   import { locale, t } from '../i18n';
   import ChecksLine from './ChecksLine.svelte';
+  import ResponseFooter from './ResponseFooter.svelte';
   import SchemaLine from './SchemaLine.svelte';
   import type { BodySource } from '../ipc/contract';
   import { headerValue, suggestedFileName } from './contentType';
@@ -188,7 +189,8 @@
   onInsertCheck={onInsertSchemaCheck}
   onReveal={shown.status !== null ? (pointer) => (reveal = { pointer, seq: (reveal?.seq ?? 0) + 1 }) : undefined}
 />
-<ChecksLine checks={shown.checks} globalsSet={shown.globalsSet} />
+<ChecksLine checks={shown.checks} />
+<ResponseFooter globals={shown.globalsSet} at={shown.at} />
 
 <style>
   .aborted {

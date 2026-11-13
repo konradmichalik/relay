@@ -47,6 +47,8 @@ export type ResponseState =
       bodyUrl: string | null;
       /** Where the body is kept, for saving it; `null` without a response. */
       bodySource: BodySource | null;
+      /** When the request finished, milliseconds since the epoch. */
+      finishedAt?: number;
     }
   | { kind: 'refused'; error: StartError };
 

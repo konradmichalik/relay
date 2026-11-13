@@ -133,6 +133,13 @@ describe('ResponsePanel', () => {
     expect(document.querySelectorAll('.spark span').length).toBe(5);
   });
 
+  it('shows the number of headers on the Header tab without changing the tab name', () => {
+    renderPanel(done({}));
+    const tab = screen.getByRole('tab', { name: 'Header' });
+    expect(tab.querySelector('.count')?.textContent).toBe('1');
+    expect(tab.querySelector('.count')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('renders a JSON response pretty-printed with the JSON view selected', async () => {
     renderPanel(done({ body: '{"token":"abc","n":1}' }));
     expect(screen.getByText('200', { selector: '.figure' })).toBeTruthy();
@@ -179,7 +186,8 @@ describe('ResponsePanel', () => {
     const { unmount } = renderPanel(done({ checks: [passed, passed], globalsSet: ['token'] }));
     const summary = screen.getByRole('button', { name: /2 checks passed/ });
     expect(summary.getAttribute('aria-expanded')).toBe('false');
-    expect(summary.textContent).toContain('sets token');
+    expect(summary.textContent).not.toContain('sets token');
+    expect(document.querySelector('.footer .chip')?.textContent).toBe('token → global');
     await fireEvent.click(summary);
     expect(summary.getAttribute('aria-expanded')).toBe('true');
     unmount();

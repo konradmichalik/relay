@@ -184,7 +184,7 @@ export class RunStore {
         const bodySource = received && runId ? { runId, requestId: result.id } : null;
         const bodyUrl = bodySource ? this.ipc.bodyUrl(bodySource) : null;
         const shown = { method: result.request?.method ?? method, url: result.request?.url ?? url };
-        this.tabs.update(path, { response: { kind: 'done', ...shown, response: received, result, bodyUrl, bodySource } });
+        this.tabs.update(path, { response: { kind: 'done', ...shown, response: received, result, bodyUrl, bodySource, finishedAt: Date.now() } });
         finishedId = result.id;
       } else if (event.type === 'runFinished') {
         this.tabs.update(path, { runId: null });

@@ -10,7 +10,7 @@
     skipped: { glyph: '–', label: 'response.checks.status.skipped' },
   };
 
-  let { checks, globalsSet }: { checks: Check[]; globalsSet: string[] } = $props();
+  let { checks }: { checks: Check[] } = $props();
 
   const failed = $derived(checks.filter((check) => check.status === 'failed').length);
   const passed = $derived(checks.filter((check) => check.status === 'passed').length);
@@ -32,7 +32,7 @@
   );
 </script>
 
-{#if checks.length > 0 || globalsSet.length > 0}
+{#if checks.length > 0}
   <section class="checks" class:failing={failed > 0} aria-label={t('response.checks.label')}>
     <button type="button" class="summary rl-in" aria-expanded={open} aria-controls="{id}-list" onclick={() => (toggled = !open)}>
       {#if checks.length > 0}
@@ -43,9 +43,6 @@
         {/if}
       {/if}
       <span class="text" class:risk={failed > 0}>{summary}</span>
-      {#if globalsSet.length > 0}
-        <span class="globals">· {t('response.checks.globals', { names: globalsSet.join(', ') })}</span>
-      {/if}
       <span class="chevron" class:open><Icon name="chevron-down" size={11} /></span>
     </button>
     {#if open}
@@ -61,9 +58,6 @@
               <span class="message selectable" class:risk={check.status === 'failed'}>{check.message}</span>
             {/if}
           </li>
-        {/each}
-        {#each globalsSet as name (name)}
-          <li class="rl-in global">{t('response.checks.globalSet')} <code>{name}</code></li>
         {/each}
       </ul>
     {/if}
@@ -126,14 +120,6 @@
     font-weight: 600;
   }
 
-  .globals {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-  }
-
   .list {
     display: flex;
     flex-direction: column;
@@ -151,11 +137,6 @@
     flex-direction: column;
     gap: 2px;
     color: var(--ink);
-  }
-
-  .list .global {
-    display: block;
-    color: var(--muted);
   }
 
   .mark {

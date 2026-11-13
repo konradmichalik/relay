@@ -69,7 +69,8 @@ describe('Docs tab', () => {
   it('adds a Docs tab next to Body, Header and Raw after a response', async () => {
     const state = loginResponse();
     renderPanel(state, spec(matched, login));
-    const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
+    // The decorative count of the Header tab is an element, the name is the text node.
+    const tabs = screen.getAllByRole('tab').map((tab) => [...tab.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(''));
     expect(tabs).toEqual(['Body', 'Header', 'Raw', 'Docs']);
     await fireEvent.click(screen.getByRole('tab', { name: 'Docs' }));
     expect(screen.getByRole('tabpanel').textContent).toContain('Exchanges reader credentials');
