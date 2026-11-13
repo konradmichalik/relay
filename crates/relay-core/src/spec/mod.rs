@@ -76,7 +76,7 @@ pub use model::{
 pub use refs::Resolved;
 pub use source::SpecFormat;
 pub use translate::Direction;
-pub use validate::{MAX_DEVIATIONS, SCHEMA_BODY_LIMIT, check_response};
+pub use validate::{MAX_DEVIATIONS, SCHEMA_BODY_LIMIT, check_response, check_response_redacted};
 
 /// A loaded and indexed spec. Immutable; reload the file to pick up changes.
 pub struct Spec {

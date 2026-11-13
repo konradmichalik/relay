@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use super::{EnvError, EnvFiles, PRIVATE_FILE};
-use crate::paths::replace_file;
+use crate::paths::replace_private_file;
 
 /// The private env file a value for `http_path` belongs in: the private file the lookup finds
 /// for it (so the next send reads the value), else one next to the nearest public env file,
@@ -100,7 +100,7 @@ pub fn save_private_value(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| io_error(io::Error::other("not a file name")))?;
-    replace_file(dir, file_name, text.as_bytes())
+    replace_private_file(dir, file_name, text.as_bytes())
         .map(|_| ())
         .map_err(io_error)
 }

@@ -139,15 +139,73 @@ pub(super) fn secret_masker(ctx: &ResolveContext) -> Masker {
 /// values). A handler can copy one into `request.variables` or a global, where the resolver no
 /// longer sees it as secret.
 pub(super) fn secret_values(ctx: &ResolveContext) -> Vec<String> {
-    let render = |value: &Value| match value {
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    };
-    ctx.env
-        .private
-        .values()
-        .map(|var| render(&var.value))
-        .chain(ctx.cli_private_variables.values().cloned())
-        .chain(ctx.once_values.values().cloned())
-        .collect()
+    let mut values = Vec::new();
+    for var in ctx.env.private.values() {
+        collect_secret(&var.value, &mut values);
+    }
+    values.extend(ctx.cli_private_variables.values().cloned());
+    values.extend(ctx.once_values.values().cloned());
+    values
+}
+
+/// The value as a handler can print it, and for an object or array every value inside it as
+/// well: `request.environment.get("credentials").token` is a string of its own.
+fn collect_secret(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Array(_) | Value::Object(_) => {
+            out.push(value.to_string());
+            collect_strings(value, out);
+        }
+        other => out.push(other.to_string()),
+    }
+}
+
+/// Only the strings inside a container: a number or a flag in there would mask every `true` and
+/// `12345` in the output.
+fn collect_strings(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Array(items) => {
+            for item in items {
+                collect_strings(item, out);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values() {
+                collect_strings(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::collect_secret;
+
+    #[test]
+    fn only_strings_inside_a_container_become_needles() {
+        let value = json!({"port": 12345, "debug": true, "none": null, "token": "s3cr3t-nested", "list": ["alpha-secret", 7]});
+        let mut needles = Vec::new();
+
+        collect_secret(&value, &mut needles);
+
+        for secret in ["s3cr3t-nested", "alpha-secret"] {
+            assert!(needles.contains(&secret.to_owned()), "{secret}");
+        }
+        // A number or a flag inside the object would mask every `true` and `12345` in the output.
+        for plain in ["12345", "true", "null", "7"] {
+            assert!(!needles.contains(&plain.to_owned()), "{plain}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_is_not_a_container_is_kept_as_it_prints() {
+        let mut needles = Vec::new();
+        collect_secret(&json!(482_913), &mut needles);
+        assert_eq!(needles, ["482913"]);
+    }
 }

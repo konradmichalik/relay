@@ -169,6 +169,29 @@ fn non_json_bodies_are_checked_by_content_type_only() {
 }
 
 #[test]
+fn a_json_body_under_a_wildcard_media_type_is_validated() {
+    for media_type in ["'*/*'", "'application/*'"] {
+        let spec = inline(&format!(
+            "openapi: 3.1.0\ninfo: {{title: t, version: '1'}}\npaths:\n  /me:\n    get:\n      responses:\n        '200':\n          description: ok\n          content:\n            {media_type}:\n              schema: {{type: object, required: [id]}}\n"
+        ));
+
+        let invalid = check(&spec, "GET", "/me", 200, "{}");
+        let valid = check(&spec, "GET", "/me", 200, r#"{"id":"b-1"}"#);
+
+        assert_eq!(
+            invalid.outcome,
+            SchemaOutcome::Deviates,
+            "{media_type}: {invalid:?}"
+        );
+        assert_eq!(
+            valid.outcome,
+            SchemaOutcome::Matches,
+            "{media_type}: {valid:?}"
+        );
+    }
+}
+
+#[test]
 fn a_body_that_is_not_json_is_a_deviation() {
     let spec = fixture("bookshelf/openapi.yaml");
     let result = check(&spec, "GET", BOOK_URL, 200, "{\"id\": ");

@@ -39,6 +39,30 @@ pub fn check_response(
     content_type: Option<&str>,
     body: &[u8],
 ) -> SchemaCheck {
+    check_response_redacted(
+        spec,
+        method,
+        url,
+        status,
+        content_type,
+        body,
+        &str::to_owned,
+    )
+}
+
+/// [`check_response`] for output that leaves the process: `redact` runs on every value taken
+/// from the body before it is shortened for a deviation, so a secret the body echoes never
+/// shows as a cut prefix.
+#[must_use]
+pub fn check_response_redacted(
+    spec: &Spec,
+    method: &str,
+    url: &str,
+    status: u16,
+    content_type: Option<&str>,
+    body: &[u8],
+    redact: &dyn Fn(&str) -> String,
+) -> SchemaCheck {
     let operation = match spec.match_request(method, url) {
         SpecMatch::Matched(found) => &spec.operations[found.operation],
         SpecMatch::Ambiguous { .. } => return SchemaCheck::new(SchemaOutcome::Ambiguous),
@@ -74,10 +98,16 @@ pub fn check_response(
         schema_name: media.schema.as_ref().and_then(|s| schema_name(spec, s)),
         ..base
     };
+    // A wildcard entry (`*/*`, `application/*`) says nothing about the body, the received type does.
+    let json = if essence(&media.media_type).ends_with('*') {
+        received.as_deref().is_some_and(is_json)
+    } else {
+        is_json(&media.media_type)
+    };
     match &media.schema {
-        Some(schema) if is_json(&media.media_type) => validate_body(spec, schema, body, base),
+        Some(schema) if json => validate_body(spec, schema, body, base, redact),
         // Other media types are checked by content type only, which passed.
-        _ if !is_json(&media.media_type) => base,
+        _ if !json => base,
         None | Some(_) => SchemaCheck {
             outcome: SchemaOutcome::NoSchema,
             ..base
@@ -177,7 +207,13 @@ fn schema_name(spec: &Spec, schema: &Schema) -> Option<String> {
     (!name.is_empty()).then(|| format!("{name}[]"))
 }
 
-fn validate_body(spec: &Spec, schema: &Schema, body: &[u8], base: SchemaCheck) -> SchemaCheck {
+fn validate_body(
+    spec: &Spec,
+    schema: &Schema,
+    body: &[u8],
+    base: SchemaCheck,
+    redact: &dyn Fn(&str) -> String,
+) -> SchemaCheck {
     if body.len() > SCHEMA_BODY_LIMIT {
         return SchemaCheck {
             outcome: SchemaOutcome::Skipped,
@@ -204,7 +240,7 @@ fn validate_body(spec: &Spec, schema: &Schema, body: &[u8], base: SchemaCheck) -
             };
         }
     };
-    match validate(spec, schema, &instance, Direction::Response) {
+    match validate(spec, schema, &instance, Direction::Response, redact) {
         Ok(found) => with_deviations(base, found),
         Err(note) => SchemaCheck {
             outcome: SchemaOutcome::Skipped,
@@ -243,6 +279,7 @@ pub(crate) fn validate(
     schema: &Schema,
     instance: &Value,
     direction: Direction,
+    redact: &dyn Fn(&str) -> String,
 ) -> Result<Found, String> {
     let entry = spec
         .validators
@@ -251,7 +288,7 @@ pub(crate) fn validate(
     let deviations: Vec<Deviation> = compiled
         .validator
         .iter_errors(instance)
-        .map(|error| deviation(&error, &compiled.schema, instance))
+        .map(|error| deviation(&error, &compiled.schema, instance, redact))
         .collect();
     let mut deviations = unique(deviations);
     let more = deviations.len().saturating_sub(MAX_DEVIATIONS);
@@ -288,7 +325,12 @@ fn compile(spec: &Spec, schema: &Schema, direction: Direction) -> Result<Compile
     })
 }
 
-fn deviation(error: &ValidationError<'_>, schema: &Value, instance: &Value) -> Deviation {
+fn deviation(
+    error: &ValidationError<'_>,
+    schema: &Value,
+    instance: &Value,
+    redact: &dyn Fn(&str) -> String,
+) -> Deviation {
     let pointer = error.instance_path().as_str().to_owned();
     let value = instance.pointer(&pointer).unwrap_or(&Value::Null);
     let keyword = error.kind().keyword().to_owned();
@@ -315,16 +357,16 @@ fn deviation(error: &ValidationError<'_>, schema: &Value, instance: &Value) -> D
         ValidationErrorKind::Type { .. } => (
             pointer,
             holder.map_or_else(|| "another type".to_owned(), describe),
-            actual(value),
+            actual(value, redact),
         ),
-        ValidationErrorKind::Enum { options } => (pointer, one_of(options), actual(value)),
+        ValidationErrorKind::Enum { options } => (pointer, one_of(options), actual(value, redact)),
         ValidationErrorKind::Constant { expected_value } => {
-            (pointer, compact(expected_value), actual(value))
+            (pointer, compact(expected_value), actual(value, redact))
         }
         ValidationErrorKind::Format { format } => {
-            (pointer, format!("format {format}"), actual(value))
+            (pointer, format!("format {format}"), actual(value, redact))
         }
-        _ => (pointer, error.to_string(), actual(value)),
+        _ => (pointer, redact(&error.to_string()), actual(value, redact)),
     };
     Deviation {
         path: display_path(instance, &pointer),

@@ -262,7 +262,7 @@ async fn send<E: Engine>(
         .logs
         .extend(script_logs(ScriptPhase::Response, outcome.logs));
     if let Some(spec) = file.spec {
-        let check = schema::check(spec, &sent, &response);
+        let check = schema::check(spec, &sent, &response, masker);
         result
             .checks
             .extend(schema::strict_failure(&check, file.spec_strict));
@@ -277,7 +277,11 @@ async fn send<E: Engine>(
 }
 
 /// Adds the `client.global.headers` the request does not set itself (any case), after its own.
-fn with_global_headers(request: &ResolvedRequest, global: &[(String, String)]) -> ResolvedRequest {
+#[must_use]
+pub fn with_global_headers(
+    request: &ResolvedRequest,
+    global: &[(String, String)],
+) -> ResolvedRequest {
     let own = |name: &str| {
         request
             .headers

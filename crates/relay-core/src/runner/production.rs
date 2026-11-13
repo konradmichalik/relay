@@ -11,8 +11,9 @@
 /// The pattern used when none is configured.
 pub const DEFAULT_PRODUCTION_PATTERN: &str = "prod|production|live";
 
-/// Methods that change state on the server and need confirmation in production.
-pub const WRITING_METHODS: &[&str] = &["POST", "PUT", "PATCH", "DELETE"];
+/// Methods that do not change state (RFC 9110 §9.2.1). Every other method, a custom or `WebDAV`
+/// verb included, needs confirmation in production.
+const SAFE_METHODS: &[&str] = &["GET", "HEAD", "OPTIONS", "TRACE"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductionPattern {
@@ -59,9 +60,9 @@ fn contains_word(name: &str, word: &str) -> bool {
 
 #[must_use]
 pub fn is_writing(method: &str) -> bool {
-    WRITING_METHODS
+    !SAFE_METHODS
         .iter()
-        .any(|writing| method.eq_ignore_ascii_case(writing))
+        .any(|safe| method.eq_ignore_ascii_case(safe))
 }
 
 #[cfg(test)]
@@ -117,7 +118,16 @@ mod tests {
         assert!(is_writing("post"));
         assert!(is_writing("DELETE"));
         assert!(!is_writing("GET"));
+        assert!(!is_writing("get"));
         assert!(!is_writing("HEAD"));
         assert!(!is_writing("OPTIONS"));
+        assert!(!is_writing("TRACE"));
+    }
+
+    #[test]
+    fn every_method_that_is_not_known_to_be_safe_is_writing() {
+        for method in ["PURGE", "MOVE", "COPY", "MKCOL", "LOCK", "PROPPATCH", "FOO"] {
+            assert!(is_writing(method), "{method}");
+        }
     }
 }

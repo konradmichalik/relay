@@ -341,3 +341,42 @@ fn entries_stored_before_redirects_and_error_details_still_load() {
         serde_json::json!({"kind": "transport.refused", "message": "refused"})
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn history_files_are_readable_by_their_owner_only() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let store = HistoryStore::new(temp.path());
+
+    store
+        .append("catalog.http#List", &record("http://h/a", b"{}"))
+        .expect("append");
+
+    let mut files = 0;
+    for entry in walk(temp.path()) {
+        let mode = std::fs::metadata(&entry)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "{}", entry.display());
+        files += 1;
+    }
+    assert!(files >= 2, "a body and an index, got {files}");
+}
+
+#[cfg(unix)]
+fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("dir") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}

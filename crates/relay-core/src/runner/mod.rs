@@ -40,13 +40,13 @@ pub use cancel::CancelToken;
 pub use capture::{Capture, LOG_BODY_LIMIT};
 pub use error::{RunError, writing_summary};
 pub use events::{EventSink, PlannedRequest, ReceivedResponse, RunEvent};
-pub use execute::Session as RunSession;
+pub use execute::{Session as RunSession, with_global_headers};
 pub use explain::{
     OverviewEntry, RequestTarget, explain_variable, list_variables, request_targets,
     reveal_variable, variable_overview,
 };
 pub use files::{collect_http_files, trust_root};
-pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, WRITING_METHODS, is_writing};
+pub use production::{DEFAULT_PRODUCTION_PATTERN, ProductionPattern, is_writing};
 pub use select::{SelectError, Selector, select};
 pub use trust::{TrustNeeds, trust_needs};
 
@@ -141,7 +141,8 @@ impl RunOptions {
 }
 
 /// Runs the pre-request handlers of `request` with no globals from earlier requests and returns
-/// the context to resolve it with, for a single send outside a run (`relay send`).
+/// the context to resolve it with and the `client.global.headers` they set (add them to the
+/// resolved request with [`with_global_headers`]), for a single send outside a run (`relay send`).
 ///
 /// # Errors
 ///
@@ -151,7 +152,7 @@ pub fn apply_pre_request(
     request: &Request,
     ctx: &ResolveContext,
     workspace_root: &Path,
-) -> Result<ResolveContext, crate::report::ResultError> {
+) -> Result<(ResolveContext, Vec<(String, String)>), crate::report::ResultError> {
     let mut globals = BTreeMap::new();
     let mut global_headers = Vec::new();
     let environment = execute::environment_values(&ctx.env);
@@ -162,13 +163,15 @@ pub fn apply_pre_request(
         // `relay send` shows the request and the response only.
         logs: &mut Vec::new(),
     };
-    pre_request::apply(parsed, request, ctx, workspace_root, &mut shared).map_err(|error| {
-        let masker = pre_request::secret_masker(ctx);
-        crate::report::ResultError {
-            message: masker.apply(&error.message),
-            ..error
-        }
-    })
+    let ctx =
+        pre_request::apply(parsed, request, ctx, workspace_root, &mut shared).map_err(|error| {
+            let masker = pre_request::secret_masker(ctx);
+            crate::report::ResultError {
+                message: masker.apply(&error.message),
+                ..error
+            }
+        })?;
+    Ok((ctx, global_headers))
 }
 
 /// Files read, parsed and given their context; nothing has been sent yet.

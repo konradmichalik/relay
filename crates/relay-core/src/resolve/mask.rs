@@ -7,6 +7,8 @@
 //! left alone, because replacing them would also hit unrelated text; such a
 //! value stays visible.
 
+use std::fmt::Write as _;
+
 use super::url::{decode, form_encode, non_ascii_escaped};
 
 /// Text that replaces a private value.
@@ -48,16 +50,42 @@ fn long_enough(text: &str) -> bool {
     text.chars().count() >= MIN_LEN
 }
 
-/// The value as written and as it can appear in a sent URL.
-fn forms(value: &str) -> [String; 5] {
+/// The value as written, as it can appear in a sent URL and as a JSON body echoes it.
+fn forms(value: &str) -> Vec<String> {
     let escaped = non_ascii_escaped(value);
-    [
+    let (json, json_ascii) = json_forms(value);
+    vec![
         value.to_owned(),
         escaped.replace(' ', "%20"),
         escaped,
         form_encode(value),
         form_encode(&decode(value)),
+        json,
+        json_ascii,
     ]
+}
+
+/// The value inside a JSON string: with quotes, backslashes and control characters escaped, and
+/// again with every non-ASCII character as `\uXXXX`, which is what many servers print.
+fn json_forms(value: &str) -> (String, String) {
+    let quoted = serde_json::to_string(value).unwrap_or_default();
+    let json = quoted
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or_default()
+        .to_owned();
+    let mut ascii = String::with_capacity(json.len());
+    for character in json.chars() {
+        if character.is_ascii() {
+            ascii.push(character);
+        } else {
+            let mut units = [0u16; 2];
+            for unit in character.encode_utf16(&mut units) {
+                let _ = write!(ascii, "\\u{unit:04x}");
+            }
+        }
+    }
+    (json, ascii)
 }
 
 #[cfg(test)]
@@ -88,6 +116,16 @@ mod tests {
     fn replaces_decoded_query_form() {
         assert_eq!(masker(&["ab%2Fcd"]).apply("?q=ab%2Fcd"), "?q=***");
         assert_eq!(masker(&["ab%41cd"]).apply("?q=abAcd"), "?q=***");
+    }
+
+    #[test]
+    fn replaces_the_forms_a_json_body_echoes_it_in() {
+        let m = masker(&["pa\"ss\\word", "grüße-geheim"]);
+        assert_eq!(m.apply(r#"{"echo":"pa\"ss\\word"}"#), r#"{"echo":"***"}"#);
+        assert_eq!(
+            m.apply(r#"{"echo":"gr\u00fc\u00dfe-geheim"}"#),
+            r#"{"echo":"***"}"#
+        );
     }
 
     #[test]

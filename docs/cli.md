@@ -350,7 +350,7 @@ Redirects are followed unless the request has `# @no-redirect`, up to 10 per req
 
 ## Response redirects `>>` and `>>!`
 
-`>> out.json` writes the response body to the first free name (`out.json`, `out-1.json`, …); `>>! out.json` overwrites. Every response is written, errors included. Paths are trust-checked before sending and never written through a symlink. `{{$projectRoot}}` is the workspace root and `{{$historyFolder}}` is `<workspace root>/.idea/httpRequests`. A failed write is `resolve.unwritable_file`; the response is still reported.
+`>> out.json` writes the response body to the first free name (`out.json`, `out-1.json`, …); `>>! out.json` overwrites. Every response is written, errors included. Paths are trust-checked before sending and never written through a symlink. `{{$projectRoot}}` is the workspace root and `{{$historyFolder}}` is `<workspace root>/.idea/httpRequests`. A response is never written to a hidden file or folder below the workspace root (`.git`, `.vscode`, `.github`, `.husky`, `.gitlab-ci.yml`, `.envrc`, `.idea` and the like), nor to `package.json`, `composer.json`, `Makefile` or `justfile`, with or without `--allow-outside-workspace`: a git client, an editor, a CI runner or a package manager runs what is in them. The one exception is `.idea/httpRequests`, the history folder. `..` is resolved as written, and the target is refused with `resolve.unwritable_file` before the request is sent. A failed write is `resolve.unwritable_file`; the response is still reported.
 
 ## Proxy
 

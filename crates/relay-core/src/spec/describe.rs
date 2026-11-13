@@ -41,7 +41,9 @@ fn describe_depth(schema: &Value, depth: usize) -> String {
 }
 
 /// The JSON type of a value plus a short preview: `string "admin"`, `integer 42`, `object`.
-pub(crate) fn actual(value: &Value) -> String {
+/// `redact` runs on a string before it is cut, so a secret that straddles the cut is not left
+/// as a prefix nobody can match any more.
+pub(crate) fn actual(value: &Value, redact: &dyn Fn(&str) -> String) -> String {
     match value {
         Value::Null => "null".to_owned(),
         Value::Bool(flag) => format!("boolean {flag}"),
@@ -49,7 +51,7 @@ pub(crate) fn actual(value: &Value) -> String {
         Value::Number(number) => format!("number {number}"),
         Value::String(text) => format!(
             "string {}",
-            shorten(&Value::String(text.clone()).to_string())
+            shorten(&Value::String(redact(text)).to_string())
         ),
         Value::Array(items) => format!("array of {}", items.len()),
         Value::Object(_) => "object".to_owned(),
@@ -119,7 +121,7 @@ mod tests {
     fn long_strings_are_cut() {
         let long = "x".repeat(60);
         assert_eq!(
-            actual(&json!(long)).chars().count(),
+            actual(&json!(long), &str::to_owned).chars().count(),
             "string ".len() + PREVIEW + 1
         );
     }

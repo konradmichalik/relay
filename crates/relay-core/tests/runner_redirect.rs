@@ -154,6 +154,55 @@ async fn targets_outside_the_workspace_are_refused() {
 }
 
 #[tokio::test]
+async fn folders_other_tools_run_files_from_are_refused_before_sending() {
+    for target in [
+        ".git/config",
+        ".GIT/config",
+        "sub/.git/config",
+        ".vscode/tasks.json",
+        ".github/workflows/ci.yml",
+        ".idea/workspace.xml",
+        "docs/../.git/config",
+        "out/.idea/httpRequests/../workspace.xml",
+        ".idea/httpRequests/new/../../workspace.xml",
+        ".husky/pre-commit",
+        ".gitlab-ci.yml",
+        ".claude/settings.json",
+        ".envrc",
+        "sub/.devcontainer/devcontainer.json",
+        "package.json",
+        "Composer.json",
+        "docs/Makefile",
+    ] {
+        let temp = workspace();
+        let marker = temp.path().join(".git/config");
+        std::fs::write(&marker, "original").expect("config");
+        for arrow in [">>", ">>!"] {
+            let http = format!("{BODY}{arrow} {target}\n");
+
+            let summary = run_in(temp.path(), &http, |options| {
+                options.allow_outside_workspace = true;
+            })
+            .await;
+
+            assert_eq!(
+                error_kind(&summary, 0),
+                Some("resolve.unwritable_file"),
+                "{arrow} {target}"
+            );
+            assert!(
+                summary.results[0].response.is_none(),
+                "checked before sending: {arrow} {target}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&marker).expect("config"),
+                "original"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn outside_targets_are_written_with_the_flag() {
     let temp = workspace();
     let inner = temp.path().join("inner");

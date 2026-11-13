@@ -177,3 +177,39 @@ async fn junit_lists_advisory_findings_in_system_out_and_strict_ones_as_failures
         "{strict}"
     );
 }
+
+#[tokio::test]
+async fn a_private_value_the_body_echoes_is_masked_before_the_preview_is_cut() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let secret = format!("s3cr3t-{}", "k".repeat(60));
+    let private = write(
+        temp.path(),
+        "http-client.private.env.json",
+        &format!(r#"{{"local": {{"secret": "{secret}"}}}}"#),
+    );
+    let body =
+        "%7B%22id%22%3A%22b-1%22%2C%22title%22%3A%22Dune%22%2C%22genres%22%3A%22{{secret}}%22%7D";
+    let http = write(
+        temp.path(),
+        "api.http",
+        &format!("### Book\nGET {{{{host}}}}/catalog/books/b-1?__status=200&__body={body}\n"),
+    );
+    let mut options = support::options(temp.path(), &host);
+    options.private_env_file = Some(private);
+    options.spec = Some(bookshelf());
+
+    let summary = run(options, &[http]).await.expect("run");
+
+    let schema = summary.results[0].schema.as_ref().expect("schema check");
+    assert_eq!(schema.outcome, SchemaOutcome::Deviates);
+    let message = schema.deviations[0].message();
+    assert!(
+        message.starts_with("genres: expected array<Genre>, got string"),
+        "{message}"
+    );
+    let json = to_json(&summary).to_string();
+    for part in ["s3cr3t", "kkkkkkkk"] {
+        assert!(!json.contains(part), "{part} leaked: {json}");
+    }
+}

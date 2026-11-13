@@ -17,6 +17,7 @@ use relay_core::engine::{Engine, HttpEngine};
 use relay_core::resolve::{Resolved, resolve};
 use relay_core::runner::{
     DEFAULT_PRODUCTION_PATTERN, ProductionPattern, Selector, apply_pre_request, is_writing, select,
+    with_global_headers,
 };
 use relay_core::syntax::{ParsedFile, Request, RequestStatus, parse_file};
 use relay_core::{Response, Severity, curl};
@@ -72,12 +73,12 @@ pub fn execute(args: &SendArgs) -> u8 {
         Ok(request) => request,
         Err(error) => return fail(error.kind, &format!("{display}: {}", error.message)),
     };
-    let resolved = match resolve_request(args, &parsed, request, &display) {
+    let (resolved, handler_headers) = match resolve_request(args, &parsed, request, &display) {
         Ok(resolved) => resolved,
         Err(code) => return code,
     };
     if args.as_curl {
-        return print_curl(&resolved);
+        return print_curl(&resolved, handler_headers);
     }
     let method = &resolved.request.method;
     let writing = if is_writing(method) {
@@ -126,7 +127,7 @@ fn resolve_request(
     parsed: &ParsedFile,
     request: &Request,
     display: &str,
-) -> Result<Resolved, u8> {
+) -> Result<(Resolved, bool), u8> {
     let mut ctx = args
         .env
         .context(&parsed.path)
@@ -147,14 +148,17 @@ fn resolve_request(
         return Err(3);
     }
     let root = ctx.trust.workspace_root.clone();
-    let ctx = apply_pre_request(parsed, request, &ctx, &root)
+    let (ctx, global_headers) = apply_pre_request(parsed, request, &ctx, &root)
         .map_err(|error| fail(&error.kind, &error.message))?;
     match resolve(parsed, request, &ctx) {
-        Ok(resolved) => {
+        Ok(mut resolved) => {
+            let before = resolved.request.headers.len();
+            resolved.request = with_global_headers(&resolved.request, &global_headers);
+            let handler_headers = resolved.request.headers.len() > before;
             for warning in &resolved.warnings {
                 eprintln!("{}", format_diagnostic(display, warning));
             }
-            Ok(resolved)
+            Ok((resolved, handler_headers))
         }
         Err(diagnostics) => {
             for diagnostic in &diagnostics {
@@ -165,10 +169,15 @@ fn resolve_request(
     }
 }
 
-fn print_curl(resolved: &Resolved) -> u8 {
+fn print_curl(resolved: &Resolved, handler_headers: bool) -> u8 {
     if resolved.variables.iter().any(|v| v.source.is_secret()) {
         eprintln!(
             "relay: note: the command contains secret values (private env, -P or $env.*); do not share it"
+        );
+    }
+    if handler_headers {
+        eprintln!(
+            "relay: note: the command contains headers a pre-request handler set, which can be secret values; do not share it"
         );
     }
     write_stdout(curl::to_curl(&resolved.request).as_bytes());

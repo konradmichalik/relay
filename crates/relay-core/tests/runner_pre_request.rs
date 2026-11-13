@@ -263,6 +263,33 @@ async fn response_handlers_read_the_request_variables_of_their_request() {
 }
 
 #[tokio::test]
+async fn a_nested_private_value_a_handler_logs_is_masked() {
+    let host = start_echo().await;
+    let temp = tempfile::tempdir().expect("tempdir");
+    let private = write(
+        temp.path(),
+        "http-client.private.env.json",
+        r#"{"local": {"credentials": {"token": "s3cr3t-nested-value"}}}"#,
+    );
+    let http = write(
+        temp.path(),
+        "nested.http",
+        "### Nested\n< {%\n  console.log(\"token\", request.environment.get(\"credentials\").token);\n%}\nGET {{host}}/nested\n",
+    );
+    let mut options = options(temp.path(), &host);
+    options.private_env_file = Some(private);
+
+    let summary = run(options, &[http]).await.expect("run");
+
+    let logs: Vec<&str> = summary.results[0]
+        .logs
+        .iter()
+        .map(|log| log.message.as_str())
+        .collect();
+    assert_eq!(logs, ["token ***"]);
+}
+
+#[tokio::test]
 async fn handler_logs_are_kept_in_order_and_masked() {
     let host = start_echo().await;
     let temp = tempfile::tempdir().expect("tempdir");

@@ -207,7 +207,7 @@ fn body_hints(spec: &Spec, operation: &Operation, resolved: &ResolvedRequest) ->
     let Some(schema) = schema else {
         return Vec::new();
     };
-    validate(spec, schema, &instance, Direction::Request)
+    validate(spec, schema, &instance, Direction::Request, &str::to_owned)
         .map(|found| {
             found
                 .deviations

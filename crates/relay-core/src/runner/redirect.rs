@@ -74,6 +74,11 @@ pub(super) fn write(target: &Target, body: &[u8]) -> Result<PathBuf, ResultError
     // Checked again on the real folder, in case a symlink appeared since the plan.
     check_inside(target)?;
     let dir = target.dir.canonicalize().map_err(failed)?;
+    // And once more on the folder the file is renamed into: a link swapped in after the check
+    // above must not lead into a folder that is refused.
+    if let Some(part) = run_from_folder(&dir.join(&target.name), &target.root) {
+        return Err(run_from_error(&target.shown, part));
+    }
     let temp = temp_path(&dir, &target.name.to_string_lossy());
     write_new(&temp, body)
         .and_then(|()| {
@@ -150,15 +155,19 @@ fn predefined(text: &str, root: &Path) -> String {
 /// The nearest existing ancestor of the folder must resolve inside the root, and the part that
 /// does not exist yet must not climb out with `..`.
 fn check_inside(target: &Target) -> Result<(), ResultError> {
-    if target.allow_outside {
-        return Ok(());
-    }
     let existing = target
         .dir
         .ancestors()
         .find(|dir| dir.exists())
         .unwrap_or(&target.dir);
     let missing = target.dir.strip_prefix(existing).unwrap_or(Path::new(""));
+    let full = canonical_or_same(existing).join(missing).join(&target.name);
+    if let Some(folder) = run_from_folder(&full, &target.root) {
+        return Err(run_from_error(&target.shown, folder));
+    }
+    if target.allow_outside {
+        return Ok(());
+    }
     let climbs = missing
         .components()
         .any(|c| !matches!(c, Component::Normal(_)));
@@ -179,6 +188,43 @@ fn check_inside(target: &Target) -> Result<(), ResultError> {
     }
 }
 
+/// What below `root` other tools run: a git client, an editor, a CI runner or a package manager
+/// executes what is in a hidden folder or file (`.git/config`, `.husky/*`, `.gitlab-ci.yml`,
+/// `.envrc`, `.devcontainer`) or in a build file. A response written there would run the next
+/// time anyone opens or builds the project. Only `.idea/httpRequests`, the history folder, is
+/// open. Names match without regard to case, because the default macOS and Windows file systems
+/// do. Returns the part that is refused.
+fn run_from_folder<'a>(path: &'a Path, root: &Path) -> Option<&'a str> {
+    const BUILD_FILES: [&str; 4] = ["package.json", "composer.json", "makefile", "justfile"];
+    // `..` is resolved here as written: a part of the path that does not exist yet is not
+    // canonicalized, so `.idea/httpRequests/../workspace.xml` would pass for the history folder.
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.strip_prefix(root).ok()?.components() {
+        match part {
+            Component::Normal(name) => parts.push(name.to_str()?),
+            Component::ParentDir => {
+                parts.pop();
+            }
+            _ => {}
+        }
+    }
+    let last = parts.len().checked_sub(1);
+    for (index, part) in parts.iter().enumerate() {
+        let history = part.eq_ignore_ascii_case(".idea")
+            && parts
+                .get(index + 1)
+                .is_some_and(|next| next.eq_ignore_ascii_case("httpRequests"));
+        let build_file = Some(index) == last
+            && BUILD_FILES
+                .iter()
+                .any(|name| part.eq_ignore_ascii_case(name));
+        if (part.starts_with('.') && !history) || build_file {
+            return Some(part);
+        }
+    }
+    None
+}
+
 /// `name`, else `stem-1.ext`, `stem-2.ext`, …; a symlink counts as taken.
 fn free_name(dir: &Path, name: &OsString) -> PathBuf {
     let taken = |path: &Path| std::fs::symlink_metadata(path).is_ok();
@@ -197,6 +243,13 @@ fn free_name(dir: &Path, name: &OsString) -> PathBuf {
         .map(|n| dir.join(format!("{stem}-{n}{}", ext.as_deref().unwrap_or(""))))
         .find(|path| !taken(path))
         .unwrap_or(first)
+}
+
+fn run_from_error(shown: &str, part: &str) -> ResultError {
+    unwritable(
+        shown,
+        &format!("`{part}` is read and run by other tools, a response is never written there"),
+    )
 }
 
 fn unwritable(shown: &str, reason: &str) -> ResultError {

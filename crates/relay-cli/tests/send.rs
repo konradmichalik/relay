@@ -292,3 +292,31 @@ fn files_of_other_tools_get_one_dialect_line_on_stderr() {
     );
     assert!(!String::from_utf8_lossy(&out.stdout).contains("looks like"));
 }
+
+#[test]
+fn global_headers_set_by_a_pre_request_handler_are_sent_and_exported() {
+    let ws = Workspace::new(
+        "### Ping\n< {%\n  client.global.headers.set(\"X-Pre\", \"from-handler\");\n  client.global.headers.set(\"X-Own\", \"global\");\n%}\nGET {{host}}/ping\nX-Own: request\n",
+    );
+
+    let sent = ws.relay(&["send", "api.http", "--env", "local", "--raw"]);
+    let curl = ws.relay(&["send", "api.http", "--env", "local", "--as-curl"]);
+
+    assert_eq!(sent.status.code(), Some(0), "{}", stderr(&sent));
+    let headers = &echo(&sent)["headers"];
+    assert_eq!(headers["x-pre"], serde_json::json!(["from-handler"]));
+    assert_eq!(
+        headers["x-own"],
+        serde_json::json!(["request"]),
+        "the request's own header wins"
+    );
+    let command = stdout(&curl);
+    assert!(command.contains("-H 'X-Pre: from-handler'"), "{command}");
+    assert!(!command.contains("X-Own: global"), "{command}");
+    // The handler may have computed a secret: the command comes with the warning, as for private values.
+    assert!(
+        stderr(&curl).contains("headers a pre-request handler set"),
+        "{}",
+        stderr(&curl)
+    );
+}

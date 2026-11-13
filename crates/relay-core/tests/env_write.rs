@@ -126,3 +126,43 @@ fn error_messages_never_contain_the_value() {
         assert!(!error.to_string().contains("hidden-value-1"), "{error}");
     }
 }
+
+#[cfg(unix)]
+mod modes {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::*;
+
+    fn mode(path: &Path) -> u32 {
+        std::fs::metadata(path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777
+    }
+
+    #[test]
+    fn a_new_private_file_is_readable_by_its_owner_only() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let file = temp.path().join("http-client.private.env.json");
+
+        save_private_value(&file, "local", "token", "hidden-value-1").expect("save");
+
+        assert_eq!(mode(&file), 0o600);
+    }
+
+    #[test]
+    fn saving_keeps_the_mode_the_user_gave_the_file() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let file = temp.path().join("http-client.private.env.json");
+        write(&file, "{}");
+        for chosen in [0o600, 0o640] {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(chosen))
+                .expect("chmod");
+
+            save_private_value(&file, "local", "token", "hidden-value-1").expect("save");
+
+            assert_eq!(mode(&file), chosen);
+        }
+    }
+}

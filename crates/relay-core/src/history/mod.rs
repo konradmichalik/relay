@@ -20,7 +20,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::paths::replace_file;
+use crate::paths::replace_private_file;
 
 pub use record::{Entry, Listed, Record, Recorder, StoredError, StoredResponse};
 
@@ -77,7 +77,7 @@ impl HistoryStore {
         std::fs::create_dir_all(&dir)?;
         let (body, truncated) = cut(&record.body, self.body_limit);
         let entry = Entry::new(uuid::Uuid::new_v4().to_string(), record, truncated);
-        replace_file(&dir, &body_name(&entry.id), body)?;
+        replace_private_file(&dir, &body_name(&entry.id), body)?;
         // An unreadable index is replaced: history is a convenience, not a record to repair.
         let mut entries = read_index(&dir, key).unwrap_or_default();
         entries.insert(0, entry);
@@ -185,7 +185,7 @@ fn write_index(dir: &Path, key: &str, entries: Vec<Entry>) -> io::Result<()> {
         entries,
     };
     let json = serde_json::to_vec(&index).map_err(io::Error::other)?;
-    replace_file(dir, INDEX, &json).map(|_| ())
+    replace_private_file(dir, INDEX, &json).map(|_| ())
 }
 
 /// At most `limit` bytes; a UTF-8 body is cut before a split character so it stays text.
