@@ -21,6 +21,11 @@ export function baseOf(text: string): string {
   return '';
 }
 
+/** A blank request for "New request": the base URL the file already uses, else a placeholder host. */
+export function blankRequestText(base: string): string {
+  return `### New request\nGET ${base || 'https://example.com'}/\n`;
+}
+
 export function requestText(docs: OperationDocs, base: string): string {
   const query = docs.parameters
     .filter((parameter) => parameter.in === 'query' && parameter.required)

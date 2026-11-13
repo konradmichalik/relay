@@ -6,6 +6,7 @@
   import EnvSpecGroup from './EnvSpecGroup.svelte';
   import SpecCoverage from './SpecCoverage.svelte';
   import Icon from '../icons/Icon.svelte';
+  import { shortcutLabel } from '../state/keys';
   import { tooltip } from '../ui/tooltip';
   import AppMark from './AppMark.svelte';
 
@@ -122,6 +123,11 @@
       onOpenSpecs={() => void app.settings.show('workspace')}
     />
     <SpecCoverage coverage={app.specs.coverage} onCreate={(endpoint) => void app.createRequest(endpoint)} />
+    <button type="button" class="new" onclick={() => app.newRequest()}>
+      <Icon name="plus" size={14} />
+      <span class="text">{t('sidebar.newRequest')}</span>
+      <kbd>{shortcutLabel('file.newRequest')}</kbd>
+    </button>
   {/if}
 </nav>
 
@@ -226,6 +232,37 @@
 
   p {
     margin: 0;
+  }
+
+  /* A dashed slot at the foot of the sidebar, as on the Signal boards. */
+  .new {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px;
+    padding: 0 10px;
+    height: var(--control-height);
+    border: 1px dashed var(--line);
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--text-m);
+    text-align: left;
+  }
+
+  .new:hover {
+    background: var(--selection);
+  }
+
+  .new .text {
+    flex: 1;
+  }
+
+  .new kbd {
+    color: var(--muted);
+    font-family: inherit;
+    font-size: var(--text-s);
   }
 
   .open {

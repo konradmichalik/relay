@@ -2,7 +2,7 @@
 import { dispatch, registerCommand, setCommandGate, type CommandId } from '../commands';
 import { t } from '../i18n';
 import type { ExternalLink, Ipc, SpecEndpoint, VariableInfo, WorkspaceEvent } from '../ipc/contract';
-import { baseOf, requestText } from '../spec/requestText';
+import { baseOf, blankRequestText, requestText } from '../spec/requestText';
 import type { PaletteItem } from '../palette/items';
 import { focusWindow } from '../platform';
 import { openResponseSearch } from '../response/search';
@@ -272,6 +272,16 @@ export class AppState {
     this.insertRequest = { path: tab.path, text: requestText(docs, baseOf(tab.text)), seq: (this.insertRequest?.seq ?? 0) + 1 };
   }
 
+  /** "New request" (⌘N): a blank request at the end of the open file, on the base URL the file uses. */
+  newRequest(): void {
+    const tab = this.tabs.active;
+    if (!tab?.loaded || tab.readOnly) {
+      this.toasts.show({ tone: 'info', title: t('request.new.noFile'), actions: [] });
+      return;
+    }
+    this.insertRequest = { path: tab.path, text: blankRequestText(baseOf(tab.text)), seq: (this.insertRequest?.seq ?? 0) + 1 };
+  }
+
   /** The reference, not the value: a private value would leave the masked view through the clipboard. */
   private async copyReference(name: string): Promise<void> {
     const reference = `{{${name}}}`;
@@ -337,6 +347,7 @@ export class AppState {
       ['file.openFolder', () => void this.openFolder()],
       ['file.clearRecent', () => this.workspace.clearRecent()],
       ['file.import', () => this.showImport()],
+      ['file.newRequest', () => this.newRequest()],
       ['file.save', () => void this.tabs.save()],
       ['file.closeTab', () => this.tabs.close()],
       ['file.reopenClosedTab', () => void this.tabs.reopen()],

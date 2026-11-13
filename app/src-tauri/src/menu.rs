@@ -160,6 +160,12 @@ fn file_menu<R: Runtime>(
             "file.import",
             Some("CmdOrCtrl+Shift+I"),
         )?)
+        .item(&command(
+            app,
+            catalog,
+            "file.newRequest",
+            Some("CmdOrCtrl+N"),
+        )?)
         .item(&command(app, catalog, "file.save", Some("CmdOrCtrl+S"))?)
         .separator()
         .item(&command(

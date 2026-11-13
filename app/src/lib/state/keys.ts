@@ -27,6 +27,7 @@ export const MENU_SHORTCUTS: readonly MenuShortcut[] = [
   { code: 'Comma', shift: false, alt: false, id: 'app.settings' },
   { code: 'KeyO', shift: false, alt: false, id: 'file.openFolder' },
   { code: 'KeyI', shift: true, alt: false, id: 'file.import' },
+  { code: 'KeyN', shift: false, alt: false, id: 'file.newRequest' },
   { code: 'KeyS', shift: false, alt: false, id: 'file.save' },
   { code: 'KeyW', shift: false, alt: false, id: 'file.closeTab' },
   { code: 'KeyT', shift: true, alt: false, id: 'file.reopenClosedTab' },

@@ -85,6 +85,7 @@ relay reads OpenAPI 3.0 and 3.1 and Swagger 2.0 specs as a layer over the `.http
 | ⌃Space | Complete endpoints, parameters and body keys from the spec |
 | ⌘I | Value, source and overrides of the variable under the cursor; in a JSON response body, the documented field under the cursor |
 | ⌘O | Open a folder (recent folders are in File › Open Recent) |
+| ⌘N | New request: adds a blank request to the end of the open file, on the base URL the file already uses |
 | ⌘⇧I | Import a cURL command into a new `.http` file |
 | ⌘S | Save |
 | ⌘W / ⌘⇧T | Close tab / reopen closed tab |

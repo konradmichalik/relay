@@ -170,6 +170,7 @@ describe('webview shortcuts', () => {
     expect(shortcutLabel('run.send')).toBe('⌘↵');
     expect(shortcutLabel('app.settings')).toBe('⌘,');
     expect(shortcutLabel('file.import')).toBe('⇧⌘I');
+    expect(shortcutLabel('file.newRequest')).toBe('⌘N');
     expect(shortcutLabel('run.cancel')).toBe('⌘.');
     for (const { id } of MENU_SHORTCUTS) {
       expect(shortcutLabel(id), id).toMatch(/^⌥?⇧?⌘.$/u);
@@ -180,6 +181,7 @@ describe('webview shortcuts', () => {
   it('leaves save, the tab list, import, cancel and find to the native menu', () => {
     const cases: [ShortcutEvent, string][] = [
       [key('s', { metaKey: true }), 'file.save'],
+      [key('n', { code: 'KeyN', metaKey: true }), 'file.newRequest'],
       [key('a', { metaKey: true, shiftKey: true }), 'view.allTabs'],
       [key('I', { code: 'KeyI', metaKey: true, shiftKey: true }), 'file.import'],
       [key('.', { code: 'Period', metaKey: true }), 'run.cancel'],

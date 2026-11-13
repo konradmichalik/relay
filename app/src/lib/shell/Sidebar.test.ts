@@ -17,6 +17,19 @@ async function open(): Promise<AppState> {
   return app;
 }
 
+describe('Sidebar new request', () => {
+  it('offers a dashed "New request" button with its shortcut at the foot, asking the app for the request', async () => {
+    const app = await open();
+    const spy = vi.spyOn(app, 'newRequest');
+    render(Sidebar, { app });
+    const button = screen.getByRole('button', { name: /^New request/ });
+    expect(button.textContent).toContain('⌘N');
+    expect(button.querySelector('svg')).not.toBeNull();
+    button.click();
+    expect(spy).toHaveBeenCalled();
+  });
+});
+
 describe('Sidebar workspace card', () => {
   it('names the workspace with its parent folder and file count, and carries the app mark', async () => {
     const app = await open();

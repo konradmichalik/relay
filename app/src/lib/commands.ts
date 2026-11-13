@@ -7,6 +7,7 @@ export const COMMAND_IDS = [
   'file.openFolder',
   'file.clearRecent',
   'file.import',
+  'file.newRequest',
   'file.save',
   'file.closeTab',
   'file.reopenClosedTab',
