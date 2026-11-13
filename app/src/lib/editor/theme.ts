@@ -25,8 +25,8 @@ const highlightStyle = HighlightStyle.define([
     ],
     color: 'var(--muted)',
   },
-  { tag: tags.string, color: 'var(--code-string)' },
-  { tag: [tags.number, tags.bool, tags.null], color: 'var(--ink)' },
+  { tag: tags.string, color: 'var(--syntax-string)' },
+  { tag: [tags.number, tags.bool, tags.null], color: 'var(--syntax-number)' },
   { tag: tags.invalid, color: 'var(--risk-text)' },
 ]);
 

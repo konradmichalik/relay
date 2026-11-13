@@ -30,7 +30,7 @@
   const status = $derived(tone && !busy && !words ? /^(\d{3})(?: (.+))?$/.exec(label) : null);
 </script>
 
-<div class="row">
+<div class="row" class:hero={!!status}>
   {#if busy}
     <svg class="spinner rl-spin" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="40 20" />
@@ -69,6 +69,10 @@
     overflow: hidden;
   }
 
+  .row.hero {
+    flex-basis: var(--hero-height);
+  }
+
   .square {
     flex: 0 0 auto;
     width: 8px;
@@ -90,37 +94,38 @@
     background: var(--risk);
   }
 
-  /* Large bold text, so the signal fills carry white at 3:1 (tokens.test.ts); neutral inverts ink. */
+  /* A 12 % tint of the signal with its `-text` colour on top, 4.5:1 on the card (tokens.test.ts). */
   .figure {
     flex: 0 0 auto;
     margin-right: -8px;
-    padding: 2px 8px;
-    border-radius: var(--radius-s);
-    background: var(--ink);
-    color: var(--content);
+    padding: 4px 12px;
+    border-radius: var(--radius-l);
+    background: var(--selection);
+    color: var(--ink);
     font-size: var(--text-figure);
     font-weight: 700;
     line-height: 1.1;
   }
 
   .figure.ok {
-    background: var(--ok);
-    color: var(--on-action);
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+    color: var(--ok-text);
   }
 
   .figure.warn {
-    background: var(--warn);
-    color: var(--on-action);
+    background: color-mix(in srgb, var(--warn) 12%, transparent);
+    color: var(--warn-text);
   }
 
   .figure.risk {
-    background: var(--risk);
-    color: var(--on-action);
+    background: color-mix(in srgb, var(--risk) 12%, transparent);
+    color: var(--risk-text);
   }
 
   .reason {
     font-family: var(--font-ui);
-    color: var(--text);
+    font-weight: 600;
+    color: var(--ink);
   }
 
   .label {

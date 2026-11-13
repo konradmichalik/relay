@@ -108,6 +108,31 @@ describe('ResponsePanel', () => {
     expect(screen.getByText('Not Found', { selector: '.reason' })).toBeTruthy();
   });
 
+  it('sums the checks up as a pill in the result row, hidden from assistive tech because the checks line says it', () => {
+    renderPanel(done({ checks: [passed] }));
+    const ok = document.querySelector('.pill');
+    expect(ok?.textContent).toContain('1/1 checks');
+    expect(ok?.classList.contains('ok')).toBe(true);
+    expect(ok?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('turns the pill red when a check failed and omits it without checks', () => {
+    const { unmount } = renderPanel(done({ checks: [passed, failed] }));
+    const pill = document.querySelector('.pill');
+    expect(pill?.textContent).toContain('1/2 checks');
+    expect(pill?.classList.contains('risk')).toBe(true);
+    unmount();
+    renderPanel(done({ checks: [] }));
+    expect(document.querySelector('.pill')).toBeNull();
+  });
+
+  it('labels time and size under their values and draws the phases as a small chart', () => {
+    renderPanel(done({}));
+    expect(screen.getByText('Time', { selector: '.caption' })).toBeTruthy();
+    expect(screen.getByText('Size', { selector: '.caption' })).toBeTruthy();
+    expect(document.querySelectorAll('.spark span').length).toBe(5);
+  });
+
   it('renders a JSON response pretty-printed with the JSON view selected', async () => {
     renderPanel(done({ body: '{"token":"abc","n":1}' }));
     expect(screen.getByText('200', { selector: '.figure' })).toBeTruthy();

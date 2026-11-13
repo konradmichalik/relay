@@ -58,6 +58,23 @@
     shown.status !== null && shown.status >= 300 && shown.status < 400 ? headerValue(shown.headers, 'location') : null,
   );
   const label = $derived(shownLabel(shown));
+  const hero = $derived(shown.status !== null);
+  // The phases as a small chart next to the live time; history keeps only the total.
+  const spark = $derived.by(() => {
+    const t0 = shown.timings;
+    if (!t0) return [];
+    const values = [t0.dnsMs, t0.connectMs, t0.tlsMs, t0.firstByteMs, t0.downloadMs].flatMap((ms, index) => (ms === null ? [] : [{ ms, wait: index === 3 }]));
+    const max = Math.max(...values.map((value) => value.ms), 1);
+    return values.map(({ ms, wait }) => ({ height: Math.max(3, Math.round((ms / max) * 14)), wait }));
+  });
+  // The checks at a glance; the line below the body keeps the details and tells assistive tech.
+  const pill = $derived.by(() => {
+    const total = shown.checks.length;
+    if (total === 0) return null;
+    const passedCount = shown.checks.filter((check) => check.status === 'passed').length;
+    const failedCount = shown.checks.filter((check) => check.status === 'failed').length;
+    return { tone: failedCount > 0 ? 'risk' : passedCount === total ? 'ok' : 'neutral', passed: passedCount, total };
+  });
   const tone = $derived(shown.status !== null ? statusTone(shown.status) : look ? 'risk' : 'neutral');
   const when = $derived(
     shown.past
@@ -73,23 +90,44 @@
     {/if}
   {/snippet}
   {#if shown.durationMs !== null}
-    {#if shown.timings}
-      <button
-        type="button"
-        class="duration"
-        class:open={timingOpen}
-        aria-expanded={timingOpen}
-        aria-controls="{id}-timing"
-        aria-label={t('response.timing.label', { duration: formatDuration(shown.durationMs) })}
-        title={t('response.timing.toggle')}
-        onclick={() => (timingOpen = !timingOpen)}>{formatDuration(shown.durationMs)}</button
-      >
-    {:else}
-      <span class="value">{formatDuration(shown.durationMs)}</span>
-    {/if}
+    <span class="measure">
+      <span class="line">
+        {#if shown.timings}
+          <button
+            type="button"
+            class="duration"
+            class:open={timingOpen}
+            aria-expanded={timingOpen}
+            aria-controls="{id}-timing"
+            aria-label={t('response.timing.label', { duration: formatDuration(shown.durationMs) })}
+            title={t('response.timing.toggle')}
+            onclick={() => (timingOpen = !timingOpen)}>{formatDuration(shown.durationMs)}</button
+          >
+          {#if hero && spark.length > 0}
+            <span class="spark" aria-hidden="true">
+              {#each spark as bar, index (index)}<span class:wait={bar.wait} style:height="{bar.height}px"></span>{/each}
+            </span>
+          {/if}
+        {:else}
+          <span class="value">{formatDuration(shown.durationMs)}</span>
+        {/if}
+      </span>
+      {#if hero}<span class="caption">{t('response.measure.time')}</span>{/if}
+    </span>
   {/if}
   {#if shown.sizeBytes !== null}
-    <span class="value">{formatSize(shown.sizeBytes)}</span>
+    <span class="measure">
+      <span class="line"><span class="value">{formatSize(shown.sizeBytes)}</span></span>
+      {#if hero}<span class="caption">{t('response.measure.size')}</span>{/if}
+    </span>
+  {/if}
+  {#if hero && pill}
+    <span class="pill {pill.tone}" aria-hidden="true">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
+        >{#if pill.tone === 'risk'}<path d="M6 6l12 12M18 6L6 18" />{:else}<path d="M5 12.5l4.5 4.5L19 7" />{/if}</svg
+      >
+      {t('response.pill.checks', { passed: String(pill.passed), total: String(pill.total) })}
+    </span>
   {/if}
 </StatusRow>
 
@@ -161,7 +199,81 @@
   }
 
   .value {
-    color: var(--text);
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .measure {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+    line-height: 1.2;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .caption {
+    font-family: var(--font-ui);
+    font-size: var(--text-s);
+    color: var(--muted);
+  }
+
+  .spark {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+  }
+
+  .spark span {
+    width: 3px;
+    border-radius: 1px;
+    background: var(--muted);
+  }
+
+  .spark span.wait {
+    background: var(--action);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--selection);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: var(--text-m);
+    font-weight: 600;
+  }
+
+  .pill.ok {
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+    color: var(--ok-text);
+  }
+
+  .pill.risk {
+    background: color-mix(in srgb, var(--risk) 12%, transparent);
+    color: var(--risk-text);
+  }
+
+  @media (forced-colors: active) {
+    .pill {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .spark span {
+      background: CanvasText;
+    }
   }
 
   .duration {

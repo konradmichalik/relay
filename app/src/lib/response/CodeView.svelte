@@ -42,9 +42,9 @@
   let shown = '';
 
   const highlight = HighlightStyle.define([
-    { tag: tags.propertyName, color: 'var(--muted)' },
-    { tag: tags.string, color: 'var(--code-string)' },
-    { tag: [tags.number, tags.bool, tags.null], color: 'var(--ink)' },
+    { tag: tags.propertyName, color: 'var(--syntax-key)' },
+    { tag: tags.string, color: 'var(--syntax-string)' },
+    { tag: [tags.number, tags.bool, tags.null], color: 'var(--syntax-number)' },
   ]);
 
   const theme = EditorView.theme({

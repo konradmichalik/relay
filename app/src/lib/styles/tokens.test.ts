@@ -33,6 +33,15 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** `fill` at 12 % over `surface`, the way `color-mix(in srgb, fill 12%, transparent)` lands on it. */
+function tint(fill: string, surface: string): string {
+  const mix = (i: number): string => {
+    const value = Math.round(parseInt(fill.slice(i, i + 2), 16) * 0.12 + parseInt(surface.slice(i, i + 2), 16) * 0.88);
+    return value.toString(16).padStart(2, '0');
+  };
+  return `#${mix(1)}${mix(3)}${mix(5)}`;
+}
+
 const light = rootBlock('/* "Graphite');
 const dark = { ...light, ...rootBlock('@media (prefers-color-scheme: dark)', SYSTEM_DARK) };
 const more = rootBlock('@media (prefers-contrast: more) {');
@@ -63,7 +72,11 @@ const SURFACES = ['content', 'bar', 'surface', 'raised'];
 const FILLS = ['ok', 'warn', 'risk', 'action', 'env-production'];
 // method-* colour the HTTP method wherever it appears (owner decision, §13 of docs/implementation.md).
 const METHODS = ['method-get', 'method-post', 'method-put', 'method-patch', 'method-delete'];
-const TEXTS = ['ink', 'text', 'muted', 'ok-text', 'warn-text', 'risk-text', 'variable', 'code-string', ...METHODS];
+const TEXTS = ['ink', 'text', 'muted', 'ok-text', 'warn-text', 'risk-text', 'variable', ...METHODS];
+// JSON keys, strings and numbers in the response body and the scripts of the editor. They sit on the
+// card and on the raised active block, never on the bars: the light green drops to 4.40:1 on `bar`.
+const SYNTAX = ['syntax-key', 'syntax-string', 'syntax-number'];
+const SYNTAX_SURFACES = ['content', 'raised'];
 // Highlighted rows (sidebar request, palette option, environment, settings section, menu item).
 const SELECTION_TEXTS = ['ink', 'text', 'muted', 'risk-text', ...METHODS];
 
@@ -87,17 +100,22 @@ describe.each(VARIANTS)('%s tokens', (_name, tokens) => {
     expect(contrast(tokens[text], tokens[surface])).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each(SYNTAX_SURFACES.flatMap((surface) => SYNTAX.map((colour) => [colour, surface])))('syntax %s on %s reaches 4.5:1', (colour, surface) => {
+    expect(contrast(tokens[colour], tokens[surface])).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(SELECTION_TEXTS)('text %s on a highlighted row reaches 4.5:1', (text) => {
     expect(contrast(tokens[text], tokens.selection)).toBeGreaterThanOrEqual(4.5);
   });
 
-  // The status figure of the response tile is 22 px bold, large text (WCAG 1.4.3): 3:1 is enough.
-  it.each(['ok', 'warn', 'risk'])('keeps the status figure on the %s fill at 3:1', (fill) => {
-    expect(contrast(tokens['on-action'], tokens[fill])).toBeGreaterThanOrEqual(3);
+  // The status tile and the check pill are a 12 % tint of the signal fill with the `-text` colour on
+  // top. They only sit on `content` (the response card): on `raised` the light green drops to 4.35:1.
+  it.each(['ok', 'warn', 'risk'])('keeps the %s tile text at 4.5:1 on its own tint', (tone) => {
+    expect(contrast(tokens[`${tone}-text`], tint(tokens[tone], tokens.content))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('keeps the neutral status figure readable (ink on content)', () => {
-    expect(contrast(tokens.content, tokens.ink)).toBeGreaterThanOrEqual(4.5);
+  it('keeps the neutral tile readable (ink on the selection tint)', () => {
+    expect(contrast(tokens.ink, tokens.selection)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps white text on the action fill readable', () => {

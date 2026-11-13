@@ -15,7 +15,10 @@
   --action: #2446d8;
   --on-action: #ffffff;
   --variable: #1c35a8;
-  --code-string: #8a3b12;
+  /* JSON keys, strings and numbers in the response body, strings and numbers in scripts (Signal board). */
+  --syntax-key: #7034d9;
+  --syntax-string: #0b7f55;
+  --syntax-number: #b93f0a;
   --ok: #1e9450;
   --ok-text: #187b42; /* #1a7f45 on the board reaches only 4.4:1 on `bar` */
   --warn: #c77700;
@@ -45,6 +48,8 @@
 
   --titlebar-height: 44px;
   --bar-height: 36px;
+  /* The result row with the status tile, time, size and check pill ("Signal", docs/implementation.md §13). */
+  --hero-height: 56px;
   --statusbar-height: 24px;
   --control-height: 28px;
   --row-height: 24px;
@@ -92,7 +97,9 @@
     /* Lighter than the board's #3d5fe8, which reached only 2.9:1 as a focus ring on `raised`. */
     --action: #4566ec;
     --variable: #9db1ff;
-    --code-string: #e3a07b;
+    --syntax-key: #c9a9ff;
+    --syntax-string: #69e2a8;
+    --syntax-number: #ffb27a;
     /* Fills stay at their light values: each reaches at least 3.9:1 on every dark surface. */
     --ok-text: #3dd68c;
     --warn-text: #f0a84b;
@@ -120,7 +127,9 @@
   --muted: #8d95a1;
   --action: #4566ec;
   --variable: #9db1ff;
-  --code-string: #e3a07b;
+  --syntax-key: #c9a9ff;
+  --syntax-string: #69e2a8;
+  --syntax-number: #ffb27a;
   --ok-text: #3dd68c;
   --warn-text: #f0a84b;
   --risk-text: #ff7b7f;
