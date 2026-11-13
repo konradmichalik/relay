@@ -75,6 +75,29 @@ function tooltipOf(element: Element): string | undefined {
   return text;
 }
 
+describe('RunnerPanel check pills', () => {
+  it('shows passed over total checks on every row that has checks, green or red, and none without', () => {
+    renderPanel(finished());
+    const pills = [...document.querySelectorAll('li[data-status] > .row')].map((row) => ({
+      name: row.querySelector('.name')?.firstChild?.textContent,
+      pill: row.querySelector('.pill')?.textContent?.trim() ?? null,
+      tone: row.querySelector('.pill')?.className.split(' ').find((name) => name === 'ok' || name === 'risk') ?? null,
+    }));
+    expect(pills).toEqual([
+      { name: 'List books', pill: '1/1', tone: 'ok' },
+      { name: 'Missing book', pill: '0/1', tone: 'risk' },
+      { name: 'Unreachable mirror', pill: null, tone: null },
+    ]);
+  });
+
+  it('leaves the pill out of assistive tech: the details of the row say it', () => {
+    renderPanel(finished());
+    const pills = document.querySelectorAll('.row .pill');
+    expect(pills.length).toBeGreaterThan(0);
+    for (const pill of pills) expect(pill.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
 describe('RunnerPanel toolbar', () => {
   it('shows each action as an icon with a short label and keeps the full name for assistive tech and the tooltip', () => {
     renderPanel(finished());

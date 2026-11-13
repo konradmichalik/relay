@@ -34,6 +34,14 @@
     return toggled[row.planned.id] ?? isFailure(row);
   }
 
+  /** The checks of a finished row as "passed/total"; `null` when the request had none. */
+  function checks(row: RunnerRow): { text: string; failed: boolean } | null {
+    const list = row.result?.checks ?? [];
+    if (list.length === 0) return null;
+    const passed = list.filter((check) => check.status === 'passed').length;
+    return { text: `${passed}/${list.length}`, failed: list.some((check) => check.status === 'failed') };
+  }
+
   function describe(row: RunnerRow): { method: string | null; label: string; url: string | null } {
     const outline = requestFor(row.planned);
     const url = row.result?.request?.url ?? outline?.url ?? null;
@@ -81,6 +89,15 @@
                 <span class="measure">{row.result.response.status}</span>
                 <span class="measure">{formatDuration(row.result.response.durationMs)}</span>
               {/if}
+              <!-- A fixed slot keeps the columns of status and time in line for rows without checks. -->
+              <span class="slot" aria-hidden="true">
+                {#if checks(row)}
+                  {@const summary = checks(row)}
+                  <span class="pill" class:ok={!summary?.failed} class:risk={summary?.failed}>
+                    <Icon name={summary?.failed ? 'x' : 'check'} size={10} stroke={3} />{summary?.text}
+                  </span>
+                {/if}
+              </span>
             </button>
           </div>
           {#if open && row.result}
@@ -174,6 +191,37 @@
 
   .open:hover {
     background: var(--raised);
+  }
+
+  .slot {
+    display: flex;
+    flex: 0 0 52px;
+    justify-content: flex-end;
+  }
+
+  .pill {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--selection);
+    color: var(--ink);
+    font-family: var(--font-code);
+    font-size: var(--text-s);
+    font-weight: 600;
+  }
+
+  .pill.ok {
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+    color: var(--ok-text);
+  }
+
+  .pill.risk {
+    background: color-mix(in srgb, var(--risk) 12%, transparent);
+    color: var(--risk-text);
   }
 
   .glyph {
