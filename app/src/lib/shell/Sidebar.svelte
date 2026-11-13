@@ -6,10 +6,28 @@
   import EnvSpecGroup from './EnvSpecGroup.svelte';
   import SpecCoverage from './SpecCoverage.svelte';
   import Icon from '../icons/Icon.svelte';
+  import { tooltip } from '../ui/tooltip';
+  import AppMark from './AppMark.svelte';
 
-  let { app, onPicked }: { app: AppState; /** Called after a file or request was picked (closes the narrow overlay). */ onPicked?: () => void } = $props();
+  let {
+    app,
+    onPicked,
+    overlay = false,
+  }: {
+    app: AppState;
+    /** Called after a file or request was picked (closes the narrow overlay). */
+    onPicked?: () => void;
+    /** The narrow overlay sits under the toolbar: no window controls above it, no switch of its own. */
+    overlay?: boolean;
+  } = $props();
 
   const workspace = $derived(app.workspace.workspace);
+  // "Sites · 5 files": the folder the workspace sits in tells two projects of the same name apart.
+  const meta = $derived.by(() => {
+    if (!workspace) return '';
+    const folder = workspace.root.split('/').filter(Boolean).slice(-2, -1)[0] ?? '';
+    return workspace.files.length === 1 ? t('sidebar.workspaceMetaOne', { folder }) : t('sidebar.workspaceMeta', { folder, count: String(workspace.files.length) });
+  });
   const active = $derived(app.tabs.active);
 
   // Coverage counts the saved files: asked again when the specs, the environment, the file list
@@ -39,6 +57,27 @@
 </script>
 
 <nav class="sidebar" aria-label={t('sidebar.label')}>
+  {#if !overlay}
+    <!-- The window controls sit on the left of this row (Tauri overlay title bar); it also moves the window. -->
+    <div class="chrome" data-tauri-drag-region>
+      <button type="button" class="icon-button" aria-label={t('titlebar.toggleSidebar')} use:tooltip={t('titlebar.toggleSidebar')} onclick={() => dispatch('view.toggleSidebar')}>
+        <Icon name="layout-sidebar" size={16} />
+      </button>
+    </div>
+  {/if}
+  <button
+    type="button"
+    class="workspace"
+    aria-label={t('titlebar.workspace', { name: workspace?.name ?? t('titlebar.workspace.none') })}
+    onclick={() => dispatch('file.openFolder')}
+  >
+    <AppMark size={28} />
+    <span class="text">
+      <span class="name">{workspace?.name ?? t('titlebar.workspace.none')}</span>
+      {#if meta}<span class="meta">{meta}</span>{/if}
+    </span>
+    <Icon name="chevron-down" size={12} />
+  </button>
   <div class="header">
     <h2>{t('sidebar.heading')}</h2>
     <button type="button" class="icon-button" aria-label={t('sidebar.import')} onclick={() => dispatch('file.import')}>
@@ -94,6 +133,51 @@
     min-height: 0;
     background: var(--bar);
     border-right: 1px solid var(--line);
+  }
+
+  .chrome {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: var(--titlebar-height);
+    padding: 0 12px;
+  }
+
+  .workspace {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 8px 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    background: var(--content);
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .workspace .text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .workspace .name {
+    overflow: hidden;
+    color: var(--ink);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .workspace .meta {
+    overflow: hidden;
+    font-size: var(--text-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .header {

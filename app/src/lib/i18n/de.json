@@ -16,6 +16,8 @@
   "sidebar.envSpec.unprotected": "keine .gitignore deckt sie ab, ein Commit würde sie veröffentlichen",
   "sidebar.envSpec.specHint": "API-Spec. Öffnet die Einstellungen.",
   "sidebar.envSpec.specInvalid": "nicht nutzbar: {message}",
+  "sidebar.workspaceMeta": "{folder} · {count} Dateien",
+  "sidebar.workspaceMetaOne": "{folder} · 1 Datei",
   "sidebar.import": "Importieren (⌘⇧I)",
   "sidebar.empty": "Öffne einen Ordner, um seine .http-Dateien zu sehen.",
   "sidebar.openFolder": "Ordner öffnen …",

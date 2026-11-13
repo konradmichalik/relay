@@ -263,10 +263,6 @@
     void tick().then(() => document.querySelector<HTMLElement>('.editor .cm-content')?.focus());
   }
 
-  function columnsLeft(): number {
-    return columns?.getBoundingClientRect().left ?? 0;
-  }
-
   function dragSplit(clientY: number): void {
     const rect = columns?.getBoundingClientRect();
     if (rect && rect.height > 0) {
@@ -295,195 +291,197 @@
   {#if workspace}
     <h1 class="visually-hidden">{t('app.heading', { name: workspace.name })}</h1>
   {/if}
-  <TitleBar
-    workspaceName={workspace?.name ?? null}
-    environments={workspace?.environments ?? []}
-    environment={app.workspace.environment}
-    environmentRequest={app.environmentRequest}
-    onSelectEnvironment={(name) => app.workspace.selectEnvironment(name)}
-  />
+  {#if showSidebar}
+    <div class="sidebar-column" style:width={`${layout.prefs.sidebarWidth}px`}>
+      <Sidebar {app} />
+    </div>
+    <Splitter
+      orientation="vertical"
+      label={t('layout.resizeSidebar')}
+      value={layout.prefs.sidebarWidth}
+      min={SIDEBAR_MIN}
+      max={SIDEBAR_MAX}
+      onDrag={(x) => layout.setSidebarWidth(x)}
+      onStep={(d) => layout.setSidebarWidth(layout.prefs.sidebarWidth + d * KEY_STEP)}
+    />
+  {/if}
 
-  <div class="banners">
-    {#if workspace && app.trust.visible && app.trust.needs}
-      <TrustBanner
-        needs={app.trust.needs}
-        offered={app.trust.offered}
-        busy={app.trust.busy}
-        onTrust={() => void app.trust.trust()}
-        onNotNow={() => app.trust.notNow()}
-      />
-    {/if}
-  </div>
+  <div class="main">
+    <TitleBar
+      sidebarHidden={!showSidebar}
+      environments={workspace?.environments ?? []}
+      environment={app.workspace.environment}
+      environmentRequest={app.environmentRequest}
+      onSelectEnvironment={(name) => app.workspace.selectEnvironment(name)}
+    />
 
-  <div class="columns" class:narrow={layout.narrow} class:alone={!showResponse} bind:this={columns}>
-    {#if showSidebar}
-      <div class="sidebar-column" style:width={`${layout.prefs.sidebarWidth}px`}>
-        <Sidebar {app} />
-      </div>
-      <Splitter
-        orientation="vertical"
-        label={t('layout.resizeSidebar')}
-        value={layout.prefs.sidebarWidth}
-        min={SIDEBAR_MIN}
-        max={SIDEBAR_MAX}
-        onDrag={(x) => layout.setSidebarWidth(x - columnsLeft())}
-        onStep={(d) => layout.setSidebarWidth(layout.prefs.sidebarWidth + d * KEY_STEP)}
-      />
-    {/if}
-
-    {#if layout.narrow && layout.overlayOpen}
-      <div class="overlay-backdrop" aria-hidden="true" onpointerdown={() => (layout.overlayOpen = false)}></div>
-      <div class="sidebar-overlay">
-        <Sidebar {app} onPicked={() => (layout.overlayOpen = false)} />
-      </div>
-    {/if}
-
-    <main class="pane editor" aria-label={t('editor.label')} style:flex-grow={layout.narrow && showResponse ? layout.prefs.split : 1}>
-      {#if !workspace}
-        <Welcome
-          recent={app.workspace.recent}
-          terminal={app.terminal}
-          onOpen={() => void app.openFolder()}
-          onOpenRecent={(root) => void app.openFolder(root)}
-          onOpenExample={() => void app.openExample()}
-          {dropEnabled}
-          {dropActive}
+    <div class="banners">
+      {#if workspace && app.trust.visible && app.trust.needs}
+        <TrustBanner
+          needs={app.trust.needs}
+          offered={app.trust.offered}
+          busy={app.trust.busy}
+          onTrust={() => void app.trust.trust()}
+          onNotNow={() => app.trust.notNow()}
         />
-      {:else}
-        <Tabs
-          tabs={app.tabs.tabs}
-          activePath={app.tabs.activePath}
-          allTabsRequest={app.allTabsRequest}
-          testing={runner.testing}
-          onActivate={(path) => app.tabs.activate(path)}
-          onClose={(path) => app.tabs.close(path)}
-          onCloseOthers={(path) => app.tabs.closeOthers(path)}
-          onCloseToTheRight={(path) => app.tabs.closeToTheRight(path)}
-        >
-          {#snippet trailing()}
-            {#if active?.loaded}
-              <ViewToggle view={active.view} readOnly={active.readOnly} onView={(view) => app.tabs.update(active.path, { view })} />
-            {/if}
-          {/snippet}
-        </Tabs>
-        {#if workspace.files.length === 0}
-          <EmptyFolder
-            onCreate={(name) => app.createFile(name)}
-            onCurl={(command, name) => app.createFromCurl(command, name)}
-            onOpenExample={() => void app.openExample()}
-          />
-        {:else if active?.loaded}
-          {#key active.path}
-            <EditorPane
-              view={active.view}
-              onView={(view) => app.tabs.update(active.path, { view })}
-              activeRequest={active.activeRequest}
-              loadForm={(text, index) => ipc.requestForm(active.path, text, index)}
-              editRequest={(text, index, edit) => ipc.editRequest({ path: active.path, text, index, edit }).then((result) => result.text)}
-              path={active.path}
-              text={active.text}
-              outline={active.outline}
-              readOnly={active.readOnly}
-              onChange={(text) => app.tabs.edit(active.path, text)}
-              onSend={(index) => void app.runs.send(index)}
-              onActiveRequest={(index) => void app.runs.activeRequestChanged(active.path, index)}
-              {reveal}
-              onCursor={(line, column) => (app.cursor = { path: active.path, line, column })}
-              explainVariable={(offset, text) => app.explainVariable(active.path, offset, text)}
-              convertPaste={(text) => app.convertPaste(text)}
-              spec={editorSpec}
-              insert={app.insertRequest && app.insertRequest.path === active.path ? app.insertRequest : null}
-            />
-          {/key}
-        {:else if !active}
-          <EmptyState title={t('editor.empty.title')} hint={t('editor.empty.hint')} />
-        {/if}
       {/if}
-    </main>
+    </div>
 
-    {#if showResponse}
-      <Splitter
-        gap
-        orientation={layout.narrow ? 'horizontal' : 'vertical'}
-        label={t('layout.resizeResponse')}
-        value={layout.narrow ? layout.prefs.split * 100 : layout.prefs.responseWidth}
-        min={layout.narrow ? SPLIT_MIN * 100 : RESPONSE_MIN}
-        max={layout.narrow ? SPLIT_MAX * 100 : layout.windowWidth}
-        onDrag={(x, y) => (layout.narrow ? dragSplit(y) : layout.setResponseWidth(layout.windowWidth - x - CARD_GAP_OFFSET))}
-        onStep={(d) =>
-          layout.narrow ? layout.setSplit(layout.prefs.split + d * 0.05) : layout.setResponseWidth(layout.prefs.responseWidth - d * KEY_STEP)}
-      />
-      <section
-        class="pane response"
-        aria-label={t('response.label')}
-        style:width={layout.narrow ? null : `${responseWidth}px`}
-        style:flex-grow={layout.narrow ? 1 - layout.prefs.split : 0}
-        bind:this={responsePane}
-      >
-        {#if app.runs.confirmation}
-          <ProductionConfirm
-            confirmation={app.runs.confirmation}
-            onConfirm={() => app.runs.confirm()}
-            onCancel={() => app.runs.dismissConfirmation()}
+    <div class="columns" class:narrow={layout.narrow} class:alone={!showResponse} bind:this={columns}>
+      {#if layout.narrow && layout.overlayOpen}
+        <div class="overlay-backdrop" aria-hidden="true" onpointerdown={() => (layout.overlayOpen = false)}></div>
+        <div class="sidebar-overlay">
+          <Sidebar {app} overlay onPicked={() => (layout.overlayOpen = false)} />
+        </div>
+      {/if}
+
+      <main class="pane editor" aria-label={t('editor.label')} style:flex-grow={layout.narrow && showResponse ? layout.prefs.split : 1}>
+        {#if !workspace}
+          <Welcome
+            recent={app.workspace.recent}
+            terminal={app.terminal}
+            onOpen={() => void app.openFolder()}
+            onOpenRecent={(root) => void app.openFolder(root)}
+            onOpenExample={() => void app.openExample()}
+            {dropEnabled}
+            {dropActive}
           />
+        {:else}
+          <Tabs
+            tabs={app.tabs.tabs}
+            activePath={app.tabs.activePath}
+            allTabsRequest={app.allTabsRequest}
+            testing={runner.testing}
+            onActivate={(path) => app.tabs.activate(path)}
+            onClose={(path) => app.tabs.close(path)}
+            onCloseOthers={(path) => app.tabs.closeOthers(path)}
+            onCloseToTheRight={(path) => app.tabs.closeToTheRight(path)}
+          >
+            {#snippet trailing()}
+              {#if active?.loaded}
+                <ViewToggle view={active.view} readOnly={active.readOnly} onView={(view) => app.tabs.update(active.path, { view })} />
+              {/if}
+            {/snippet}
+          </Tabs>
+          {#if workspace.files.length === 0}
+            <EmptyFolder
+              onCreate={(name) => app.createFile(name)}
+              onCurl={(command, name) => app.createFromCurl(command, name)}
+              onOpenExample={() => void app.openExample()}
+            />
+          {:else if active?.loaded}
+            {#key active.path}
+              <EditorPane
+                view={active.view}
+                onView={(view) => app.tabs.update(active.path, { view })}
+                activeRequest={active.activeRequest}
+                loadForm={(text, index) => ipc.requestForm(active.path, text, index)}
+                editRequest={(text, index, edit) => ipc.editRequest({ path: active.path, text, index, edit }).then((result) => result.text)}
+                path={active.path}
+                text={active.text}
+                outline={active.outline}
+                readOnly={active.readOnly}
+                onChange={(text) => app.tabs.edit(active.path, text)}
+                onSend={(index) => void app.runs.send(index)}
+                onActiveRequest={(index) => void app.runs.activeRequestChanged(active.path, index)}
+                {reveal}
+                onCursor={(line, column) => (app.cursor = { path: active.path, line, column })}
+                explainVariable={(offset, text) => app.explainVariable(active.path, offset, text)}
+                convertPaste={(text) => app.convertPaste(text)}
+                spec={editorSpec}
+                insert={app.insertRequest && app.insertRequest.path === active.path ? app.insertRequest : null}
+              />
+            {/key}
+          {:else if !active}
+            <EmptyState title={t('editor.empty.title')} hint={t('editor.empty.hint')} />
+          {/if}
         {/if}
-        {#if app.variables.open}
-          <VariablesPanel {app} onBack={closeVariables} />
-        {:else if runner.open && runner.run}
-          <RunnerPanel
-            run={runner.run}
-            bail={runner.bail}
-            onBail={(bail) => (runner.bail = bail)}
-            failuresOnly={runner.failuresOnly}
-            onFailuresOnly={(failuresOnly) => (runner.failuresOnly = failuresOnly)}
-            requestFor={(planned) => runner.requestFor(planned)}
-            onBack={closeRunner}
-            onCancel={() => void runner.cancel()}
-            onRerunFailed={() => void runner.rerunFailed()}
-            onRunAgain={() => void runner.runAgain()}
-            onExportJunit={() => void runner.exportJunit()}
-            onOpenRow={(planned) =>
-              void runner.openRow(planned).then((opened) => opened && app.runs.activeRequestChanged(opened.path, opened.index))}
-            copy={(text) => navigator.clipboard.writeText(text)}
-          />
-        {:else if active}
-          <ResponsePanel
-            state={active.response}
-            history={active.history}
-            position={active.position}
-            onNavigate={(position) => app.tabs.update(active.path, { position })}
-            onCancel={() => void app.runs.cancel()}
-            {historyBodyUrl}
-            onSaveBody={(source, name) => void saveBody(source, name)}
-            missing={{
-              environment: app.workspace.environmentName,
-              onUseOnce: (values) => void app.runs.sendOnce(active.path, values),
-              onSave: (values) => app.runs.savePrivate(active.path, values),
-            }}
-            {lastRun}
-            onInsertSchemaCheck={() => void insertSchemaCheck(ipc, app.tabs, app.toasts, active.path, (index) => app.specs.matchFor(active.path, index))}
-            spec={specView}
-            diffHistory={(key, currentId, baseId) => ipc.diffHistory(key, currentId, baseId)}
-          />
-        {:else if !app.runs.confirmation}
-          <div class="pane-bar">
-            {#if lastRun}
-              <LastRunButton link={lastRun} />
-            {/if}
-          </div>
-          <EmptyState title={t('response.empty.title')} hint={t('response.empty.hint')} />
-        {/if}
-      </section>
-    {/if}
+      </main>
+
+      {#if showResponse}
+        <Splitter
+          gap
+          orientation={layout.narrow ? 'horizontal' : 'vertical'}
+          label={t('layout.resizeResponse')}
+          value={layout.narrow ? layout.prefs.split * 100 : layout.prefs.responseWidth}
+          min={layout.narrow ? SPLIT_MIN * 100 : RESPONSE_MIN}
+          max={layout.narrow ? SPLIT_MAX * 100 : layout.windowWidth}
+          onDrag={(x, y) => (layout.narrow ? dragSplit(y) : layout.setResponseWidth(layout.windowWidth - x - CARD_GAP_OFFSET))}
+          onStep={(d) =>
+            layout.narrow ? layout.setSplit(layout.prefs.split + d * 0.05) : layout.setResponseWidth(layout.prefs.responseWidth - d * KEY_STEP)}
+        />
+        <section
+          class="pane response"
+          aria-label={t('response.label')}
+          style:width={layout.narrow ? null : `${responseWidth}px`}
+          style:flex-grow={layout.narrow ? 1 - layout.prefs.split : 0}
+          bind:this={responsePane}
+        >
+          {#if app.runs.confirmation}
+            <ProductionConfirm
+              confirmation={app.runs.confirmation}
+              onConfirm={() => app.runs.confirm()}
+              onCancel={() => app.runs.dismissConfirmation()}
+            />
+          {/if}
+          {#if app.variables.open}
+            <VariablesPanel {app} onBack={closeVariables} />
+          {:else if runner.open && runner.run}
+            <RunnerPanel
+              run={runner.run}
+              bail={runner.bail}
+              onBail={(bail) => (runner.bail = bail)}
+              failuresOnly={runner.failuresOnly}
+              onFailuresOnly={(failuresOnly) => (runner.failuresOnly = failuresOnly)}
+              requestFor={(planned) => runner.requestFor(planned)}
+              onBack={closeRunner}
+              onCancel={() => void runner.cancel()}
+              onRerunFailed={() => void runner.rerunFailed()}
+              onRunAgain={() => void runner.runAgain()}
+              onExportJunit={() => void runner.exportJunit()}
+              onOpenRow={(planned) =>
+                void runner.openRow(planned).then((opened) => opened && app.runs.activeRequestChanged(opened.path, opened.index))}
+              copy={(text) => navigator.clipboard.writeText(text)}
+            />
+          {:else if active}
+            <ResponsePanel
+              state={active.response}
+              history={active.history}
+              position={active.position}
+              onNavigate={(position) => app.tabs.update(active.path, { position })}
+              onCancel={() => void app.runs.cancel()}
+              {historyBodyUrl}
+              onSaveBody={(source, name) => void saveBody(source, name)}
+              missing={{
+                environment: app.workspace.environmentName,
+                onUseOnce: (values) => void app.runs.sendOnce(active.path, values),
+                onSave: (values) => app.runs.savePrivate(active.path, values),
+              }}
+              {lastRun}
+              onInsertSchemaCheck={() => void insertSchemaCheck(ipc, app.tabs, app.toasts, active.path, (index) => app.specs.matchFor(active.path, index))}
+              spec={specView}
+              diffHistory={(key, currentId, baseId) => ipc.diffHistory(key, currentId, baseId)}
+            />
+          {:else if !app.runs.confirmation}
+            <div class="pane-bar">
+              {#if lastRun}
+                <LastRunButton link={lastRun} />
+              {/if}
+            </div>
+            <EmptyState title={t('response.empty.title')} hint={t('response.empty.hint')} />
+          {/if}
+        </section>
+      {/if}
+    </div>
+
+    <StatusBar
+      unprotected={workspace?.unprotectedPrivateEnvFiles ?? []}
+      {cursor}
+      dialect={active?.outline?.dialect ?? null}
+      invalidSpecs={workspace ? specs.invalid : []}
+      onSpecs={() => void app.settings.show('workspace')}
+    />
   </div>
-
-  <StatusBar
-    unprotected={workspace?.unprotectedPrivateEnvFiles ?? []}
-    {cursor}
-    dialect={active?.outline?.dialect ?? null}
-    invalidSpecs={workspace ? specs.invalid : []}
-    onSpecs={() => void app.settings.show('workspace')}
-  />
   <Toasts toasts={app.toasts} />
   <Settings settings={app.settings} trust={app.trust} terminal={app.terminal} workspaceName={workspace?.name ?? null} {specs} {askServer} />
   <Palette {app} />
@@ -499,12 +497,20 @@
 </div>
 
 <style>
+  /* The sidebar reaches from the top to the bottom of the window; the toolbar, the cards and the
+     status bar sit in the column next to it ("Signal" boards). */
   .window {
+    display: flex;
+    height: 100vh;
+  }
+
+  .main {
+    flex: 1 1 0;
     display: grid;
     grid-template-rows: var(--titlebar-height) auto minmax(0, 1fr) var(--statusbar-height);
-    /* Without it the column grows to the title bar's content width and pushes the switcher off-screen. */
+    /* Without it the column grows to the toolbar's content width and pushes the switcher off-screen. */
     grid-template-columns: minmax(0, 1fr);
-    height: 100vh;
+    min-width: 0;
   }
 
   .columns {

@@ -1,52 +1,39 @@
 <script lang="ts">
+  // The toolbar of the Signal boards: search in the middle, environment on the right. It sits over
+  // the cards; the workspace and the sidebar switch are in the sidebar, which reaches to the top of
+  // the window. With the sidebar hidden the switch appears here, with room for the window controls.
   import { dispatch } from '../commands';
   import { t } from '../i18n';
+  import Icon from '../icons/Icon.svelte';
   import type { Environment } from '../ipc/contract';
   import { environmentTone } from '../state/environment';
-  import AppMark from './AppMark.svelte';
+  import { tooltip } from '../ui/tooltip';
   import EnvironmentSwitcher from './EnvironmentSwitcher.svelte';
-  import Icon from '../icons/Icon.svelte';
 
   let {
-    workspaceName,
+    sidebarHidden,
     environments,
     environment,
     environmentRequest,
     onSelectEnvironment,
   }: {
-    workspaceName: string | null;
+    sidebarHidden: boolean;
     environments: Environment[];
     environment: Environment | null;
     environmentRequest: number;
     onSelectEnvironment: (name: string | null) => void;
   } = $props();
 
-  const workspace = $derived(workspaceName ?? t('titlebar.workspace.none'));
   const tone = $derived(environmentTone(environment));
 </script>
 
 <!-- The overlay title bar has no native drag area; Tauri moves the window from marked elements. -->
-<header class="titlebar" data-tone={tone} aria-label={t('titlebar.label')} data-tauri-drag-region>
-  <button
-    type="button"
-    class="icon-button"
-    aria-label={t('titlebar.toggleSidebar')}
-    onclick={() => dispatch('view.toggleSidebar')}
-  >
-    <Icon name="layout-sidebar" size={16} />
-  </button>
-
-  <span class="logo"><AppMark size={20} glyph /></span>
-
-  <button
-    type="button"
-    class="workspace"
-    aria-label={t('titlebar.workspace', { name: workspace })}
-    onclick={() => dispatch('file.openFolder')}
-  >
-    {workspace}
-    <Icon name="chevron-down" size={12} style="color: var(--muted)" />
-  </button>
+<header class="titlebar" class:clear-controls={sidebarHidden} data-tone={tone} aria-label={t('titlebar.label')} data-tauri-drag-region>
+  {#if sidebarHidden}
+    <button type="button" class="icon-button" aria-label={t('titlebar.toggleSidebar')} use:tooltip={t('titlebar.toggleSidebar')} onclick={() => dispatch('view.toggleSidebar')}>
+      <Icon name="layout-sidebar" size={16} />
+    </button>
+  {/if}
 
   <!-- Looks like a search field but only opens the palette, where the typing happens. -->
   <button
@@ -73,12 +60,16 @@
     align-items: center;
     gap: 12px;
     height: var(--titlebar-height);
-    /* Room for the traffic lights placed by `trafficLightPosition`. */
-    padding: 0 12px 0 84px;
+    padding: 0 12px;
     background: var(--bar);
     border-bottom: 1px solid var(--line);
     /* The 2 px environment line (concept §6.3) always shows the active environment colour. */
     box-shadow: inset 0 var(--env-line) 0 var(--env-color);
+  }
+
+  /* Room for the traffic lights placed by `trafficLightPosition`. */
+  .titlebar.clear-controls {
+    padding-left: 84px;
   }
 
   .titlebar[data-tone='neutral'] {
@@ -99,38 +90,16 @@
     }
   }
 
-  .icon-button,
-  .workspace {
+  .icon-button {
     display: flex;
     align-items: center;
+    justify-content: center;
+    width: var(--control-height);
     height: var(--control-height);
     border: 0;
     border-radius: var(--radius-m);
     background: transparent;
-  }
-
-  .icon-button {
-    justify-content: center;
-    width: var(--control-height);
     color: var(--text);
-  }
-
-  /* Closer to the workspace name than to the toggle: the flex gap is 12 px, the mark pulls 4 px back. */
-  .logo {
-    display: flex;
-    margin-right: -4px;
-  }
-
-  .workspace {
-    flex: 0 1 auto;
-    gap: 6px;
-    min-width: 0;
-    padding: 0 8px;
-    overflow: hidden;
-    color: var(--ink);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .jump {
