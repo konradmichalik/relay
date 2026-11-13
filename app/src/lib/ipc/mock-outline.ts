@@ -3,7 +3,8 @@
 // real outline comes from relay-core through `client.ts`.
 import type { Diagnostic, Dialect, FileOutline, RequestOutline } from './contract';
 
-const METHODS = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)\s+(\S.*?)(\s+HTTP\/[\d.]+)?$/;
+/** Method, URL and the optional ` HTTP/x` suffix of a request line. */
+export const REQUEST_LINE = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE|CONNECT)\s+(\S.*?)(\s+HTTP\/[\d.]+)?$/;
 
 interface Line {
   text: string;
@@ -16,6 +17,8 @@ export interface MockRequest extends RequestOutline {
   noLog: boolean;
   /** Text of the whole block. */
   block: string;
+  /** The block's lines in `text.split('\n')`: first index and the index after the last. */
+  lines: [number, number];
 }
 
 function lines(text: string): Line[] {
@@ -40,7 +43,7 @@ function blocks(all: Line[]): Line[][] {
   return result;
 }
 
-function isComment(text: string): boolean {
+export function isComment(text: string): boolean {
   return text.startsWith('#') || text.startsWith('//');
 }
 
@@ -64,7 +67,7 @@ function parseBlock(block: Line[], index: number, text: string, diagnostics: Dia
       if (directive?.[2] === 'name') name = directive[3] || null;
       if (directive?.[2] === 'no-log') noLog = true;
       if (trimmed === '' || isComment(trimmed) || trimmed.startsWith('@')) continue;
-      const match = METHODS.exec(trimmed);
+      const match = REQUEST_LINE.exec(trimmed);
       requestLine = line;
       [method, url] = match ? [match[1], match[2]] : ['GET', trimmed];
       inHeaders = true;
@@ -95,6 +98,7 @@ function parseBlock(block: Line[], index: number, text: string, diagnostics: Dia
     status: incomplete ? 'incomplete' : 'complete',
     noLog,
     block: blockText,
+    lines: [first.number - 1, last.number],
   };
 }
 
@@ -142,7 +146,7 @@ export function mockOutline(path: string, text: string): FileOutline {
     path,
     requestCount: requests.length,
     diagnosticCount: diagnostics.length,
-    requests: requests.map(({ noLog: _noLog, block: _block, ...outline }) => outline),
+    requests: requests.map(({ noLog: _noLog, block: _block, lines: _lines, ...outline }) => outline),
     diagnostics,
     dialect,
   };

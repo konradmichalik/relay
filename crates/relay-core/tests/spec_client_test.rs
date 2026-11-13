@@ -110,6 +110,20 @@ fn an_inline_handler_gets_the_check_appended() {
 }
 
 #[test]
+fn crlf_files_keep_their_line_endings() {
+    let new_block = "GET http://h/catalog/books/b-1\r\nAccept: application/json\r\n";
+    assert_eq!(
+        insert(new_block, "    client.test();\n").expect("inserted"),
+        "GET http://h/catalog/books/b-1\r\nAccept: application/json\r\n\r\n> {%\r\n    client.test();\r\n%}\r\n"
+    );
+    let inline = "GET http://h/b\r\n\r\n> {%\r\n    client.log(1);\r\n%}\r\n";
+    assert_eq!(
+        insert(inline, "    client.test();\n").expect("inserted"),
+        "GET http://h/b\r\n\r\n> {%\r\n    client.log(1);\r\n    client.test();\r\n%}\r\n"
+    );
+}
+
+#[test]
 fn a_handler_file_is_left_alone() {
     let text = "GET http://h/catalog/books/b-1\n\n> checks/book.js\n";
     assert_eq!(

@@ -1,5 +1,6 @@
 // Spec checks in the IPC mock: a made-up books API, so every state of the schema line can be seen
 // in the browser. `/books/<id>` deviates, `/books` matches, a 404 on either is undocumented.
+import { mockRequests } from './mock-outline';
 import type { SchemaCheckEdit, SchemaCheckRequest, SchemaResult } from './specCheck';
 
 const BOOK = { method: 'GET', path: '/books/{id}', operationId: 'getBook' };
@@ -47,10 +48,7 @@ export function mockSchema(method: string, url: string, status: number): SchemaR
 
 /** Appends a `client.test` to the request at `index`, as the core does for the real spec. */
 export function mockInsertSchemaCheck(request: SchemaCheckRequest): SchemaCheckEdit {
-  // One block per request, split before each `###`; good enough for the mock files.
-  const blocks = request.text.split(/(?=^###)/m);
-  const position = request.index - 1;
-  const target = blocks[position];
+  const target = mockRequests(request.text).requests[request.index - 1];
   if (target === undefined) {
     throw { kind: 'usage.unknown_request', message: `no request #${request.index}` };
   }
@@ -61,8 +59,11 @@ export function mockInsertSchemaCheck(request: SchemaCheckRequest): SchemaCheckE
     '    });',
     '%}',
   ].join('\n');
-  const trimmed = target.replace(/\s+$/, '');
-  const rest = target.slice(trimmed.length);
-  blocks[position] = `${trimmed}\n\n${script}${rest || '\n'}`;
-  return { text: blocks.join('') };
+  const [first, end] = target.lines;
+  const lines = request.text.split('\n');
+  const block = lines.slice(first, end).join('\n');
+  const trimmed = block.replace(/\s+$/, '');
+  const rest = block.slice(trimmed.length);
+  lines.splice(first, end - first, `${trimmed}\n\n${script}${rest || '\n'}`);
+  return { text: lines.join('\n') };
 }

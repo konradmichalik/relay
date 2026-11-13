@@ -1,9 +1,8 @@
-// A line-based stand-in for relay-core `edit`, good enough for the mock workspace in the browser:
-// one-line URLs, headers, an inline body and handlers. The lossless edits with continuation lines,
-// CRLF and the re-parse check come from the core through `client.ts`.
+// A line-based stand-in for relay-core `edit`, enough to show the form in the browser: one-line
+// URLs, headers, an inline body and handlers, without the core's validation. Renaming and
+// reordering are `edit.unsupported`; the real edits come from the core through `client.ts`.
 import type { FormBody, QueryParam, ReadOnlyPart, RequestEdit, RequestEditQuery, RequestForm } from './form-contract';
-
-const REQUEST_LINE = /^([A-Z]+)\s+(\S+?)(\s+HTTP\/[\d.]+)?$/;
+import { isComment, mockRequests, REQUEST_LINE } from './mock-outline';
 
 interface Block {
   lines: string[];
@@ -16,10 +15,6 @@ interface Block {
   body: number[];
   readOnly: ReadOnlyPart[];
   invalid: boolean;
-}
-
-function isComment(line: string): boolean {
-  return line.startsWith('#') || line.startsWith('//');
 }
 
 function parseBlock(lines: string[], first: number): Block | null {
@@ -57,12 +52,11 @@ function parseBlock(lines: string[], first: number): Block | null {
   return block;
 }
 
-function blocks(text: string): Block[] {
-  const lines = text.split('\n');
-  const starts = lines.flatMap((line, i) => (i === 0 || line.startsWith('###') ? [i] : []));
-  return starts
-    .map((start, n) => parseBlock(lines.slice(start, starts[n + 1] ?? lines.length), start))
-    .filter((block): block is Block => block !== null);
+function blockAt(text: string, index: number): Block | null {
+  const request = mockRequests(text).requests[index - 1];
+  if (!request) return null;
+  const [first, end] = request.lines;
+  return parseBlock(text.split('\n').slice(first, end), first);
 }
 
 function params(url: string): QueryParam[] {
@@ -115,15 +109,8 @@ function formOf(block: Block, position: number): RequestForm {
 }
 
 export function mockRequestForm(text: string, index: number): RequestForm | null {
-  const block = blocks(text)[index - 1];
+  const block = blockAt(text, index);
   return block ? formOf(block, index) : null;
-}
-
-function moved<T>(list: T[], from: number, to: number): T[] {
-  const next = [...list];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item);
-  return next;
 }
 
 function headerLine(name: string, value: string): string {
@@ -140,16 +127,9 @@ function edited(block: Block, form: RequestForm, edit: RequestEdit): string[] {
   const lines = [...block.lines];
   const afterHead = (block.headers.at(-1) ?? block.requestLine) + 1;
   switch (edit.kind) {
-    case 'setName': {
-      const name = edit.name.trim();
-      if (block.nameLine !== null) lines.splice(block.nameLine, 1, ...(name ? [`# @name ${name}`] : []));
-      else if (block.title !== null) lines[0] = name ? `### ${name}` : '###';
-      else if (name) lines.splice(block.requestLine, 0, `# @name ${name}`);
-      return lines;
-    }
     case 'setMethod': {
       const { url, version } = requestLine(block);
-      lines[block.requestLine] = form.methodImplicit && edit.method === 'GET' ? url : `${edit.method.trim()} ${url}${version}`;
+      lines[block.requestLine] = `${edit.method.trim()} ${url}${version}`;
       return lines;
     }
     case 'setUrl':
@@ -157,13 +137,12 @@ function edited(block: Block, form: RequestForm, edit: RequestEdit): string[] {
       return lines;
     case 'setQueryParam':
     case 'addQueryParam':
-    case 'removeQueryParam':
-    case 'moveQueryParam': {
+    case 'removeQueryParam': {
       const list = [...form.query];
       if (edit.kind === 'setQueryParam') list[edit.index] = { name: edit.name, value: edit.value };
       if (edit.kind === 'addQueryParam') list.push({ name: edit.name, value: edit.value });
       if (edit.kind === 'removeQueryParam') list.splice(edit.index, 1);
-      setUrl(block, lines, withParams(form.url, edit.kind === 'moveQueryParam' ? moved(list, edit.from, edit.to) : list));
+      setUrl(block, lines, withParams(form.url, list));
       return lines;
     }
     case 'setHeader':
@@ -175,11 +154,6 @@ function edited(block: Block, form: RequestForm, edit: RequestEdit): string[] {
     case 'removeHeader':
       lines.splice(block.headers[edit.index], 1);
       return lines;
-    case 'moveHeader': {
-      const order = moved(block.headers, edit.from, edit.to);
-      block.headers.forEach((slot, i) => (lines[slot] = block.lines[order[i]]));
-      return lines;
-    }
     case 'setBody': {
       const text = edit.text.replace(/^\s*\n|\s+$/g, '');
       if (block.body.length > 0) {
@@ -191,31 +165,17 @@ function edited(block: Block, form: RequestForm, edit: RequestEdit): string[] {
       }
       return lines;
     }
+    default:
+      throw { kind: 'edit.unsupported', message: 'the browser mock does not make this edit; change it in the text' };
   }
-}
-
-function invalid(message: string): { kind: string; message: string } {
-  return { kind: 'edit.invalid_value', message };
-}
-
-function check(edit: RequestEdit): void {
-  const values = Object.values(edit).filter((v): v is string => typeof v === 'string' && v !== edit.kind);
-  if (edit.kind !== 'setBody' && values.some((v) => /[\r\n]/.test(v))) throw invalid('the value must fit on one line');
-  if ((edit.kind === 'addHeader' || edit.kind === 'setHeader') && !/^[!#$%&'*+\-.^_`|~0-9A-Za-z{}]+$/.test(edit.name.trim())) {
-    throw invalid(`\`${edit.name}\` is not a valid header name`);
-  }
-  if (edit.kind === 'addQueryParam' && !edit.name.trim()) throw invalid('a query parameter needs a name');
-  if (edit.kind === 'setBody' && /^(###|>|<\s)/m.test(edit.text)) throw invalid('a body line would be read as a separator, handler or file');
 }
 
 export function mockEditRequest(query: RequestEditQuery): { text: string } {
-  const all = blocks(query.text);
-  const block = all[query.index - 1];
+  const block = blockAt(query.text, query.index);
   if (!block) throw { kind: 'edit.unknown_request', message: `the file has no request ${query.index}` };
   const form = formOf(block, query.index);
   if (!form.editable) throw { kind: 'edit.read_only', message: 'a request with errors is edited in the text' };
   if (query.edit.kind === 'setBody' && form.body.kind === 'readOnly') throw { kind: 'edit.read_only', message: 'a body with file parts is edited in the text' };
-  check(query.edit);
   const lines = query.text.split('\n');
   lines.splice(block.first, block.lines.length, ...edited(block, form, query.edit));
   return { text: lines.join('\n') };

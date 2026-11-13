@@ -3,7 +3,8 @@
 //! records where the shallow keys sit. Minified specs put everything on line 1,
 //! so columns are counted incrementally instead of per key.
 
-use super::source::{KeyLines, push_segment};
+use super::source::KeyLines;
+use crate::json_pointer::push_segment;
 
 struct Frame {
     object: bool,

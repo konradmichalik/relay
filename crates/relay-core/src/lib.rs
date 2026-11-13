@@ -11,6 +11,7 @@ pub mod engine;
 pub mod env;
 pub mod exchange;
 pub mod history;
+mod json_pointer;
 pub mod paths;
 pub mod report;
 pub mod resolve;

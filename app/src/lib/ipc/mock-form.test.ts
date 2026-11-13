@@ -23,13 +23,14 @@ describe('mock form', () => {
     expect(query.text).toBe(AUTH.replace('GET {{host}}/health', 'GET {{host}}/health?deep=1'));
   });
 
-  it('adds and removes a body and refuses lines that change the structure', () => {
+  it('adds and removes a body and leaves renaming and reordering to the text', () => {
     const added = mockEditRequest({ path: 'auth.http', text: AUTH, index: 3, edit: { kind: 'setBody', text: '{}' } }).text;
     expect(added).toContain('Authorization: Bearer {{token}}\n\n{}\n');
     expect(mockRequestForm(added, 3)?.body).toEqual({ kind: 'text', text: '{}' });
     const removed = mockEditRequest({ path: 'auth.http', text: added, index: 3, edit: { kind: 'setBody', text: '' } }).text;
     expect(mockRequestForm(removed, 3)?.body).toEqual({ kind: 'none' });
-    expect(() => mockEditRequest({ path: 'auth.http', text: AUTH, index: 3, edit: { kind: 'setBody', text: 'a\n### b' } })).toThrow();
-    expect(() => mockEditRequest({ path: 'auth.http', text: AUTH, index: 3, edit: { kind: 'addHeader', name: 'Bad Name', value: '' } })).toThrow();
+    expect(() => mockEditRequest({ path: 'auth.http', text: AUTH, index: 3, edit: { kind: 'setName', name: 'Me' } })).toThrow(
+      expect.objectContaining({ kind: 'edit.unsupported' }),
+    );
   });
 });

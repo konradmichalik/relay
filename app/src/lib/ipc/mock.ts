@@ -239,7 +239,7 @@ export class MockIpc implements Ipc {
     const side = (id: string): MockSide => {
       const entry = entries.find((candidate) => candidate.id === id);
       if (!entry) throw { kind: 'usage.unknown_body', message: 'the response is no longer stored' };
-      return { status: entry.status, headers: entry.headers, body: this.historyBodies.get(id) ?? null, truncated: entry.bodyTruncated };
+      return { status: entry.status, body: this.historyBodies.get(id) ?? null, truncated: entry.bodyTruncated };
     };
     return mockDiff(side(baseId), side(currentId));
   }
@@ -343,12 +343,13 @@ export class MockIpc implements Ipc {
     if (!Number.isInteger(settings.maxRedirects) || settings.maxRedirects < 0 || settings.maxRedirects > 100) {
       return refuse('usage.invalid_max_redirects', 'must be between 0 and 100');
     }
+    const url = settings.proxyUrl.trim();
+    const authority = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0];
+    // The URL is stored in every mode, so credentials are refused in every mode.
+    if (authority.includes('@')) {
+      return refuse('usage.invalid_proxy', 'credentials are not stored; set HTTPS_PROXY with them and choose Environment');
+    }
     if (settings.proxy === 'manual') {
-      const url = settings.proxyUrl.trim();
-      const authority = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0];
-      if (authority.includes('@')) {
-        return refuse('usage.invalid_proxy', 'credentials are not stored; set HTTPS_PROXY with them and choose Environment');
-      }
       if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^http:\/\//i.test(url)) {
         return refuse('usage.invalid_proxy', 'invalid proxy URL: only http:// proxies are supported');
       }

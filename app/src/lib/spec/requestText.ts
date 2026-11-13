@@ -3,7 +3,7 @@
 import type { OperationDocs } from '../ipc/spec-contract';
 import { exampleBody, jsonContent } from './schema';
 
-const REQUEST_LINE = /^\s*([A-Z]+)\s+(\S+)/;
+export const REQUEST_LINE = /^\s*([A-Z]+)\s+(\S+)/;
 
 /** `{id}` becomes `{{id}}`: a variable to fill in, where literal braces would be sent as is. */
 export function requestPath(template: string): string {

@@ -6,7 +6,7 @@ import { Facet, type EditorState, type Extension } from '@codemirror/state';
 import { t } from '../i18n';
 import type { OperationDocs, OperationRef, SpecEndpoint } from '../ipc/spec-contract';
 import { jsonCursor } from '../spec/jsonContext';
-import { baseOf, requestPath } from '../spec/requestText';
+import { baseOf, REQUEST_LINE, requestPath } from '../spec/requestText';
 import { childSchema, enumOf, fieldAt, jsonContent, objectShape, typeLabel } from '../spec/schema';
 import { bestEndpoints, pathOfUrl } from '../spec/templates';
 import type { EditorSpec } from '../views';
@@ -16,8 +16,6 @@ import { requestSpansOf } from './requestBlocks';
 export const specSource = Facet.define<EditorSpec | null, EditorSpec | null>({
   combine: (values) => values[0] ?? null,
 });
-
-const REQUEST_LINE = /^\s*([A-Z]+)\s+(\S+)/;
 
 /** What the text before the cursor on a request line asks for. */
 export type LineContext =

@@ -12,7 +12,7 @@
 
 mod apply;
 mod form;
-mod lines;
+pub(crate) mod lines;
 mod query;
 mod url;
 mod validate;

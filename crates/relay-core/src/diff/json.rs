@@ -102,11 +102,10 @@ fn record(
     });
 }
 
-/// Appends `/token` escaped as RFC 6901 asks; returns the length to truncate back to.
+/// Appends `/token` (RFC 6901); returns the length to truncate back to.
 fn push(pointer: &mut String, token: &str) -> usize {
     let len = pointer.len();
-    pointer.push('/');
-    pointer.push_str(&token.replace('~', "~0").replace('/', "~1"));
+    crate::json_pointer::push_segment(pointer, token);
     len
 }
 

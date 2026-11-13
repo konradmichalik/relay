@@ -36,7 +36,7 @@ pub(super) fn apply(source: &str, mut splices: Vec<Splice>) -> String {
 }
 
 /// The line ending of the request's block, else of the file, else `\n`.
-pub(super) fn eol_of(source: &str, request: &Request) -> &'static str {
+pub(crate) fn eol_of(source: &str, request: &Request) -> &'static str {
     let probe = |text: &str| {
         text.find('\n').map(|at| {
             if text[..at].ends_with('\r') {
@@ -112,6 +112,6 @@ pub(super) fn is_blank_line(source: &str, offset: usize) -> bool {
 }
 
 /// Turns any line endings into `eol`.
-pub(super) fn with_eol(text: &str, eol: &str) -> String {
+pub(crate) fn with_eol(text: &str, eol: &str) -> String {
     text.replace("\r\n", "\n").replace('\n', eol)
 }

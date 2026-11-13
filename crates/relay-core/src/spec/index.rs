@@ -12,8 +12,8 @@ use super::model::{
     ResponseSpec, Schema, Server, ServerVariable, SpecVersion,
 };
 use super::refs::Documents;
-use super::source::push_segment;
 use super::swagger;
+use crate::json_pointer::push_segment;
 
 pub(crate) const METHODS: [&str; 8] = [
     "get", "put", "post", "delete", "options", "head", "patch", "trace",

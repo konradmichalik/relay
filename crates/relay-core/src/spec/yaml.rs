@@ -14,7 +14,8 @@ use saphyr_parser::{Event, Parser, ScalarStyle, ScanError, Span, Tag};
 use serde_json::{Map, Number, Value};
 
 use super::diagnostic::{SourceLocation, SpecDiagnostic, SpecDiagnosticKind};
-use super::source::{KeyLines, MAX_KEY_DEPTH, Parsed, push_segment};
+use super::source::{KeyLines, MAX_KEY_DEPTH, Parsed};
+use crate::json_pointer::push_segment;
 
 /// Nodes an expanded document may have, relative to its size: written out,
 /// every node takes at least one byte, so aliases may multiply the document

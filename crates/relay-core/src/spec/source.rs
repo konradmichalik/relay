@@ -89,18 +89,6 @@ fn strip_position(message: &str) -> &str {
         .map_or(message, |idx| &message[..idx])
 }
 
-/// Appends one escaped JSON pointer segment (RFC 6901).
-pub(crate) fn push_segment(pointer: &mut String, segment: &str) {
-    pointer.push('/');
-    for c in segment.chars() {
-        match c {
-            '~' => pointer.push_str("~0"),
-            '/' => pointer.push_str("~1"),
-            c => pointer.push(c),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,15 +101,6 @@ mod tests {
         assert_eq!(err.kind, SpecDiagnosticKind::InvalidSyntax);
         assert_eq!(err.location.as_ref().map(|l| l.line), Some(3));
         assert!(!err.message.contains("at line"), "{}", err.message);
-    }
-
-    #[test]
-    fn pointer_segments_are_escaped() {
-        let mut pointer = String::new();
-        for segment in ["paths", "/a~b/{id}", "get"] {
-            push_segment(&mut pointer, segment);
-        }
-        assert_eq!(pointer, "/paths/~1a~0b~1{id}/get");
     }
 
     #[test]

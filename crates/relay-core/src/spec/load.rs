@@ -300,8 +300,8 @@ fn pointer(path: &[Segment<'_>]) -> String {
     let mut out = String::new();
     for segment in path {
         match segment {
-            Segment::Key(key) => super::source::push_segment(&mut out, key),
-            Segment::Index(idx) => super::source::push_segment(&mut out, &idx.to_string()),
+            Segment::Key(key) => crate::json_pointer::push_segment(&mut out, key),
+            Segment::Index(idx) => crate::json_pointer::push_segment(&mut out, &idx.to_string()),
         }
     }
     out

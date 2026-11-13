@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::Spec;
 use super::translate::{Direction, translate};
+use crate::edit::lines::{eol_of, with_eol};
 use crate::syntax::{HandlerKind, ParsedFile, Request};
 
 /// Text to insert at a byte offset of the `.http` source.
@@ -226,12 +227,13 @@ pub fn insert_response_check(
             HandlerKind::Script { code } => Some(code.span.end.offset),
             HandlerKind::File { .. } => None,
         });
+    let eol = eol_of(&parsed.source, request);
     if let Some(offset) = inline {
         let before = parsed.source[..offset].chars().next_back();
         let insert = if before == Some('\n') {
-            script.to_owned()
+            with_eol(script, eol)
         } else {
-            format!("\n{script}")
+            with_eol(&format!("\n{script}"), eol)
         };
         return Ok(TextEdit { offset, insert });
     }
@@ -249,6 +251,6 @@ pub fn insert_response_check(
     .unwrap_or(request.span.end.offset);
     Ok(TextEdit {
         offset,
-        insert: format!("\n\n> {{%\n{script}%}}"),
+        insert: with_eol(&format!("\n\n> {{%\n{script}%}}"), eol),
     })
 }
