@@ -8,7 +8,7 @@ import { clearFiles, fileGlyph, recordResult } from './glyphs';
 import { guardKeyAction, isWritingMethod, needsConfirmation } from './guard';
 import { requestId } from './history';
 import { MENU_SHORTCUTS, shortcutFor, shortcutLabel, type ShortcutEvent } from './keys';
-import { clampResponse, isNarrow } from './layout';
+import { CARD_GAP, clampResponse, isNarrow } from './layout';
 
 const key = (k: string, mods: Partial<ShortcutEvent> = {}): ShortcutEvent => ({
   key: k,
@@ -131,7 +131,7 @@ describe('layout', () => {
   });
 
   it('leaves the editor its minimum, the three card gaps and the editor card border', () => {
-    expect(clampResponse(900, 1200, 224)).toBe(1200 - 224 - 480 - 3 * 8 - 2);
+    expect(clampResponse(900, 1200, 224)).toBe(1200 - 224 - 480 - 3 * CARD_GAP - 2);
     expect(clampResponse(100, 1200, 224)).toBe(360);
   });
 });

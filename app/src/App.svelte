@@ -33,7 +33,7 @@
   import { applyFont, applyTextSize, applyTheme } from './lib/state/appearance';
   import { guardKeyAction } from './lib/state/guard';
   import { shortcutFor } from './lib/state/keys';
-  import { clampResponse, RESPONSE_MIN,SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
+  import { CARD_GAP, clampResponse, RESPONSE_MIN, SIDEBAR_MAX, SIDEBAR_MIN, SPLIT_MAX, SPLIT_MIN } from './lib/state/layout';
   import { runOutcome } from './lib/state/runner';
   import { tabForDigit } from './lib/state/tabs';
   import type { OperationRef } from './lib/ipc/contract';
@@ -43,8 +43,8 @@
   const app = new AppState(ipc);
   const nativeMenu = inTauri();
   const KEY_STEP = 16;
-  // Pointer to response width: the response card's right margin (8) plus half the gap (4), see `--card-gap`.
-  const CARD_GAP_OFFSET = 12;
+  // Pointer to response width: the response card's right margin plus half the gap, see `--card-gap`.
+  const CARD_GAP_OFFSET = CARD_GAP * 1.5;
 
   const layout = app.layout;
   const runner = app.runs.runner;
@@ -556,6 +556,7 @@
     background: var(--content);
     border: 1px solid var(--line);
     border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
   }
 
   .editor {

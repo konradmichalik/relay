@@ -7,6 +7,8 @@ export const SIDEBAR_MIN = 160;
 export const SIDEBAR_MAX = 400;
 export const EDITOR_MIN = 480;
 export const RESPONSE_MIN = 360;
+/** The gap between the cards and to the window edge in px; `--card-gap` in tokens.css is the same number. */
+export const CARD_GAP = 10;
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.8;
 
@@ -37,8 +39,8 @@ export function clampSidebar(width: number): number {
   return clamp(Math.round(width), SIDEBAR_MIN, SIDEBAR_MAX);
 }
 
-/** Editor margin, gap between the cards and response margin (three times `--card-gap`), plus the editor card's two border pixels. */
-const CARD_CHROME = 26;
+/** Editor margin, gap between the cards and response margin (three gaps), plus the editor card's two border pixels. */
+const CARD_CHROME = 3 * CARD_GAP + 2;
 
 /** The response may take what is left after the sidebar, the editor minimum and the card gaps. */
 export function clampResponse(width: number, windowWidth: number, sidebarWidth: number): number {

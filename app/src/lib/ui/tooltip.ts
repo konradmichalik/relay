@@ -74,6 +74,8 @@ export function attachTooltip(node: HTMLElement, text: () => string | null | und
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pointerFocus = false;
   const open = (): void => {
+    // A widget redrawn while the pointer timer ran is gone: there is nothing left to point at.
+    if (!node.isConnected) return;
     const value = text();
     if (value) show(node, value);
   };

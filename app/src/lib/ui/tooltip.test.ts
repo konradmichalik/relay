@@ -72,6 +72,24 @@ describe('tooltip', () => {
     expect(button.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('does not show for an element that left the page while the pointer timer ran', () => {
+    const { button } = trigger();
+    button.dispatchEvent(new Event('pointerenter'));
+    button.remove();
+    vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
+    expect(shown()).toBeNull();
+  });
+
+  it('closes when the element it belongs to is removed while it shows', () => {
+    const { button } = trigger();
+    button.dispatchEvent(new Event('focus'));
+    expect(shown()).not.toBeNull();
+    button.remove();
+    document.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('resize'));
+    expect(shown()).toBeNull();
+  });
+
   it('shows one tooltip at a time and none for an empty text', () => {
     const first = trigger('First');
     const second = trigger('Second');

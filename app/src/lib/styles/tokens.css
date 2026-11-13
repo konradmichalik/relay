@@ -26,8 +26,8 @@
   --risk: #e5484d;
   --risk-text: #b42318;
   /* One colour per HTTP method (owner decision, docs/implementation.md §13); DELETE matches risk-text. */
-  --method-get: #0e6f84;
-  --method-post: #9a4f06;
+  --method-get: #09704c;
+  --method-post: #a8450a;
   --method-put: #2a56b8;
   --method-patch: #7238a8;
   --method-delete: #b42318;
@@ -52,7 +52,7 @@
   --hero-height: 56px;
   --statusbar-height: 24px;
   --control-height: 28px;
-  --row-height: 24px;
+  --row-height: 28px;
   --sidebar-width: 224px;
   --editor-min: 480px;
   --response-min: 360px;
@@ -62,11 +62,12 @@
   --focus-width: 2px;
 
   --radius-s: 4px;
-  --radius-m: 6px;
-  --radius-l: 8px;
+  --radius-m: 8px;
+  --radius-l: 12px;
   /* Editor and response float as cards on `surface` ("Signal", docs/implementation.md §13). */
-  --radius-card: 10px;
-  --card-gap: 8px;
+  --radius-card: 14px;
+  --card-gap: 10px;
+  --shadow-card: 0 1px 2px rgb(15 18 25 / 5%), 0 10px 30px rgb(15 18 25 / 7%);
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 120ms;
@@ -83,6 +84,7 @@
   :root:not([data-theme='light']) {
     color-scheme: dark;
 
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 36px rgb(0 0 0 / 35%);
     --surface: #111317;
     --bar: #16191e;
     --content: #1b1f24;
@@ -104,8 +106,8 @@
     --ok-text: #3dd68c;
     --warn-text: #f0a84b;
     --risk-text: #ff7b7f;
-    --method-get: #56c4d8;
-    --method-post: #f0a35e;
+    --method-get: #69e2a8;
+    --method-post: #ffb27a;
     --method-put: #8eacf5;
     --method-patch: #c59df2;
     --method-delete: #ff7b7f;
@@ -115,6 +117,7 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 36px rgb(0 0 0 / 35%);
   --surface: #111317;
   --bar: #16191e;
   --content: #1b1f24;
@@ -133,8 +136,8 @@
   --ok-text: #3dd68c;
   --warn-text: #f0a84b;
   --risk-text: #ff7b7f;
-  --method-get: #56c4d8;
-  --method-post: #f0a35e;
+  --method-get: #69e2a8;
+  --method-post: #ffb27a;
   --method-put: #8eacf5;
   --method-patch: #c59df2;
   --method-delete: #ff7b7f;

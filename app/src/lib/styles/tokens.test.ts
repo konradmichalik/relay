@@ -3,6 +3,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CARD_GAP } from '../state/layout';
 
 // Read from disk: vitest replaces CSS imports, `?raw` included, with an empty string.
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
@@ -134,3 +135,16 @@ describe('increased contrast', () => {
     }
   });
 });
+
+describe('geometry shared with the layout code', () => {
+  it('keeps --card-gap equal to the gap the response width is computed with', () => {
+    expect(css).toContain(`--card-gap: ${CARD_GAP}px;`);
+  });
+
+  it('draws the cards at the radius of the boards: 14 for cards, 12 for inner boxes, 8 for controls', () => {
+    expect(css).toContain('--radius-card: 14px;');
+    expect(css).toContain('--radius-l: 12px;');
+    expect(css).toContain('--radius-m: 8px;');
+  });
+});
+
