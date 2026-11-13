@@ -51,7 +51,7 @@ The summary line reads like `Status 200 → 404 · 3 headers · 5 fields changed
 
 ## Form view
 
-The Text/Form toggle above the editor (⌥⌘F, View › Toggle Form View) shows the request under the cursor as a form. The choice is kept per tab. ⌘/ stays "toggle comment" in the text.
+The Text/Form toggle in the tab bar, next to "Test file" (⌥⌘F, View › Toggle Form View) shows the request under the cursor as a form. The choice is kept per tab. ⌘/ stays "toggle comment" in the text.
 
 - **Sections only when used:** name, method and URL are always there; Query parameters, Headers and Body appear when the request has them. "Add to the request" adds a missing one. Rows move up and down and are removed with the buttons at their end. With several requests in the file, the Request picker switches between them.
 - **Writes into the file:** a field is written when it loses focus or on ↵, as one change of the editor text: the tab turns dirty, ⌘S saves, and ⌘Z undoes the last form change (as long as the focused field holds nothing unwritten). Only the edited part changes in the file; comments, directives, blank lines, line endings and `{{variables}}` stay as written, and nothing is written that IntelliJ reads differently.

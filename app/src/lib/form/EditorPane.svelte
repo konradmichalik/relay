@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The editor column with its Text/Form toggle (⌥⌘F, concept §5.2 and §6.3). The text editor
-  // stays mounted in form view: form edits go through it, so the dirty dot, the outline and ⌘Z
-  // behave as if the change had been typed. Read-only files keep the text view (§6.7).
+  // The editor column with the text editor and the form (⌥⌘F, concept §5.2 and §6.3; the switch
+  // itself is `ViewToggle` in the tab bar). The text editor stays mounted in form view: form edits
+  // go through it, so the dirty dot, the outline and ⌘Z behave as if the change had been typed.
+  // Read-only files keep the text view (§6.7).
   import { onMount, tick } from 'svelte';
   import { registerCommand } from '../commands';
   import Editor from '../editor/Editor.svelte';
@@ -74,13 +75,31 @@
     }
   }
 
-  async function show(next: 'text' | 'form', line?: number): Promise<void> {
+  // A switch back to the text, from the tab bar or from the form, puts the cursor on the request
+  // that was shown; "Edit in text" names the exact line instead.
+  let pendingLine: number | undefined;
+  let previous: 'text' | 'form' | null = null;
+
+  $effect(() => {
+    const now = shown;
+    if (previous === null || previous === now) {
+      previous = now;
+      return;
+    }
+    previous = now;
+    if (now !== 'text') return;
+    const line = pendingLine;
+    pendingLine = undefined;
+    void tick().then(() => {
+      const target = line ?? requests.find((request) => request.index === index)?.line;
+      if (target !== undefined) editor?.revealLine(target);
+    });
+  });
+
+  function show(next: 'text' | 'form', line?: number): void {
     if (next === 'form' && editorProps.readOnly) return;
+    pendingLine = line;
     onView(next);
-    if (next !== 'text') return;
-    await tick();
-    const target = line ?? requests.find((request) => request.index === index)?.line;
-    if (target !== undefined) editor?.revealLine(target);
   }
 
   function onFormKey(event: KeyboardEvent): void {
@@ -91,31 +110,10 @@
     else editor?.redoEdit();
   }
 
-  onMount(() => registerCommand('view.toggleForm', () => void show(shown === 'form' ? 'text' : 'form')));
+  onMount(() => registerCommand('view.toggleForm', () => show(shown === 'form' ? 'text' : 'form')));
 </script>
 
 <div class="pane">
-  <div class="bar">
-    <div class="toggle" role="group" aria-label={t('form.toggle.label')} title={t('form.toggle.hint')}>
-      <button type="button" aria-pressed={shown === 'text'} onclick={() => void show('text')}>{t('form.toggle.text')}</button>
-      <button
-        type="button"
-        aria-pressed={shown === 'form'}
-        aria-disabled={editorProps.readOnly}
-        aria-describedby={editorProps.readOnly ? 'form-read-only' : undefined}
-        onclick={() => void show('form')}
-      >
-        {#if editorProps.readOnly}
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-        {/if}
-        {t('form.toggle.form')}
-      </button>
-    </div>
-    {#if editorProps.readOnly}
-      <span id="form-read-only" class="visually-hidden">{t('form.fileReadOnly')}</span>
-    {/if}
-  </div>
-
   <div class="text" class:hidden={shown === 'form'}>
     <Editor bind:this={editor} {...editorProps} />
   </div>
@@ -128,14 +126,14 @@
         <p class="message">{t('form.empty')}</p>
       {:else if form && !form.editable}
         <p class="message">{t('form.invalid')}</p>
-        <button type="button" class="link" onclick={() => void show('text')}>{t('form.editInText')}</button>
+        <button type="button" class="link" onclick={() => show('text')}>{t('form.editInText')}</button>
       {:else if form}
         <RequestFormView
           {form}
           {requests}
           onSelectRequest={(at) => editor?.selectRequest(at)}
           onEdit={edit}
-          onEditInText={(line) => void show('text', line)}
+          onEditInText={(line) => show('text', line)}
         />
       {/if}
     </div>
@@ -149,47 +147,6 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-  }
-
-  .bar {
-    flex: 0 0 32px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding: 0 8px;
-    border-bottom: 1px solid var(--line);
-    background: var(--content);
-  }
-
-  .toggle {
-    display: flex;
-    padding: 2px;
-    border-radius: var(--radius-m);
-    background: var(--surface);
-  }
-
-  .toggle button {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 22px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--radius-s);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--text-s);
-  }
-
-  .toggle button[aria-pressed='true'] {
-    background: var(--raised);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow: 0 0 0 1px var(--line);
-  }
-
-  .toggle button[aria-disabled='true'] {
-    color: var(--muted);
   }
 
   .text {
@@ -225,12 +182,4 @@
     text-underline-offset: 2px;
   }
 
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 </style>

@@ -120,10 +120,8 @@ describe('EditorPane', () => {
     expect(onChange).toHaveBeenLastCalledWith(text);
   });
 
-  it('switches with the toggle and ⌥⌘F, and opens read-only parts in the text', async () => {
-    const { getByRole, onView } = setup({ view: 'text' });
-    await fireEvent.click(getByRole('button', { name: 'Form' }));
-    expect(onView).toHaveBeenLastCalledWith('form');
+  it('switches with ⌥⌘F, and opens read-only parts in the text', async () => {
+    const { onView } = setup({ view: 'text' });
     dispatch('view.toggleForm');
     expect(onView).toHaveBeenLastCalledWith('form');
 
@@ -133,11 +131,8 @@ describe('EditorPane', () => {
   });
 
   it('keeps read-only files in the text view', async () => {
-    const { getByRole, queryByRole, onView } = setup({ view: 'form', readOnly: true });
-    const toggle = getByRole('button', { name: /Form/ });
-    expect(toggle.getAttribute('aria-disabled')).toBe('true');
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    await fireEvent.click(toggle);
+    const { queryByRole, onView } = setup({ view: 'form', readOnly: true });
+    dispatch('view.toggleForm');
     expect(onView).not.toHaveBeenCalled();
     expect(queryByRole('form')).toBeNull();
   });

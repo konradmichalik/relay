@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { dispatch } from './lib/commands';
   import EditorPane from './lib/form/EditorPane.svelte';
+  import ViewToggle from './lib/form/ViewToggle.svelte';
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
   import type { BodySource } from './lib/ipc/contract';
@@ -358,7 +359,13 @@
           onClose={(path) => app.tabs.close(path)}
           onCloseOthers={(path) => app.tabs.closeOthers(path)}
           onCloseToTheRight={(path) => app.tabs.closeToTheRight(path)}
-        />
+        >
+          {#snippet trailing()}
+            {#if active?.loaded}
+              <ViewToggle view={active.view} readOnly={active.readOnly} onView={(view) => app.tabs.update(active.path, { view })} />
+            {/if}
+          {/snippet}
+        </Tabs>
         {#if workspace.files.length === 0}
           <EmptyFolder
             onCreate={(name) => app.createFile(name)}

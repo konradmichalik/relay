@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import { dispatch } from '../commands';
   import { t } from '../i18n';
   import { isDirty, type Tab } from '../state/tabs.svelte';
@@ -15,6 +15,7 @@
     onClose,
     onCloseOthers,
     onCloseToTheRight,
+    trailing,
   }: {
     tabs: Tab[];
     activePath: string | null;
@@ -25,6 +26,8 @@
     onClose: (path: string) => void;
     onCloseOthers: (path: string) => void;
     onCloseToTheRight: (path: string) => void;
+    /** Controls for the open tab, shown before "Test file" (the Text/Form switch). */
+    trailing?: Snippet;
   } = $props();
 
   let listWidth = $state(0);
@@ -176,6 +179,9 @@
   {/if}
 
   {#if tabs.length > 0}
+    {#if trailing}
+      <div class="trailing">{@render trailing()}</div>
+    {/if}
     <button type="button" class="test" title={t('tabs.testFile.title')} disabled={testing} onclick={() => dispatch('run.testFile')}>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16l8-8zM13 4v16l8-8z" /></svg>
       {testing ? t('tabs.testFile.running') : t('tabs.testFile')}
@@ -325,6 +331,16 @@
     color: var(--ink);
     font-size: var(--text-m);
     white-space: nowrap;
+  }
+
+  .trailing {
+    align-self: center;
+    display: flex;
+    margin: 0 4px;
+  }
+
+  .trailing:empty {
+    display: none;
   }
 
   .overflow {
