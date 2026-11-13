@@ -45,6 +45,14 @@ describe('requestSpans with core spans', () => {
   it('puts the cursor on a separator line into the block it opens', () => {
     expect(requestAt(spans, file.line(4).from)?.index).toBe(1);
   });
+
+  it('keeps the empty last line of the file in the last block, so ⌘↵ still sends there', () => {
+    expect(requestAt(spans, file.length)?.index).toBe(1);
+  });
+
+  it('does not show the empty last line as part of the block', () => {
+    expect(visibleLines(file, spans[1])).toEqual({ first: 4, last: 5 });
+  });
 });
 
 describe('byteMapper', () => {

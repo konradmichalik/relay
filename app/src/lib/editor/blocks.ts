@@ -58,9 +58,11 @@ export function requestSpans(outline: FileOutline | null, doc: Text): CharSpan[]
   const toChar = byteMapper(doc.toString());
   return outline.requests.map((request) => {
     const from = toChar(request.span.start);
-    // The core's span ends after the trailing newline, on the next block's `###` line.
+    // The core's span ends after the trailing newline, on the next block's `###` line. At the end of
+    // the file there is no next line, so the empty last line stays inside: the cursor rests there
+    // after typing the request, and ⌘↵ must still send.
     const end = Math.max(from, toChar(request.span.end));
-    const to = end > from && doc.sliceString(end - 1, end) === '\n' ? end - 1 : end;
+    const to = end > from && end < doc.length && doc.sliceString(end - 1, end) === '\n' ? end - 1 : end;
     const lineNumber = Math.min(Math.max(request.line, 1), doc.lines);
     const requestFrom = Math.min(Math.max(doc.line(lineNumber).from, from), to);
     if (request.status === 'complete') return { index: request.index, from, to, requestFrom };
