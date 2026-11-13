@@ -36,6 +36,8 @@ export interface SchemaCheckRequest {
   method: string;
   operationPath: string;
   status: number;
+  /** The spec the request matched; without it the backend takes the first spec documenting the operation. */
+  specId?: string;
 }
 
 export interface SchemaCheckEdit {

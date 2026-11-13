@@ -35,10 +35,17 @@ pub async fn send(
         Ok(defaults) => defaults,
         Err(error) => return Ok(error.into()),
     };
+    let spec = spec_check::spec_for_request(
+        &workspace,
+        Path::new(&request.path),
+        &request.text,
+        request.index,
+        environment.clone(),
+    );
     let options = RunOptions {
         once_values: request.once_values,
         request_defaults,
-        ..run_options(&workspace, environment.clone(), &cancel)
+        ..spec_check::with_spec(run_options(&workspace, environment.clone(), &cancel), spec)
     };
     let runner = match runner(options) {
         Ok(runner) => runner,
@@ -89,10 +96,11 @@ pub async fn run_paths(
         Ok(defaults) => defaults,
         Err(error) => return Ok(error.into()),
     };
+    let spec = spec_check::loaded_spec(&workspace);
     let options = RunOptions {
         bail: request.bail,
         request_defaults,
-        ..run_options(&workspace, environment.clone(), &cancel)
+        ..spec_check::with_spec(run_options(&workspace, environment.clone(), &cancel), spec)
     };
     let runner = match runner(options) {
         Ok(runner) => runner,
@@ -217,18 +225,17 @@ fn runner(options: RunOptions) -> Result<Runner<HttpEngine>, StartError> {
 }
 
 /// Trusted workspaces may read `$env.*` and files outside the root; untrusted ones keep the
-/// defaults of `relay run` (concept §12.1).
+/// defaults of `relay run` (concept §12.1). Without a spec: `send` and `runPaths` add it.
 pub fn run_options(
     workspace: &WorkspaceState,
     environment: Option<String>,
     cancel: &CancelToken,
 ) -> RunOptions {
-    let options = lock(&workspace.config).apply_trust(RunOptions {
+    lock(&workspace.config).apply_trust(RunOptions {
         environment,
         cancel: cancel.clone(),
         ..RunOptions::new(workspace.root.clone())
-    });
-    spec_check::with_spec(options, spec_check::loaded_spec(workspace))
+    })
 }
 
 fn refusal(

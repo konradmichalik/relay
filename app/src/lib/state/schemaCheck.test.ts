@@ -52,6 +52,11 @@ describe('schemaCheckRequest', () => {
     });
   });
 
+  it('names the spec the request matched, so a workspace with several specs checks the right one', () => {
+    const request = schemaCheckRequest('/w/catalog.http', 'text', [outline(2, 'Book')], result('catalog.http#Book', SCHEMA), 200, 'docs/b.yaml');
+    expect(request?.specId).toBe('docs/b.yaml');
+  });
+
   it('needs a matched operation and a request that still exists', () => {
     const outlines = [outline(1, '#1')];
     expect(schemaCheckRequest('/w/a.http', 't', outlines, result('catalog.http#Book', SCHEMA), 200)).toBeNull();

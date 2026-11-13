@@ -94,8 +94,11 @@ impl SetBefore {
         set
     }
 
+    /// Compares the root of `name`, so a set `user` covers `{{user.id}}` and `{{user[0]}}`.
     fn covers(&self, name: &str) -> bool {
-        self.anything || self.names.iter().any(|set| set == name)
+        let path = name.strip_prefix("$.").unwrap_or(name);
+        let root = path.split(['.', '[']).next().unwrap_or(path);
+        self.anything || self.names.iter().any(|set| set == root)
     }
 }
 

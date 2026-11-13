@@ -315,3 +315,26 @@ fn unexpanded_server_variables_match_any_segment() {
         Some("https://{tenant}.example/{version}")
     );
 }
+
+#[test]
+fn whole_path_is_tried_when_the_stripped_path_matches_nothing() {
+    let spec = inline(
+        "openapi: 3.0.3\nservers:\n  - url: /v1\npaths:\n  /v1/health:\n    get: {operationId: health}\n  /books:\n    get: {operationId: books}\n",
+    );
+    let (id, found) = matched(&spec, "GET", "https://any.example/v1/health");
+    assert_eq!(id, "health");
+    assert_eq!(found.server, None);
+    let (id, found) = matched(&spec, "GET", "https://any.example/v1/books");
+    assert_eq!(id, "books");
+    assert_eq!(found.server.as_deref(), Some("/v1"));
+}
+
+#[test]
+fn relative_server_without_leading_slash_is_a_path() {
+    let spec = inline(
+        "openapi: 3.0.3\nservers:\n  - url: v1\npaths:\n  /books:\n    get: {operationId: books}\n",
+    );
+    let (id, found) = matched(&spec, "GET", "https://any.example/v1/books");
+    assert_eq!(id, "books");
+    assert_eq!(found.server.as_deref(), Some("v1"));
+}

@@ -2,7 +2,7 @@
 // into the response handler of the request the shown response belongs to; the editor gets the text
 // as an ordinary, undoable edit of the unsaved buffer.
 import { t } from '../i18n';
-import type { Ipc, RequestOutline, RequestResult, SchemaCheckRequest } from '../ipc/contract';
+import type { Ipc, RequestOutline, RequestResult, RequestSpecMatch, SchemaCheckRequest } from '../ipc/contract';
 import { errorMessage } from './errors';
 import type { TabsStore } from './tabs.svelte';
 import type { Toasts } from './toasts.svelte';
@@ -14,22 +14,34 @@ export function schemaCheckRequest(
   requests: RequestOutline[],
   result: RequestResult,
   status: number,
+  specId?: string,
 ): SchemaCheckRequest | null {
   const operation = result.schema?.matchedOperation;
   const request = requests.find((r) => result.id === `${result.file}#${r.key.replace(/^#/, '')}`);
   if (!operation || !request) {
     return null;
   }
-  return { path, text, index: request.index, method: operation.method, operationPath: operation.path, status };
+  const base = { path, text, index: request.index, method: operation.method, operationPath: operation.path, status };
+  return specId === undefined ? base : { ...base, specId };
 }
 
-export async function insertSchemaCheck(ipc: Ipc, tabs: TabsStore, toasts: Toasts, path: string): Promise<void> {
+export async function insertSchemaCheck(
+  ipc: Ipc,
+  tabs: TabsStore,
+  toasts: Toasts,
+  path: string,
+  matchFor: (index: number) => RequestSpecMatch | null = () => null,
+): Promise<void> {
   const tab = tabs.get(path);
   const response = tab?.response;
   if (!tab || response?.kind !== 'done' || !response.response) {
     return;
   }
-  const request = schemaCheckRequest(path, tab.text, tab.outline?.requests ?? [], response.result, response.response.status);
+  const requests = tab.outline?.requests ?? [];
+  const index = requests.find((r) => response.result.id === `${response.result.file}#${r.key.replace(/^#/, '')}`)?.index;
+  const match = index === undefined ? null : matchFor(index);
+  const specId = match?.kind === 'matched' ? match.operation.specId : undefined;
+  const request = schemaCheckRequest(path, tab.text, requests, response.result, response.response.status, specId);
   if (!request) {
     return;
   }

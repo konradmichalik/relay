@@ -248,13 +248,12 @@ pub(crate) fn validate(
         .validators
         .get_or_compile(schema, direction, || compile(spec, schema, direction));
     let compiled = entry.as_ref().as_ref().map_err(Clone::clone)?;
-    let mut deviations: Vec<Deviation> = compiled
+    let deviations: Vec<Deviation> = compiled
         .validator
         .iter_errors(instance)
         .map(|error| deviation(&error, &compiled.schema, instance))
         .collect();
-    deviations.sort_by(|a, b| a.pointer.cmp(&b.pointer));
-    deviations.dedup();
+    let mut deviations = unique(deviations);
     let more = deviations.len().saturating_sub(MAX_DEVIATIONS);
     deviations.truncate(MAX_DEVIATIONS);
     let note = (!compiled.unresolved.is_empty()).then(|| {
@@ -303,16 +302,13 @@ fn deviation(error: &ValidationError<'_>, schema: &Value, instance: &Value) -> D
         ValidationErrorKind::Required { property } => {
             let name = property.as_str().unwrap_or_default();
             (
-                format!("{pointer}/{}", escape(name)),
+                child(pointer, name),
                 "required field".to_owned(),
                 "missing".to_owned(),
             )
         }
         ValidationErrorKind::AdditionalProperties { unexpected } => (
-            format!(
-                "{pointer}/{}",
-                escape(unexpected.first().map_or("", String::as_str))
-            ),
+            child(pointer, unexpected.first().map_or("", String::as_str)),
             "no further fields".to_owned(),
             format!("field {}", unexpected.join(", ")),
         ),
@@ -339,8 +335,19 @@ fn deviation(error: &ValidationError<'_>, schema: &Value, instance: &Value) -> D
     }
 }
 
-fn escape(segment: &str) -> String {
-    segment.replace('~', "~0").replace('/', "~1")
+/// Sorted by place, without repeats (a schema can report the same failure from two branches).
+fn unique(mut deviations: Vec<Deviation>) -> Vec<Deviation> {
+    fn key(d: &Deviation) -> (&str, &str, &str, &str, &str) {
+        (&d.pointer, &d.keyword, &d.expected, &d.actual, &d.path)
+    }
+    deviations.sort_by(|a, b| key(a).cmp(&key(b)));
+    deviations.dedup();
+    deviations
+}
+
+fn child(mut pointer: String, name: &str) -> String {
+    crate::json_pointer::push_segment(&mut pointer, name);
+    pointer
 }
 
 fn one_of(options: &Value) -> String {
@@ -362,7 +369,7 @@ fn compact(value: &Value) -> String {
 mod tests {
     use std::sync::atomic::Ordering;
 
-    use super::check_response;
+    use super::{Deviation, check_response, unique};
     use crate::spec::{SchemaOutcome, Spec, load_bytes};
 
     const fn shareable<T: Send + Sync>() {}
@@ -409,5 +416,25 @@ mod tests {
 
         assert_eq!(check("/authors/1", "{}"), SchemaOutcome::Deviates);
         assert_eq!(spec.validators.compiled.load(Ordering::Relaxed), 2);
+    }
+
+    fn at(pointer: &str, keyword: &str) -> Deviation {
+        Deviation {
+            path: pointer.to_owned(),
+            pointer: pointer.to_owned(),
+            keyword: keyword.to_owned(),
+            expected: String::new(),
+            actual: String::new(),
+        }
+    }
+
+    #[test]
+    fn unique_drops_repeats_that_are_not_adjacent() {
+        let found = unique(vec![
+            at("/a", "type"),
+            at("/a", "minimum"),
+            at("/a", "type"),
+        ]);
+        assert_eq!(found, vec![at("/a", "minimum"), at("/a", "type")]);
     }
 }

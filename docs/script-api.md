@@ -36,7 +36,7 @@ Rule: a member relay does not implement raises `script.unsupported_api` with the
 
 ## Pre-request handlers
 
-`< {% %}` and `< file.js` before the request line run before the request is resolved. There, `client` has only `global` (with `headers`) and `log`; `client.test`, `client.assert`, `client.exit` and `response` are undefined, as in `ijhttp` 2025.2. `jsonPath`, `console.log` and the timing helpers are available. Several pre-request handlers in one block run in order and share `request.variables`; `ijhttp` skips such a request, so relay warns (`parse.multiple_pre_request_handlers`). Observed `ijhttp` semantics and relay's differences are listed in `crates/relay-core/src/runner/pre_request.rs`.
+`< {% %}` and `< file.js` before the request line run before the request is resolved. There, `client` has only `global` (with `headers`) and `log`; `client.test`, `client.assert`, `client.exit` and `response` are undefined, as in `ijhttp` 2025.2. `jsonPath`, `console.log` and the timing helpers are available. Several pre-request handlers in one block run in order and share `request.variables`; `ijhttp` skips such a request, so relay warns (`parse.multiple_pre_request_handlers`). A failing pre-request handler fails only its request, which is not sent; the globals and `client.global.headers` it set are discarded. Observed `ijhttp` semantics and relay's differences are listed in `crates/relay-core/src/runner/pre_request.rs`.
 
 ## M0 subset
 

@@ -10,7 +10,8 @@
 //!    whose path is a prefix of the request path is stripped first. When no
 //!    host matches, as with a local DDEV host against the production server
 //!    of the spec, the server path is stripped without looking at the host.
-//!    When no server path is a prefix, the whole request path is tried.
+//!    The whole request path is tried last, after every server path that is a
+//!    prefix. A server URL without scheme or `//` (`/v1`, `v1`) is a path.
 //! 3. The rest is matched against the path template segment by segment:
 //!    literal segments beat mixed ones (`{id}.json`), which beat plain
 //!    parameters, compared from left to right.
@@ -223,7 +224,8 @@ fn candidates(set: &[Base], host: Option<&Host>, path: &[String]) -> Vec<Candida
             server: Some(base.url.clone()),
         })
         .collect();
-    if found.is_empty() {
+    // The whole path comes last, for a template that already spells out the server path.
+    if !found.iter().any(|c| c.start == 0) {
         found.push(Candidate {
             start: 0,
             host_matched: false,
@@ -447,7 +449,13 @@ fn expand(server: &Server) -> Vec<String> {
 }
 
 fn base(url: &str) -> Base {
-    let parsed = parse_url(url);
+    // OpenAPI reads a server URL without scheme as relative to the spec, so `v1` is no host.
+    let rooted = if url.contains("://") || url.starts_with('/') {
+        url.to_owned()
+    } else {
+        format!("/{url}")
+    };
+    let parsed = parse_url(&rooted);
     Base {
         url: url.to_owned(),
         host: parsed.host,

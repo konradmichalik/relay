@@ -451,7 +451,7 @@
               onSave: (values) => app.runs.savePrivate(active.path, values),
             }}
             {lastRun}
-            onInsertSchemaCheck={() => void insertSchemaCheck(ipc, app.tabs, app.toasts, active.path)}
+            onInsertSchemaCheck={() => void insertSchemaCheck(ipc, app.tabs, app.toasts, active.path, (index) => app.specs.matchFor(active.path, index))}
             spec={specView}
             diffHistory={(key, currentId, baseId) => ipc.diffHistory(key, currentId, baseId)}
           />

@@ -79,11 +79,15 @@ pub(super) fn header(name: &str, value: &str) -> Result<(), EditError> {
     Ok(())
 }
 
-/// No body line may start a new block, a handler, a redirect or a file reference.
+/// No body line may start a new block, a handler, a redirect, a file reference or a response
+/// reference (`<> file`, which `JetBrains` reads even though relay keeps it as body text).
 pub(super) fn body(text: &str) -> Result<(), EditError> {
     for line in text.lines() {
         let reference = line.strip_prefix('<').is_some_and(|rest| {
-            rest.is_empty() || rest.starts_with(char::is_whitespace) || rest.starts_with("{%")
+            rest.is_empty()
+                || rest.starts_with(char::is_whitespace)
+                || rest.starts_with("{%")
+                || rest.starts_with('>')
         });
         if line.starts_with("###") || line.starts_with('>') || reference {
             return Err(invalid(format!(
@@ -104,5 +108,12 @@ mod tests {
         assert!(query_param("{{ a&b }}", Some("{{ c#d }}")).is_ok());
         assert!(query_param("a", Some("c#d")).is_err());
         assert!(header("X-{{ name }}", "a b").is_ok());
+    }
+
+    #[test]
+    fn body_refuses_response_references() {
+        let error = body("a=1\n<> ./previous.json").unwrap_err();
+        assert_eq!(error.kind, "edit.invalid_value");
+        assert!(body("<root/>").is_ok());
     }
 }
