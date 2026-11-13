@@ -37,6 +37,13 @@
     </svg>
   </button>
 
+  <!-- The app icon (src-tauri/icons) redrawn: it is the only place the mark appears in the window. -->
+  <svg class="logo" width="20" height="20" viewBox="0 0 512 512" aria-hidden="true">
+    <rect x="50" y="50" width="412" height="412" rx="96" fill="#14171c" />
+    <path d="M150 256h190m-70-80 80 80-80 80" fill="none" stroke="#3d5fe8" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="150" cy="256" r="28" fill="#eceef1" />
+  </svg>
+
   <button
     type="button"
     class="workspace"
@@ -117,6 +124,12 @@
     justify-content: center;
     width: var(--control-height);
     color: var(--text);
+  }
+
+  /* Closer to the workspace name than to the toggle: the flex gap is 12 px, the mark pulls 4 px back. */
+  .logo {
+    flex: 0 0 auto;
+    margin-right: -4px;
   }
 
   .workspace {
