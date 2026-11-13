@@ -139,6 +139,39 @@ mod tests {
     }
 
     #[test]
+    fn an_env_file_in_a_subfolder_anchors_the_lookup_without_an_open_file() {
+        let (_data, _dir, root, state) = workspace();
+        let folder = root.join("tests/http");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let env = folder.join("http-client.env.json");
+        std::fs::write(&env, "{\"local\": {\"stage_host\": \"s.example\"}}\n").expect("env");
+
+        let entries = overview_in(
+            &state,
+            VariableOverviewQuery {
+                path: Some(env.display().to_string()),
+                text: None,
+                environment: Some("local".to_owned()),
+            },
+        )
+        .expect("listed");
+
+        let host = entries
+            .iter()
+            .find(|e| e.info.name == "stage_host")
+            .expect("the variable of the clicked file is listed");
+        let source = host.info.source.as_ref().expect("source");
+        assert_eq!(
+            source.file.as_deref(),
+            Some("tests/http/http-client.env.json")
+        );
+        assert!(
+            entries.iter().all(|e| e.info.name != "token"),
+            "the root's files are not read"
+        );
+    }
+
+    #[test]
     fn the_overview_carries_env_lines_usage_and_masks_private_values() {
         let (_data, _dir, root, state) = workspace();
 

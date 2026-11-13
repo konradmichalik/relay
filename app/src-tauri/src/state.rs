@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use relay_core::history::HistoryStore;
@@ -39,6 +39,9 @@ pub struct WorkspaceState {
     pub last_run: Mutex<HashMap<PathBuf, LastRun>>,
     /// Dropping it stops watching.
     pub watcher: Mutex<Option<Watcher>>,
+    /// Set by the first caller of [`WorkspaceState::claim_watcher`]: the watcher is built once,
+    /// off the command that opened the workspace, and `watcher` stays empty until it is ready.
+    watching: AtomicBool,
     /// Trust and settings, loaded from `config_path` when the workspace opens.
     pub config: Mutex<WorkspaceConfig>,
     pub config_path: PathBuf,
@@ -65,6 +68,18 @@ pub fn history_dir(data_dir: &Path, root: &Path) -> PathBuf {
 }
 
 impl WorkspaceState {
+    /// `true` for the first caller only, which then builds the watcher. Building it walks every
+    /// folder below the root, `vendor` and `node_modules` included, so it must not hold up the
+    /// command that opens the workspace.
+    pub fn claim_watcher(&self) -> bool {
+        !self.watching.swap(true, Ordering::AcqRel)
+    }
+
+    /// Lets the next caller of [`WorkspaceState::claim_watcher`] try again, after a failure.
+    pub fn release_watcher(&self) {
+        self.watching.store(false, Ordering::Release);
+    }
+
     /// Applies `change` under one lock, so callers cannot hold the lock themselves and
     /// deadlock, and concurrent changes do not drop each other. The file is written first, so
     /// the window never runs with a trust it could not persist.
@@ -115,6 +130,7 @@ impl AppState {
             session: Mutex::new(RunSession::default()),
             last_run: Mutex::new(HashMap::new()),
             watcher: Mutex::new(None),
+            watching: AtomicBool::new(false),
             config: Mutex::new(settings::load(&config_path)),
             config_path,
             specs: Mutex::new(SpecIndex::default()),
@@ -175,6 +191,17 @@ mod tests {
         ));
         let other = state.switch_workspace(Path::new("/b"));
         assert!(!Arc::ptr_eq(&first, &other));
+    }
+
+    #[test]
+    fn only_the_first_caller_builds_the_watcher_of_a_workspace() {
+        let state = AppState::new(PathBuf::from("/data"));
+        let workspace = state.switch_workspace(Path::new("/a"));
+        assert!(workspace.claim_watcher());
+        assert!(!workspace.claim_watcher());
+        // The view opens the same root again after every change: still no second watcher.
+        assert!(!state.switch_workspace(Path::new("/a")).claim_watcher());
+        assert!(state.switch_workspace(Path::new("/b")).claim_watcher());
     }
 
     #[test]

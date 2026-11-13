@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use relay_core::paths::{PathError, trusted_path};
 use relay_core::workspace::{ExternalChange, read_outline, scan, watch};
@@ -67,28 +68,59 @@ pub async fn open_workspace(
     Ok(opened)
 }
 
-fn start_watching(app: &AppHandle, workspace: &WorkspaceState) {
-    let mut watcher = lock(&workspace.watcher);
-    if watcher.is_some() {
+/// Builds the watcher on a thread of its own: it walks every folder below the root, `vendor` and
+/// `node_modules` included, which takes seconds in a large project and must not hold up opening
+/// it. A rescan follows, so what changed while it was being built shows up.
+fn start_watching(app: &AppHandle, workspace: &Arc<WorkspaceState>) {
+    if !workspace.claim_watcher() {
         return;
     }
     let app = app.clone();
-    let root = workspace.root.clone();
-    let emit = move |event| {
-        if let relay_core::workspace::WatchEvent::DocumentChanged(path) = &event {
-            crate::commands::spec::document_changed(&app, &app.state::<AppState>(), &root, path);
-        }
-        let Some(event) = WorkspaceEvent::from_watch(event) else {
-            return;
+    let workspace = Arc::clone(workspace);
+    std::thread::spawn(move || {
+        let emitter = app.clone();
+        let root = workspace.root.clone();
+        let emit = move |event| {
+            if let relay_core::workspace::WatchEvent::DocumentChanged(path) = &event {
+                crate::commands::spec::document_changed(
+                    &emitter,
+                    &emitter.state::<AppState>(),
+                    &root,
+                    path,
+                );
+            }
+            let Some(event) = WorkspaceEvent::from_watch(event) else {
+                return;
+            };
+            if let Err(error) = emitter.emit_to(MAIN_WINDOW, WORKSPACE_EVENT, event) {
+                eprintln!("relay: workspace event not delivered: {error}");
+            }
         };
-        if let Err(error) = app.emit_to(MAIN_WINDOW, WORKSPACE_EVENT, event) {
-            eprintln!("relay: workspace event not delivered: {error}");
+        match watch(&workspace.root, emit) {
+            Ok(started) => {
+                *lock(&workspace.watcher) = Some(started);
+                // Only for the workspace the window still shows: what changed while the watcher was
+                // being built is read again (files by the view, specs here, buffers by the view).
+                let shown = app
+                    .state::<AppState>()
+                    .workspace()
+                    .is_some_and(|current| Arc::ptr_eq(&current, &workspace));
+                if shown {
+                    crate::commands::spec::reindex(&app, &workspace);
+                    if let Err(error) =
+                        app.emit_to(MAIN_WINDOW, WORKSPACE_EVENT, WorkspaceEvent::Rescan)
+                    {
+                        eprintln!("relay: workspace event not delivered: {error}");
+                    }
+                }
+            }
+            Err(error) => {
+                eprintln!("relay: {error}");
+                // The view opens the root again after changes: that tries once more.
+                workspace.release_watcher();
+            }
         }
-    };
-    match watch(&workspace.root, emit) {
-        Ok(started) => *watcher = Some(started),
-        Err(error) => eprintln!("relay: {error}"),
-    }
+    });
 }
 
 /// The native folder picker; `None` when cancelled.
