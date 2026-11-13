@@ -130,8 +130,8 @@ describe('layout', () => {
     expect(isNarrow(1100)).toBe(false);
   });
 
-  it('leaves the editor its minimum', () => {
-    expect(clampResponse(900, 1200, 224)).toBe(496);
+  it('leaves the editor its minimum, the three card gaps and the editor card border', () => {
+    expect(clampResponse(900, 1200, 224)).toBe(1200 - 224 - 480 - 3 * 8 - 2);
     expect(clampResponse(100, 1200, 224)).toBe(360);
   });
 });

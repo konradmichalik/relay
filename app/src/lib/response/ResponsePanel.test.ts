@@ -102,9 +102,15 @@ describe('ResponsePanel', () => {
     expect(screen.getByText('No response yet')).toBeTruthy();
   });
 
+  it('shows the status code as a figure tile with the reason beside it', () => {
+    renderPanel(done({ status: 404 }));
+    expect(screen.getByText('404', { selector: '.figure' })).toBeTruthy();
+    expect(screen.getByText('Not Found', { selector: '.reason' })).toBeTruthy();
+  });
+
   it('renders a JSON response pretty-printed with the JSON view selected', async () => {
     renderPanel(done({ body: '{"token":"abc","n":1}' }));
-    expect(screen.getByText('200 OK')).toBeTruthy();
+    expect(screen.getByText('200', { selector: '.figure' })).toBeTruthy();
     expect(await screen.findByText('"token"')).toBeTruthy();
     const switcher = screen.getByRole('combobox') as HTMLSelectElement;
     expect(switcher.value).toBe('json');
@@ -184,7 +190,7 @@ describe('ResponsePanel', () => {
 
   it('keeps the response visible on a script error', async () => {
     renderPanel(done({ error: { kind: 'script.exception', message: 'TypeError at auth.http:15:42' } }));
-    expect(screen.getByText('200 OK')).toBeTruthy();
+    expect(screen.getByText('200', { selector: '.figure' })).toBeTruthy();
     expect(screen.getByText('Handler aborted')).toBeTruthy();
     expect(screen.getByText(/No variables were set/)).toBeTruthy();
     expect(screen.getByRole('tablist')).toBeTruthy();
@@ -229,7 +235,8 @@ describe('ResponsePanel', () => {
   it('shows a history entry as a past response with a way back', async () => {
     const { onNavigate } = renderPanel(done({}), { history, position: 2 });
     expect(screen.getByText('2 / 3')).toBeTruthy();
-    expect(screen.getByText('500 Internal Server Error')).toBeTruthy();
+    expect(screen.getByText('500', { selector: '.figure' })).toBeTruthy();
+    expect(screen.getByText('Internal Server Error', { selector: '.reason' })).toBeTruthy();
     expect(screen.getByText(/Past response from/).textContent).toContain('staging');
     expect(await screen.findByText('body of e2')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Back to latest' }));

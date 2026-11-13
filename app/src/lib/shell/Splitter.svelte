@@ -9,7 +9,10 @@
     max,
     onDrag,
     onStep,
+    gap = false,
   }: {
+    /** The gap between two cards: as wide as `--card-gap`, the line only shows on focus or drag. */
+    gap?: boolean;
     /** `vertical` divides columns, `horizontal` divides rows. */
     orientation: 'vertical' | 'horizontal';
     label: string;
@@ -50,6 +53,7 @@
 <div
   class="splitter"
   class:dragging
+  class:gap
   data-orientation={orientation}
   role="separator"
   tabindex="0"
@@ -102,5 +106,27 @@
   .splitter:focus-visible,
   .splitter.dragging {
     background: var(--action);
+  }
+
+  .splitter.gap {
+    background: transparent;
+  }
+
+  .splitter.gap[data-orientation='vertical'] {
+    width: var(--card-gap);
+  }
+
+  .splitter.gap[data-orientation='horizontal'] {
+    height: var(--card-gap);
+  }
+
+  .splitter.gap[data-orientation='vertical']:focus-visible,
+  .splitter.gap[data-orientation='vertical'].dragging {
+    background: linear-gradient(to right, transparent calc(50% - 1px), var(--action) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  }
+
+  .splitter.gap[data-orientation='horizontal']:focus-visible,
+  .splitter.gap[data-orientation='horizontal'].dragging {
+    background: linear-gradient(to bottom, transparent calc(50% - 1px), var(--action) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
   }
 </style>

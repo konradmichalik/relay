@@ -91,6 +91,15 @@ describe.each(VARIANTS)('%s tokens', (_name, tokens) => {
     expect(contrast(tokens[text], tokens.selection)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // The status figure of the response tile is 22 px bold, large text (WCAG 1.4.3): 3:1 is enough.
+  it.each(['ok', 'warn', 'risk'])('keeps the status figure on the %s fill at 3:1', (fill) => {
+    expect(contrast(tokens['on-action'], tokens[fill])).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps the neutral status figure readable (ink on content)', () => {
+    expect(contrast(tokens.content, tokens.ink)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('keeps white text on the action fill readable', () => {
     expect(contrast(tokens['on-action'], tokens.action)).toBeGreaterThanOrEqual(4.5);
   });

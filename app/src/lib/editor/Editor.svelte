@@ -284,6 +284,13 @@
     }
   }
 
+  /* Forced colours drop box-shadow, so the bar that marks the active request needs a border. */
+  @media (forced-colors: active) {
+    .editor :global(.rl-block) {
+      border-left: 2px solid Highlight;
+    }
+  }
+
   .editor.keyboard :global(.cm-editor) {
     outline: var(--focus-width) solid var(--action);
     outline-offset: calc(-1 * var(--focus-width));

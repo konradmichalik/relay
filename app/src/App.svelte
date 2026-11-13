@@ -40,6 +40,8 @@
   const app = new AppState(ipc);
   const nativeMenu = inTauri();
   const KEY_STEP = 16;
+// Pointer to response width: the response card's right margin (8) plus half the gap (4), see `--card-gap`.
+const CARD_GAP_OFFSET = 12;
 
   const layout = app.layout;
   const runner = app.runs.runner;
@@ -394,12 +396,13 @@
 
     {#if showResponse}
       <Splitter
+        gap
         orientation={layout.narrow ? 'horizontal' : 'vertical'}
         label={t('layout.resizeResponse')}
         value={layout.narrow ? layout.prefs.split * 100 : layout.prefs.responseWidth}
         min={layout.narrow ? SPLIT_MIN * 100 : RESPONSE_MIN}
         max={layout.narrow ? SPLIT_MAX * 100 : layout.windowWidth}
-        onDrag={(x, y) => (layout.narrow ? dragSplit(y) : layout.setResponseWidth(layout.windowWidth - x))}
+        onDrag={(x, y) => (layout.narrow ? dragSplit(y) : layout.setResponseWidth(layout.windowWidth - x - CARD_GAP_OFFSET))}
         onStep={(d) =>
           layout.narrow ? layout.setSplit(layout.prefs.split + d * 0.05) : layout.setResponseWidth(layout.prefs.responseWidth - d * KEY_STEP)}
       />
@@ -518,18 +521,23 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+    overflow: hidden;
     background: var(--content);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
   }
 
   .editor {
     flex: 1 1 0;
-    min-width: var(--editor-min);
+    /* The minimum is for the content: the card's border sits inside the box (2 px). */
+    min-width: calc(var(--editor-min) + 2px);
+    margin: var(--card-gap) 0 var(--card-gap) var(--card-gap);
   }
 
   .response {
     flex: 0 0 auto;
     min-width: var(--response-min);
-    overflow: hidden;
+    margin: var(--card-gap) var(--card-gap) var(--card-gap) 0;
   }
 
   .narrow .editor,
@@ -537,6 +545,14 @@
     flex-basis: 0;
     min-width: 0;
     width: auto;
+  }
+
+  .narrow .editor {
+    margin: var(--card-gap) var(--card-gap) 0;
+  }
+
+  .narrow .response {
+    margin: 0 var(--card-gap) var(--card-gap);
   }
 
   .narrow .editor {

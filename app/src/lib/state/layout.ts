@@ -37,9 +37,12 @@ export function clampSidebar(width: number): number {
   return clamp(Math.round(width), SIDEBAR_MIN, SIDEBAR_MAX);
 }
 
-/** The response may take what is left after the sidebar and the editor minimum. */
+/** Editor margin, gap between the cards and response margin (three times `--card-gap`), plus the editor card's two border pixels. */
+const CARD_CHROME = 26;
+
+/** The response may take what is left after the sidebar, the editor minimum and the card gaps. */
 export function clampResponse(width: number, windowWidth: number, sidebarWidth: number): number {
-  const max = Math.max(RESPONSE_MIN, windowWidth - sidebarWidth - EDITOR_MIN);
+  const max = Math.max(RESPONSE_MIN, windowWidth - sidebarWidth - EDITOR_MIN - CARD_CHROME);
   return clamp(Math.round(width), RESPONSE_MIN, max);
 }
 

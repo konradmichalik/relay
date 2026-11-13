@@ -62,22 +62,23 @@ const theme = EditorView.theme({
     cursor: 'default',
   },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 4px 0 16px' },
-  // The block under the cursor: one rounded surface drawn line by line, as on the board.
+  // The block under the cursor: one rounded surface drawn line by line, as on the board. The 2 px
+  // `action` bar on its left edge marks the request Send will run ("Signal", docs/implementation.md §13).
   '.rl-block': {
     background: 'var(--raised)',
-    boxShadow: 'inset 1px 0 0 var(--line), inset -1px 0 0 var(--line)',
+    boxShadow: 'inset 2px 0 0 var(--action), inset -1px 0 0 var(--line)',
   },
   '.rl-block-first': {
     borderTopLeftRadius: 'var(--radius-m)',
     borderTopRightRadius: 'var(--radius-m)',
-    boxShadow: 'inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 1px 0 var(--line)',
+    boxShadow: 'inset 2px 0 0 var(--action), inset -1px 0 0 var(--line), inset 0 1px 0 var(--line)',
   },
   '.rl-block-last': {
     borderBottomLeftRadius: 'var(--radius-m)',
     borderBottomRightRadius: 'var(--radius-m)',
-    boxShadow: 'inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line)',
+    boxShadow: 'inset 2px 0 0 var(--action), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line)',
   },
-  '.rl-block-first.rl-block-last': { boxShadow: 'inset 0 0 0 1px var(--line)' },
+  '.rl-block-first.rl-block-last': { boxShadow: 'inset 0 0 0 1px var(--line), inset 2px 0 0 var(--action)' },
   // The extra right padding lines a chip on its own line up with the floating ones.
   '.rl-send-line': {
     display: 'flex',

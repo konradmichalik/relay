@@ -24,6 +24,10 @@
     /** Measurements on the right. */
     children?: Snippet;
   } = $props();
+
+  // A status code leads the row as a tile ("Signal", docs/implementation.md §13): the number is the
+  // result, the fill only reinforces it, and the reason phrase stays plain text beside it.
+  const status = $derived(tone && !busy && !words ? /^(\d{3})(?: (.+))?$/.exec(label) : null);
 </script>
 
 <div class="row">
@@ -31,10 +35,17 @@
     <svg class="spinner rl-spin" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="40 20" />
     </svg>
-  {:else if tone}
+  {:else if tone && !status}
     <span class="square {tone}" aria-hidden="true"></span>
   {/if}
-  <span class="label {tone ?? ''}" class:busy class:words>{label}</span>
+  {#if status}
+    <span class="figure {tone}">{status[1]}</span>
+    {#if status[2]}
+      <span class="reason">{status[2]}</span>
+    {/if}
+  {:else}
+    <span class="label {tone ?? ''}" class:busy class:words>{label}</span>
+  {/if}
   {@render extra?.()}
   <span class="measures">{@render children?.()}</span>
   {#if busy}
@@ -77,6 +88,39 @@
 
   .square.risk {
     background: var(--risk);
+  }
+
+  /* Large bold text, so the signal fills carry white at 3:1 (tokens.test.ts); neutral inverts ink. */
+  .figure {
+    flex: 0 0 auto;
+    margin-right: -8px;
+    padding: 2px 8px;
+    border-radius: var(--radius-s);
+    background: var(--ink);
+    color: var(--content);
+    font-size: var(--text-figure);
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .figure.ok {
+    background: var(--ok);
+    color: var(--on-action);
+  }
+
+  .figure.warn {
+    background: var(--warn);
+    color: var(--on-action);
+  }
+
+  .figure.risk {
+    background: var(--risk);
+    color: var(--on-action);
+  }
+
+  .reason {
+    font-family: var(--font-ui);
+    color: var(--text);
   }
 
   .label {
@@ -125,16 +169,29 @@
     left: 0;
     right: 0;
     bottom: -1px;
-    height: 1px;
+    height: 2px;
     overflow: hidden;
   }
 
+  /* Without motion the line stays as a static segment; the spinner glyph and the phase label say the rest. */
   .sweep {
     position: absolute;
     top: 0;
     left: 0;
     width: 35%;
-    height: 1px;
-    background: var(--ink);
+    height: 2px;
+    background: var(--signal-line);
+  }
+
+  @media (forced-colors: active) {
+    .figure {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .sweep {
+      background: Highlight;
+    }
   }
 </style>

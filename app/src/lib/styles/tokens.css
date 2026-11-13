@@ -40,6 +40,8 @@
   --text-m: calc(12px * var(--text-scale));
   --text-l: calc(13px * var(--text-scale));
   --text-code: calc(12px * var(--text-scale));
+  /* The status figure in the response tile: large text (WCAG 1.4.3), so signal fills may carry it. */
+  --text-figure: calc(22px * var(--text-scale));
 
   --titlebar-height: 44px;
   --bar-height: 36px;
@@ -50,11 +52,16 @@
   --editor-min: 480px;
   --response-min: 360px;
   --env-line: 2px;
+  /* The one gradient of "Signal": the sending line and the active request, never text or surfaces. */
+  --signal-line: linear-gradient(90deg, var(--action), #22d3ee);
   --focus-width: 2px;
 
   --radius-s: 4px;
   --radius-m: 6px;
   --radius-l: 8px;
+  /* Editor and response float as cards on `surface` ("Signal", docs/implementation.md §13). */
+  --radius-card: 10px;
+  --card-gap: 8px;
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 120ms;
