@@ -40,8 +40,8 @@
   const app = new AppState(ipc);
   const nativeMenu = inTauri();
   const KEY_STEP = 16;
-// Pointer to response width: the response card's right margin (8) plus half the gap (4), see `--card-gap`.
-const CARD_GAP_OFFSET = 12;
+  // Pointer to response width: the response card's right margin (8) plus half the gap (4), see `--card-gap`.
+  const CARD_GAP_OFFSET = 12;
 
   const layout = app.layout;
   const runner = app.runs.runner;

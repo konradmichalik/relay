@@ -52,7 +52,7 @@
   --editor-min: 480px;
   --response-min: 360px;
   --env-line: 2px;
-  /* The one gradient of "Signal": the sending line and the active request, never text or surfaces. */
+  /* The one gradient of "Signal": the sending line, never text or surfaces. */
   --signal-line: linear-gradient(90deg, var(--action), #22d3ee);
   --focus-width: 2px;
 
