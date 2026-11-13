@@ -6,6 +6,7 @@
   import { t, type MessageKey } from '../i18n';
   import type { PageLink } from '../ipc/contract';
   import type { SettingsStore } from '../state/settings.svelte';
+  import AppMark from './AppMark.svelte';
 
   let { settings }: { settings: SettingsStore } = $props();
 
@@ -34,10 +35,13 @@
 </script>
 
 <div class="identity">
-  <p class="name">relay</p>
-  {#if info}
-    <p class="meta selectable">{t('settings.about.version', { version: info.version })} · {t('settings.about.build', { build: info.build })}</p>
-  {/if}
+  <AppMark size={40} />
+  <div class="titles">
+    <p class="name">relay</p>
+    {#if info}
+      <p class="meta selectable">{t('settings.about.version', { version: info.version })} · {t('settings.about.build', { build: info.build })}</p>
+    {/if}
+  </div>
 </div>
 
 <section class="group" aria-labelledby="about-baseline">
@@ -79,6 +83,12 @@
 
 <style>
   .identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .titles {
     display: flex;
     flex-direction: column;
     gap: 2px;

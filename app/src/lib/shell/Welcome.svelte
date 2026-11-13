@@ -5,6 +5,7 @@
   import { t } from '../i18n';
   import type { TerminalStore } from '../state/terminal.svelte';
   import type { RecentFolder } from '../state/workspace.svelte';
+  import AppMark from './AppMark.svelte';
 
   let {
     recent,
@@ -34,7 +35,7 @@
 <section class="welcome" aria-labelledby="welcome-title">
   <div class="start">
     <div class="brand">
-      <span class="logo" aria-hidden="true">r/</span>
+      <AppMark size={40} />
       <div class="intro">
         <h1 id="welcome-title">{t('welcome.title')}</h1>
         <span>{t('welcome.hint')}</span>
@@ -103,20 +104,6 @@
     display: flex;
     align-items: center;
     gap: 12px;
-  }
-
-  .logo {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--ink);
-    color: var(--content);
-    font-family: var(--font-code);
-    font-size: 16px;
-    font-weight: 600;
   }
 
   .intro {

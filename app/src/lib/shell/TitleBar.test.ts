@@ -9,7 +9,7 @@ describe('TitleBar logo', () => {
   it('shows the app mark between the sidebar toggle and the workspace switcher, hidden from assistive tech', () => {
     render(TitleBar, props);
     const logo = document.querySelector('.logo');
-    expect(logo?.getAttribute('aria-hidden')).toBe('true');
+    expect(logo?.querySelector('svg.app-mark')?.getAttribute('aria-hidden')).toBe('true');
     const toggle = screen.getByRole('button', { name: 'Toggle sidebar (⌘B)' });
     const workspace = screen.getByRole('button', { name: /^Switch workspace/ });
     expect(toggle.compareDocumentPosition(logo as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
