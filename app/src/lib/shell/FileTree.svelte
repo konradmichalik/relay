@@ -122,6 +122,7 @@
         oncontextmenu={(event) => onContextMenu(event, node.path, node.relative)}
         onkeydown={(event) => onRowKey(event, node.path, node.relative)}
       >
+        <span class="ico file"><Icon name="file-code" size={14} /></span>
         <span class="name">{node.relative.split('/').pop()}</span>
         {#if node.readOnly}
           <span class="lock" use:tooltip={t('sidebar.readOnly')} aria-hidden="true">🔒︎</span>
@@ -181,6 +182,7 @@
           onkeydown={(event) => onRowKey(event, `${root}/${node.path}`, `${node.path}/`)}
         >
           {@render chevron(open)}
+          <span class="ico folder"><Icon name={open ? 'folder-open' : 'folder'} size={14} /></span>
           <span class="name">{node.name}</span>
         </button>
         {#if open}
@@ -263,6 +265,12 @@
     background: transparent;
     color: inherit;
     text-align: left;
+  }
+
+  .ico {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--action);
   }
 
   .name {
