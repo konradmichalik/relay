@@ -205,7 +205,7 @@
                 <td class="glyph"><span aria-hidden="true">{CHANGE[change.change].glyph}</span><span class="visually-hidden">{t(CHANGE[change.change].word)}</span></td>
                 <th scope="row">
                   {#if onReveal && change.change !== 'removed' && !diff.partial}
-                    <button type="button" class="pointer" title={t('response.diff.reveal', { pointer: label })} onclick={() => onReveal(change.pointer)}
+                    <button type="button" class="pointer" title={t('response.diff.reveal', { pointer: label })} aria-label={t('response.diff.reveal', { pointer: label })} onclick={() => onReveal(change.pointer)}
                       >{label}</button
                     >
                   {:else}
@@ -396,6 +396,7 @@
   }
 
   .pointer {
+    min-height: 24px;
     padding: 0;
     border: 0;
     background: transparent;

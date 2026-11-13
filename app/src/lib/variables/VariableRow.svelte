@@ -1,6 +1,7 @@
 <script lang="ts">
   // One name of the variables screen: value (masked until revealed), the deciding source with a
   // way to its definition, and the sources it overrides. A missing name offers to save a value.
+  import { tick } from 'svelte';
   import { t } from '../i18n';
   import type { VariableEntry, VariableSource } from '../ipc/contract';
   import { canSave, definitionOf, isMissing } from '../state/variables';
@@ -40,18 +41,24 @@
     return found === null ? null : found.kind === 'open' ? `${found.file}:${found.line}` : found.text;
   };
 
+  let header: HTMLElement | undefined = $state();
+
   async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (draft === '') return;
+    if (draft === '' || saving) return;
     saving = true;
     const saved = await onSave(draft);
     saving = false;
-    if (saved) draft = '';
+    if (!saved) return;
+    draft = '';
+    // The form goes away with the missing value; the row's name keeps the place.
+    await tick();
+    if (!missing) header?.focus();
   }
 </script>
 
 <tr class:missing>
-  <th scope="row" class="name">
+  <th scope="row" class="name" tabindex="-1" bind:this={header}>
     <code class="selectable">{entry.name}</code>
     {#if missing}
       <span class="flag"><span aria-hidden="true">!</span> {t('editor.variable.missing')}</span>
@@ -69,20 +76,28 @@
         <form class="save" onsubmit={save} aria-busy={saving}>
           <label class="visually-hidden" for="variable-save-{entry.name}">{t('variables.save.value', { name: entry.name })}</label>
           <input id="variable-save-{entry.name}" type="password" autocomplete="off" spellcheck="false" bind:value={draft} />
-          <button type="submit" disabled={saving || draft === ''}>{t('missing.save')}</button>
+          <button type="submit" aria-disabled={saving || draft === ''}>{t('missing.save')}</button>
         </form>
       {/if}
     {:else if entry.blockedByTrust}
       <span class="muted">{t('editor.variable.blocked')}</span>
     {:else if entry.value === null}
       <span class="muted">{t('editor.variable.atSend')}</span>
-    {:else if entry.masked && revealed !== undefined}
-      <code class="selectable revealed">{revealed}</code>
-      <button type="button" class="inline" aria-label={t('variables.hide.label', { name: entry.name })} onclick={onHide}>{t('variables.hide')}</button>
     {:else if entry.masked}
-      <code title={t('editor.variable.masked')}>{entry.value}</code>
-      <span class="visually-hidden">{t('editor.variable.masked')}</span>
-      <button type="button" class="inline" aria-label={t('variables.reveal.label', { name: entry.name })} onclick={onReveal}>{t('variables.reveal')}</button>
+      <!-- One toggle, so focus stays on it when the value shows or hides. -->
+      {#if revealed !== undefined}
+        <code class="selectable revealed">{revealed}</code>
+      {:else}
+        <code title={t('editor.variable.masked')}>{entry.value}</code>
+        <span class="visually-hidden">{t('editor.variable.masked')}</span>
+      {/if}
+      <button
+        type="button"
+        class="inline"
+        aria-pressed={revealed !== undefined}
+        aria-label={t('variables.reveal.label', { name: entry.name })}
+        onclick={revealed !== undefined ? onHide : onReveal}>{t('variables.reveal')}</button
+      >
     {:else}
       <code class="selectable">{entry.value}</code>
     {/if}
@@ -206,7 +221,7 @@
 
   button.inline,
   button.link {
-    height: 20px;
+    min-height: 24px;
     margin-left: 4px;
     padding: 0 6px;
     border: 1px solid var(--line);
@@ -254,7 +269,11 @@
     font-size: var(--text-s);
   }
 
-  .save button:disabled {
+  button.inline[aria-pressed='true'] {
+    background: var(--selection);
+  }
+
+  .save button[aria-disabled='true'] {
     color: var(--muted);
   }
 

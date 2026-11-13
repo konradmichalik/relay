@@ -8,6 +8,7 @@ import {
   closeHoverTooltips,
   Decoration,
   EditorView,
+  hasHoverTooltips,
   hoverTooltip,
   keymap,
   showTooltip,
@@ -169,11 +170,21 @@ const explainAtCursor: Command = (view) => {
   return true;
 };
 
-const closePinned: Command = (view) => {
-  if (!view.state.field(pinnedField, false)) return false;
-  view.dispatch({ effects: setPinned.of(null) });
+/** ⎋ closes the pinned field and the hover, so neither needs the pointer to go away. */
+const closeTooltips: Command = (view) => {
+  if (!view.state.field(pinnedField, false) && !hasHoverTooltips(view.state)) return false;
+  view.dispatch({ effects: [setPinned.of(null), closeHoverTooltips] });
   return true;
 };
+
+/** A hover shows wherever focus is, so ⎋ reaches it from outside the body as well. */
+const escapeOutside = ViewPlugin.define((view) => {
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.defaultPrevented && closeTooltips(view)) event.preventDefault();
+  };
+  document.addEventListener('keydown', onKey);
+  return { destroy: () => document.removeEventListener('keydown', onKey) };
+});
 
 const undocumentedMark = (title: string) => Decoration.mark({ class: 'rl-undocumented', attributes: { title } });
 
@@ -224,8 +235,9 @@ export function bodyHover(): Extension {
     Prec.high(
       keymap.of([
         { key: 'Mod-i', run: explainAtCursor },
-        { key: 'Escape', run: closePinned },
+        { key: 'Escape', run: closeTooltips },
       ]),
     ),
+    escapeOutside,
   ];
 }

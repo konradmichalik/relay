@@ -134,8 +134,8 @@ describe('Diff tab', () => {
     renderPanel();
     await fireEvent.click(screen.getByRole('tab', { name: 'Diff' }));
 
-    const total = await screen.findByRole('button', { name: '/total' });
-    expect(screen.queryByRole('button', { name: '/nextCursor' })).toBeNull();
+    const total = await screen.findByRole('button', { name: 'Show /total in the body' });
+    expect(screen.queryByRole('button', { name: /\/nextCursor/ })).toBeNull();
     await fireEvent.click(total);
 
     expect(screen.getByRole('tab', { name: 'Body' }).getAttribute('aria-selected')).toBe('true');

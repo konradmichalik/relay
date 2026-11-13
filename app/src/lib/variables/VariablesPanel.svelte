@@ -1,7 +1,7 @@
 <script lang="ts">
   // The variables screen (concept §6.8 "provenance view"): in place of the response panel, like
   // the runner, so the editor stays beside it for "open definition". ⎋ or "‹ Response" returns.
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { t } from '../i18n';
   import type { AppState } from '../state/app.svelte';
   import { decidingKinds, isMissing, visibleEntries, type VariableFilter } from '../state/variables';
@@ -51,6 +51,17 @@
     }
   }
 
+  // Opening the screen takes focus into it, like the other sheets; ⎋ in a filled search field
+  // clears it first and leaves closing the screen to the next ⎋.
+  let search: HTMLInputElement | undefined = $state();
+  onMount(() => search?.focus());
+
+  function onSearchKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || store.query === '') return;
+    event.preventDefault();
+    store.query = '';
+  }
+
   const filterLabel = (filter: VariableFilter): string =>
     filter === 'all' ? t('variables.filter.all') : filter === 'missing' ? t('variables.filter.missing') : t('variables.filter.kind', { kind: t(`editor.variable.kind.${filter}`) });
 </script>
@@ -75,7 +86,7 @@
   <div class="toolbar">
     <label class="search">
       <span class="search-label">{t('variables.search')}</span>
-      <input type="search" placeholder={t('variables.search.placeholder')} bind:value={store.query} spellcheck="false" />
+      <input type="search" placeholder={t('variables.search.placeholder')} bind:value={store.query} bind:this={search} onkeydown={onSearchKey} spellcheck="false" />
     </label>
     <label>
       <span class="visually-hidden">{t('variables.filter')}</span>

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Settings › Workspace › API specs (concept §7.2): the specs found in the folder, remote specs by
   // URL (fetched only on Load and Reload, cached in app data with their date) and "Ask the server".
+  import { tick } from 'svelte';
   import { locale, t } from '../i18n';
   import type { SpecSummary } from '../ipc/spec-contract';
   import type { SpecStore } from '../state/spec.svelte';
@@ -29,10 +30,28 @@
     return `${at} · ${problem.message}`;
   }
 
+  let field: HTMLInputElement | undefined = $state();
+
+  // Buttons stay focusable while a request runs (aria-disabled), so presses meanwhile are ignored here.
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (url.trim() === '') return;
+    if (specs.busy || url.trim() === '') return;
     if (await specs.addRemote(url)) url = '';
+  }
+
+  function reload(remote: string): void {
+    if (!specs.busy) void specs.reloadRemote(remote);
+  }
+
+  /** The spec's buttons go away with it, so focus moves to the URL field. */
+  async function remove(remote: string): Promise<void> {
+    if (specs.busy || !(await specs.removeRemote(remote))) return;
+    await tick();
+    field?.focus();
+  }
+
+  function ask(): void {
+    if (!specs.busy) void askServer?.();
   }
 </script>
 
@@ -64,10 +83,10 @@
           {#if spec.source.kind === 'remote'}
             <div class="row">
               <p class="hint grow">{loadedAt(spec) ? t('spec.settings.loadedAt', { date: loadedAt(spec) ?? '' }) : ''}</p>
-              <button type="button" disabled={specs.busy} onclick={() => void specs.reloadRemote(where(spec))} aria-label={t('spec.settings.reloadLabel', { url: where(spec) })}
+              <button type="button" aria-disabled={specs.busy} onclick={() => reload(where(spec))} aria-label={t('spec.settings.reloadLabel', { url: where(spec) })}
                 >{t('spec.settings.reload')}</button
               >
-              <button type="button" disabled={specs.busy} onclick={() => void specs.removeRemote(where(spec))} aria-label={t('spec.settings.removeLabel', { url: where(spec) })}
+              <button type="button" aria-disabled={specs.busy} onclick={() => void remove(where(spec))} aria-label={t('spec.settings.removeLabel', { url: where(spec) })}
                 >{t('spec.settings.remove')}</button
               >
             </div>
@@ -89,16 +108,17 @@
         autocomplete="off"
         placeholder="https://api.example.com/openapi.json"
         bind:value={url}
+        bind:this={field}
         aria-describedby="spec-url-hint"
       />
-      <button type="submit" disabled={specs.busy || url.trim() === ''}>{t('spec.settings.load')}</button>
+      <button type="submit" aria-disabled={specs.busy || url.trim() === ''}>{t('spec.settings.load')}</button>
     </div>
     <p id="spec-url-hint" class="hint">{t('spec.settings.urlHint')}</p>
   </form>
 
   {#if askServer}
     <div class="row">
-      <button type="button" disabled={specs.busy} onclick={() => void askServer()} aria-describedby="ask-hint">{t('spec.settings.ask')}</button>
+      <button type="button" aria-disabled={specs.busy} onclick={ask} aria-describedby="ask-hint">{t('spec.settings.ask')}</button>
       <p id="ask-hint" class="hint grow">{t('spec.settings.askHint')}</p>
     </div>
   {/if}
@@ -231,7 +251,7 @@
     font-size: var(--text-m);
   }
 
-  button:disabled {
+  button[aria-disabled='true'] {
     opacity: 0.6;
   }
 

@@ -17,8 +17,9 @@
     onDraft: (open: boolean) => void;
     onSet: (index: number, name: string, value: string | null) => void;
     onAdd: (name: string, value: string | null) => Promise<boolean>;
-    onRemove: (index: number) => void;
-    onMove: (from: number, to: number) => void;
+    /** Resolve with whether the edit was written. */
+    onRemove: (index: number) => Promise<boolean>;
+    onMove: (from: number, to: number) => Promise<boolean>;
   }
 
   let { kind, rows, draft, onDraft, onSet, onAdd, onRemove, onMove }: Props = $props();
@@ -30,6 +31,35 @@
 
   function rowName(row: Row, index: number): string {
     return row.name || t('form.row.unnamed', { n: String(index + 1) });
+  }
+
+  type Tool = 'up' | 'down' | 'remove';
+  let list: HTMLUListElement | undefined = $state();
+  // Rows are keyed by position, so after a move or remove focus follows the row (or the next one)
+  // once the form shows the new rows; Add takes it when no row is left at that position.
+  let refocus: { index: number; tool: Tool } | null = null;
+
+  $effect(() => {
+    void rows;
+    const target = refocus;
+    if (!target) return;
+    refocus = null;
+    const row = list?.querySelectorAll<HTMLElement>(':scope > li:not(.draft)')[target.index];
+    (row?.querySelector<HTMLElement>(`[data-tool="${target.tool}"]`) ?? addButton ?? draftRow?.querySelector('input'))?.focus();
+  });
+
+  async function act(write: () => Promise<boolean>, target: { index: number; tool: Tool }): Promise<void> {
+    refocus = target;
+    if (!(await write())) refocus = null;
+  }
+
+  function move(index: number, to: number, tool: Tool): void {
+    if (to < 0 || to >= rows.length) return;
+    void act(() => onMove(index, to), { index: to, tool });
+  }
+
+  function fieldLabel(field: string, row: Row, index: number): string {
+    return t('form.row.field', { field, name: rowName(row, index) });
   }
 
   function changed(input: HTMLInputElement): boolean {
@@ -82,14 +112,14 @@
   }
 </script>
 
-<ul class="rows">
+<ul class="rows" bind:this={list}>
   {#each rows as row, index (index)}
     <li class="row" aria-label={rowName(row, index)}>
       <input
         class="name"
         value={row.name}
         data-committed={row.name}
-        aria-label={nameLabel}
+        aria-label={fieldLabel(nameLabel, row, index)}
         spellcheck="false"
         autocomplete="off"
         onchange={(e) => setName(index, e.currentTarget)}
@@ -100,20 +130,20 @@
         class="value"
         value={row.value ?? ''}
         data-committed={row.value ?? ''}
-        aria-label={valueLabel}
+        aria-label={fieldLabel(valueLabel, row, index)}
         spellcheck="false"
         autocomplete="off"
         onchange={(e) => setValue(index, e.currentTarget)}
         onkeydown={(e) => onEnter(e, (input) => setValue(index, input))}
       />
       <span class="tools">
-        <button type="button" class="tool" disabled={index === 0} aria-label={t('form.row.up', { name: rowName(row, index) })} title={t('form.row.up', { name: rowName(row, index) })} onclick={() => onMove(index, index - 1)}>
+        <button type="button" class="tool" data-tool="up" aria-disabled={index === 0} aria-label={t('form.row.up', { name: rowName(row, index) })} title={t('form.row.up', { name: rowName(row, index) })} onclick={() => move(index, index - 1, 'up')}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
         </button>
-        <button type="button" class="tool" disabled={index === rows.length - 1} aria-label={t('form.row.down', { name: rowName(row, index) })} title={t('form.row.down', { name: rowName(row, index) })} onclick={() => onMove(index, index + 1)}>
+        <button type="button" class="tool" data-tool="down" aria-disabled={index === rows.length - 1} aria-label={t('form.row.down', { name: rowName(row, index) })} title={t('form.row.down', { name: rowName(row, index) })} onclick={() => move(index, index + 1, 'down')}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </button>
-        <button type="button" class="tool" aria-label={t('form.row.remove', { name: rowName(row, index) })} title={t('form.row.remove', { name: rowName(row, index) })} onclick={() => onRemove(index)}>
+        <button type="button" class="tool" data-tool="remove" aria-label={t('form.row.remove', { name: rowName(row, index) })} title={t('form.row.remove', { name: rowName(row, index) })} onclick={() => void act(() => onRemove(index), { index, tool: 'remove' })}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </span>
@@ -121,9 +151,9 @@
   {/each}
   {#if draft}
     <li class="row draft" bind:this={draftRow} onfocusout={onDraftFocusOut}>
-      <input class="name" aria-label={nameLabel} spellcheck="false" autocomplete="off" onkeydown={(e) => onEnter(e, () => void commitDraft())} />
+      <input class="name" aria-label={t('form.row.field', { field: nameLabel, name: t('form.row.new') })} spellcheck="false" autocomplete="off" onkeydown={(e) => onEnter(e, () => void commitDraft())} />
       <span class="separator" aria-hidden="true">{kind === 'query' ? '=' : ':'}</span>
-      <input class="value" aria-label={valueLabel} spellcheck="false" autocomplete="off" onkeydown={(e) => onEnter(e, () => void commitDraft())} />
+      <input class="value" aria-label={t('form.row.field', { field: valueLabel, name: t('form.row.new') })} spellcheck="false" autocomplete="off" onkeydown={(e) => onEnter(e, () => void commitDraft())} />
       <span class="tools"></span>
     </li>
   {/if}
@@ -191,12 +221,12 @@
     height: 28px;
   }
 
-  .tool:disabled {
+  .tool[aria-disabled='true'] {
     color: var(--muted);
     opacity: 0.5;
   }
 
-  .tool:not(:disabled):hover,
+  .tool:not([aria-disabled='true']):hover,
   .add:hover {
     background: var(--selection);
   }

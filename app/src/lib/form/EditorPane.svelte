@@ -45,11 +45,30 @@
     });
   });
 
-  async function edit(change: RequestEdit): Promise<string | null> {
-    if (index === null || !editor) return null;
+  // The core answers with the whole text, so edits run one at a time, each against the editor's
+  // latest text; an answer to text that changed meanwhile (typing) is dropped and asked again.
+  let queue: Promise<unknown> = Promise.resolve();
+  const ATTEMPTS = 3;
+
+  function edit(change: RequestEdit): Promise<string | null> {
+    const at = index;
+    const run = queue.then(() => editNow(change, at));
+    queue = run;
+    return run;
+  }
+
+  async function editNow(change: RequestEdit, at: number | null): Promise<string | null> {
     try {
-      editor.applyEdit(await editRequest(editorProps.text, index, change));
-      return null;
+      for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+        if (at === null || !editor) return null;
+        const base = editor.currentText();
+        const next = await editRequest(base, at, change);
+        if (editor.currentText() === base) {
+          editor.applyEdit(next);
+          return null;
+        }
+      }
+      return t('form.stale');
     } catch (error) {
       return errorMessage(error);
     }

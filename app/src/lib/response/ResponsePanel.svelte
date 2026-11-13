@@ -9,7 +9,7 @@
   import ResponseHeader from './ResponseHeader.svelte';
   import MissingVariables from './MissingVariables.svelte';
   import ResponseView from './ResponseView.svelte';
-  import { displayedPosition, isTypingTarget, nextPosition, previousPosition, shownLabel, shownResponse } from './shown';
+  import { displayedPosition, isTypingTarget, nextPosition, previousPosition, schemaSummary, shownLabel, shownResponse } from './shown';
   import StateNote from './StateNote.svelte';
   import { errorLook, phaseLabel } from './status';
   import StatusRow from './StatusRow.svelte';
@@ -68,7 +68,14 @@
       return '';
     }
     const aborted = live.status !== null && live.error !== null && errorLook(live.error).scope === 'script';
-    const label = aborted ? `${shownLabel(live)}, ${t('response.error.handlerAborted')}` : shownLabel(live);
+    const departs = live.schema?.status === 'deviates' || live.schema?.status === 'undocumentedStatus';
+    const label = [
+      shownLabel(live),
+      aborted ? t('response.error.handlerAborted') : null,
+      departs && live.schema ? schemaSummary(live.schema, live.status) : null,
+    ]
+      .filter((part) => part !== null)
+      .join(', ');
     return t('response.announce', { label });
   });
 
@@ -125,6 +132,7 @@
 />
 
 <div class="panel" bind:this={panel}>
+  <h2 class="visually-hidden">{t('response.label')}</h2>
   <p class="visually-hidden" aria-live="polite" aria-atomic="true">{announcement}</p>
   <ResponseHeader
     {method}

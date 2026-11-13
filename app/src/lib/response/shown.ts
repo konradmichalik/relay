@@ -94,6 +94,24 @@ export function shownLabel(shown: Shown): string {
   return shown.error ? t(errorLook(shown.error, shown.url).title) : t('response.cancelled');
 }
 
+/** The spec check line's text, also spoken with the response when the response departs from the spec. */
+export function schemaSummary(schema: SchemaResult, status: number | null): string {
+  switch (schema.status) {
+    case 'deviates': {
+      const count = schema.deviations.length + schema.moreDeviations;
+      return count === 1 ? t('response.schema.deviationsOne') : t('response.schema.deviations', { count: String(count) });
+    }
+    case 'undocumentedStatus':
+      return t('response.schema.undocumented', { status: String(status ?? '') });
+    case 'skipped':
+      return t('response.schema.skipped');
+    default:
+      return schema.schemaName
+        ? t('response.schema.matches', { response: schema.response ?? '', schema: schema.schemaName })
+        : t('response.schema.matchesPlain', { response: schema.response ?? '' });
+  }
+}
+
 /**
  * History positions are 1-based, oldest first; the live response is the newest entry `m / m`.
  * `undefined` means the move is not possible, `null` means "back to the live response".

@@ -8,6 +8,7 @@ describe('StatusBar dialect', () => {
     render(StatusBar, { unprotected: [], dialect: 'restClient' });
     const note = screen.getByText('Looks like VS Code REST Client');
     expect(note.getAttribute('title')).toContain('IntelliJ, ijhttp and relay');
+    expect(note.querySelector('.visually-hidden')?.textContent).toContain('IntelliJ, ijhttp and relay');
   });
 
   it('names an invalid spec with file and line and opens the settings', async () => {
@@ -25,6 +26,7 @@ describe('StatusBar dialect', () => {
     render(StatusBar, { unprotected: [], invalidSpecs: [spec], onSpecs: () => opened++ });
     const notice = screen.getByRole('button', { name: /Spec invalid: docs\/broken.yaml:12/ });
     expect(notice.getAttribute('title')).toBe('expected a value');
+    expect(document.getElementById(notice.getAttribute('aria-describedby') ?? '')?.textContent).toBe('expected a value');
     notice.click();
     expect(opened).toBe(1);
   });

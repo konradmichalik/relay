@@ -3,6 +3,7 @@
   // their path; "Insert as client.test" writes a portable check into the response handler.
   import { t } from '../i18n';
   import type { SchemaResult } from '../ipc/contract';
+  import { schemaSummary } from './shown';
 
   let {
     schema,
@@ -28,22 +29,7 @@
     schema !== null && ['matches', 'noSchema', 'deviates', 'undocumentedStatus', 'skipped'].includes(schema.status),
   );
   const warn = $derived(schema?.status === 'deviates' || schema?.status === 'undocumentedStatus');
-  const count = $derived(schema ? schema.deviations.length + schema.moreDeviations : 0);
-  const summary = $derived.by(() => {
-    if (!schema) return '';
-    switch (schema.status) {
-      case 'deviates':
-        return count === 1 ? t('response.schema.deviationsOne') : t('response.schema.deviations', { count: String(count) });
-      case 'undocumentedStatus':
-        return t('response.schema.undocumented', { status: String(status ?? '') });
-      case 'skipped':
-        return t('response.schema.skipped');
-      default:
-        return schema.schemaName
-          ? t('response.schema.matches', { response: schema.response ?? '', schema: schema.schemaName })
-          : t('response.schema.matchesPlain', { response: schema.response ?? '' });
-    }
-  });
+  const summary = $derived(schema ? schemaSummary(schema, status) : '');
   const operation = $derived(schema?.matchedOperation ? `${schema.matchedOperation.method} ${schema.matchedOperation.path}` : null);
   const details = $derived(schema !== null && (schema.deviations.length > 0 || schema.note !== null));
   const canInsert = $derived(
@@ -215,6 +201,7 @@
   .jump {
     display: block;
     width: calc(100% + 8px);
+    min-height: 24px;
     margin: 0 -4px;
     padding: 0 4px;
     border: 0;

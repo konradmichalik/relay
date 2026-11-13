@@ -166,6 +166,11 @@
     if (change) view.dispatch({ changes: change, userEvent: 'input.form', annotations: isolateHistory.of('full') });
   }
 
+  /** The text as the editor holds it now, ahead of the `text` prop while a change is on its way up. */
+  export function currentText(): string {
+    return view ? view.state.doc.toString() : text;
+  }
+
   export function undoEdit(): boolean {
     return view ? undo(view) : false;
   }
@@ -280,7 +285,7 @@
   }
 
   .editor.keyboard :global(.cm-editor) {
-    outline: 2px solid var(--action);
-    outline-offset: -2px;
+    outline: var(--focus-width) solid var(--action);
+    outline-offset: calc(-1 * var(--focus-width));
   }
 </style>

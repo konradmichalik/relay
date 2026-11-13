@@ -64,4 +64,19 @@ describe('body hover', () => {
     expect(container.querySelector('.rl-field')?.textContent).toBe('totalinteger · requiredNumber of books matching the query.BookList, response 200');
     expect(container.querySelector('.cm-announced')?.textContent).toContain('total. integer · required');
   });
+
+  it('closes the field with ⎋ also when focus is outside the body', async () => {
+    const { container } = render(CodeView, { text: body, language: 'json', schema: documented });
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>('.cm-editor')!)!;
+    ensureSyntaxTree(view.state, view.state.doc.length, 1000);
+    view.dispatch({ selection: { anchor: body.indexOf('"total"') + 3 } });
+    runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'i', ctrlKey: true }), 'editor');
+    expect(container.querySelector('.rl-field')).not.toBeNull();
+
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escape);
+
+    expect(escape.defaultPrevented).toBe(true);
+    expect(container.querySelector('.rl-field')).toBeNull();
+  });
 });

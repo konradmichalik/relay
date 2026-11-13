@@ -44,6 +44,7 @@
               <button
                 type="button"
                 title={t('spec.coverage.create', { endpoint: `${endpoint.method} ${endpoint.path}` })}
+                aria-label={[t('spec.coverage.create', { endpoint: `${endpoint.method} ${endpoint.path}` }), endpoint.summary].filter(Boolean).join(', ')}
                 onclick={() => onCreate(endpoint)}
               >
                 <span class="method" data-method={methodColor(endpoint.method)}>{endpoint.method}</span>

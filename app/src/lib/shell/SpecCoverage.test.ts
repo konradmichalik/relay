@@ -18,7 +18,7 @@ describe('SpecCoverage', () => {
     await fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
 
-    await fireEvent.click(screen.getByRole('button', { name: /GET \/status/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Append a request for GET /status to the active file, Server status' }));
     expect(onCreate).toHaveBeenCalledWith(STATUS);
   });
 

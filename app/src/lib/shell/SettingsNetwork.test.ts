@@ -22,7 +22,7 @@ describe('Settings › Network', () => {
     expect((screen.getByRole('radio', { name: 'Environment variables' }) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByLabelText('Proxy URL')).toBeNull();
     expect(screen.queryByText(/HTTP\/2/)).toBeNull();
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('stores changed values in milliseconds', async () => {
@@ -31,9 +31,15 @@ describe('Settings › Network', () => {
     await fireEvent.input(input(/Connect timeout/), { target: { value: '2.5' } });
     await fireEvent.input(input('Maximum redirects'), { target: { value: '3' } });
     await fireEvent.click(screen.getByRole('radio', { name: 'No proxy' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const button = screen.getByRole('button', { name: 'Save' });
+    button.focus();
+    await fireEvent.click(button);
 
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Saved'));
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await fireEvent.click(button);
+    expect(save).toHaveBeenCalledOnce();
     expect(save).toHaveBeenCalledWith({ connectTimeoutMs: 2500, readTimeoutMs: 60_000, maxRedirects: 3, proxy: 'none', proxyUrl: '', noProxy: '' });
     expect(await ipc.networkSettings()).toMatchObject({ connectTimeoutMs: 2500, proxy: 'none' });
   });

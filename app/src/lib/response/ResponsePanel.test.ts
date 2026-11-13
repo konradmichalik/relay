@@ -316,6 +316,24 @@ describe('ResponsePanel states (concept §6.7)', () => {
     expect(screen.getByText(/did not answer in time/)).toBeTruthy();
   });
 
+  it('adds a schema deviation or an undocumented status to the announcement', async () => {
+    const base = done({ status: 200 });
+    if (base.kind !== 'done') throw new Error('unreachable');
+    const schema = { status: 'deviates' as const, matchedOperation: null, response: '200', schemaName: 'Book', mediaType: 'application/json', deviations: [], moreDeviations: 2, note: null };
+    const { container, rerender } = renderPanel({ ...base, result: { ...base.result, schema } });
+    const live = container.querySelector('[aria-live]');
+    expect(live?.textContent).toBe('Response: 200 OK, 2 schema deviations');
+    await rerender({ state: { ...base, result: { ...base.result, schema: { ...schema, status: 'undocumentedStatus', moreDeviations: 0 } } } });
+    expect(live?.textContent).toBe('Response: 200 OK, Status 200 is not documented in the spec');
+    await rerender({ state: { ...base, result: { ...base.result, schema: { ...schema, status: 'matches', moreDeviations: 0 } } } });
+    expect(live?.textContent).toBe('Response: 200 OK');
+  });
+
+  it('heads the panel with a level 2 heading, so the docs and diff headings below it nest', () => {
+    renderPanel({ kind: 'idle' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Response' })).toBeTruthy();
+  });
+
   it('gives a plain TLS failure its own hint', () => {
     renderPanel(done({ status: null, error: { kind: 'transport.tls', message: 'handshake failure' } }));
     expect(screen.getByText('TLS failed')).toBeTruthy();

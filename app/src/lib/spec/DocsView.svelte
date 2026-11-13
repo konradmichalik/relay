@@ -350,7 +350,7 @@
 
   .response > summary:focus-visible,
   .example > summary:focus-visible {
-    outline: 2px solid var(--action);
+    outline: var(--focus-width) solid var(--action);
     outline-offset: 1px;
     border-radius: var(--radius-s);
   }

@@ -23,8 +23,10 @@
   const described = (field: NetworkField, hint: string | null): string | undefined =>
     [invalid(field) ? 'network-error' : null, hint].filter(Boolean).join(' ') || undefined;
 
+  // Save stays focusable after saving (aria-disabled), so a press without changes does nothing.
   async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (network.saving || !network.changed) return;
     await network.save();
   }
 </script>
@@ -125,7 +127,7 @@
   {/if}
 
   <div class="actions">
-    <button type="submit" disabled={network.saving || !network.changed}>{t('settings.network.save')}</button>
+    <button type="submit" aria-disabled={network.saving || !network.changed}>{t('settings.network.save')}</button>
     {#if network.error}
       <p id="network-error" class="error" role="alert">{network.error.message}</p>
     {:else if network.justSaved}
@@ -233,7 +235,7 @@
     font-size: var(--text-m);
   }
 
-  button:disabled {
+  button[aria-disabled='true'] {
     opacity: 0.6;
   }
 

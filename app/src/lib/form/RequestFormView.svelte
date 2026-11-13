@@ -23,6 +23,8 @@
   let added = $state<ReadonlySet<Section>>(new Set());
   let drafts = $state({ query: false, headers: false });
   let error = $state<string | null>(null);
+  /** The edit the error belongs to, so its field can point at the message. */
+  let refused = $state<RequestEdit['kind'] | null>(null);
   let root: HTMLElement | undefined = $state();
 
   // Another request starts without the drafts and the error of the previous one.
@@ -47,8 +49,12 @@
 
   async function write(edit: RequestEdit): Promise<boolean> {
     error = await onEdit(edit);
+    refused = error === null ? null : edit.kind;
     return error === null;
   }
+
+  const invalid = (kind: RequestEdit['kind']) => error !== null && refused === kind;
+  const describedBy = (kind: RequestEdit['kind']) => (invalid(kind) ? 'form-error' : undefined);
 
   function changed(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): boolean {
     return target.value !== target.dataset.committed;
@@ -112,6 +118,8 @@
       placeholder={t('form.name.placeholder')}
       spellcheck="false"
       autocomplete="off"
+      aria-invalid={invalid('setName')}
+      aria-describedby={describedBy('setName')}
       onchange={(e) => setName(e.currentTarget)}
       onkeydown={(e) => onEnter(e, setName)}
     />
@@ -124,6 +132,8 @@
         id="form-method"
         value={form.method}
         data-method={form.method.toLowerCase()}
+        aria-invalid={invalid('setMethod')}
+        aria-describedby={describedBy('setMethod')}
         onchange={(e) => void write({ kind: 'setMethod', method: e.currentTarget.value })}
       >
         {#each methodChoices(form.method) as method (method)}
@@ -140,6 +150,8 @@
         data-committed={form.url}
         spellcheck="false"
         autocomplete="off"
+        aria-invalid={invalid('setUrl')}
+        aria-describedby={describedBy('setUrl')}
         onchange={(e) => setUrl(e.currentTarget)}
         onkeydown={(e) => onEnter(e, setUrl)}
       />
@@ -147,7 +159,7 @@
   </div>
 
   {#if error}
-    <p class="error" role="alert">{t('form.failed')}: {error}</p>
+    <p id="form-error" class="error" role="alert">{t('form.failed')}: {error}</p>
   {/if}
 
   {#each sections as section (section)}
@@ -161,8 +173,8 @@
           onDraft={(open) => closeDraft('query', open)}
           onSet={(index, name, value) => void write({ kind: 'setQueryParam', index, name, value })}
           onAdd={(name, value) => write({ kind: 'addQueryParam', name, value })}
-          onRemove={(index) => void write({ kind: 'removeQueryParam', index })}
-          onMove={(from, to) => void write({ kind: 'moveQueryParam', from, to })}
+          onRemove={(index) => write({ kind: 'removeQueryParam', index })}
+          onMove={(from, to) => write({ kind: 'moveQueryParam', from, to })}
         />
       {:else if section === 'headers'}
         <FormRows
@@ -172,8 +184,8 @@
           onDraft={(open) => closeDraft('headers', open)}
           onSet={(index, name, value) => void write({ kind: 'setHeader', index, name, value: value ?? '' })}
           onAdd={(name, value) => write({ kind: 'addHeader', name, value: value ?? '' })}
-          onRemove={(index) => void write({ kind: 'removeHeader', index })}
-          onMove={(from, to) => void write({ kind: 'moveHeader', from, to })}
+          onRemove={(index) => write({ kind: 'removeHeader', index })}
+          onMove={(from, to) => write({ kind: 'moveHeader', from, to })}
         />
       {:else if form.body.kind === 'readOnly'}
         <p class="note">{t('form.readOnly.body')}</p>
@@ -187,6 +199,8 @@
           data-committed={form.body.kind === 'text' ? form.body.text : ''}
           spellcheck="false"
           rows="8"
+          aria-invalid={invalid('setBody')}
+          aria-describedby={describedBy('setBody')}
           onchange={(e) => setBody(e.currentTarget)}
           onblur={(e) => {
             if (e.currentTarget.value === '' && form.body.kind === 'none') added = new Set([...added].filter((s) => s !== 'body'));

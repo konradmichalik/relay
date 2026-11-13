@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EditorView } from '@codemirror/view';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { dispatch } from '../commands';
@@ -21,7 +22,7 @@ const outline: FileOutline = {
   diagnostics: [],
 };
 
-function setup(props: { view?: 'text' | 'form'; readOnly?: boolean } = {}) {
+function setup(props: { view?: 'text' | 'form'; readOnly?: boolean; gate?: Promise<void>; refuse?: RequestEdit['kind'] } = {}) {
   const onView = vi.fn();
   const onChange = vi.fn();
   const edits: RequestEdit[] = [];
@@ -38,6 +39,8 @@ function setup(props: { view?: 'text' | 'form'; readOnly?: boolean } = {}) {
     loadForm: async (current: string, index: number) => mockRequestForm(current, index),
     editRequest: async (current: string, index: number, edit: RequestEdit) => {
       edits.push(edit);
+      await props.gate;
+      if (edit.kind === props.refuse) throw new Error('edit.invalid_url');
       return mockEditRequest({ path: '/a.http', text: current, index, edit }).text;
     },
   });
@@ -59,11 +62,51 @@ describe('EditorPane', () => {
 
   it('writes a field through the edit API into the editor text', async () => {
     const { findByRole, onChange, edits } = setup();
-    const value = (await findByRole('textbox', { name: 'Header value' })) as HTMLInputElement;
+    const value = (await findByRole('textbox', { name: /Header value/ })) as HTMLInputElement;
     value.value = 'text/plain';
     await fireEvent.change(value);
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(text.replace('application/json', 'text/plain')));
     expect(edits).toEqual([{ kind: 'setHeader', index: 0, name: 'Content-Type', value: 'text/plain' }]);
+  });
+
+  it('writes edits made while another is in flight one after the other, each against the latest text', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { findByRole, onChange } = setup({ gate });
+    const url = (await findByRole('textbox', { name: 'URL' })) as HTMLInputElement;
+    url.value = '{{host}}/sign-in';
+    await fireEvent.change(url);
+    const value = (await findByRole('textbox', { name: /Header value/ })) as HTMLInputElement;
+    value.value = 'text/plain';
+    await fireEvent.change(value);
+    release();
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
+    expect(onChange).toHaveBeenLastCalledWith(text.replace('/login', '/sign-in').replace('application/json', 'text/plain'));
+  });
+
+  it('asks again when the text was typed in while an edit was in flight', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { findByRole, onChange, edits, container } = setup({ gate });
+    const url = (await findByRole('textbox', { name: 'URL' })) as HTMLInputElement;
+    url.value = '{{host}}/sign-in';
+    await fireEvent.change(url);
+    const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!;
+    view.dispatch({ changes: { from: view.state.doc.length, insert: '# typed\n' } });
+    release();
+    await waitFor(() => expect(edits).toHaveLength(2));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(`${text.replace('/login', '/sign-in')}# typed\n`));
+  });
+
+  it('links a refused edit to the field that caused it', async () => {
+    const { findByRole, getByRole } = setup({ refuse: 'setUrl' });
+    const url = (await findByRole('textbox', { name: 'URL' })) as HTMLInputElement;
+    url.value = 'not a url';
+    await fireEvent.change(url);
+    const alert = await findByRole('alert');
+    expect(url.getAttribute('aria-invalid')).toBe('true');
+    expect(url.getAttribute('aria-describedby')).toBe(alert.id);
+    expect(getByRole('textbox', { name: 'Name' }).getAttribute('aria-invalid')).not.toBe('true');
   });
 
   it('undoes a form edit with ⌘Z when no field holds unwritten text', async () => {

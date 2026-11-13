@@ -22,6 +22,8 @@
     onSpecs?: (() => void) | null;
   } = $props();
 
+  const id = $props.id();
+
   function specLocation(spec: SpecSummary): string {
     const problem = spec.problems[0];
     if (!problem) return spec.id;
@@ -38,12 +40,14 @@
 <footer class="statusbar" aria-label={t('status.label')}>
   <span class="format" title={t('status.format.hint')}>
     {t('status.format')}
+    <span class="visually-hidden">, {t('status.format.hint')}</span>
     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v5h1" /></svg>
   </span>
   {#if dialect && dialect !== 'jetBrains'}
     <span class="dialect" title={t('status.dialect.hint')} data-dialect={dialect}>
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10M7 12h6M7 17h4" /><path d="M17 14l3 3-3 3" /></svg>
       {t(DIALECT_LABELS[dialect])}
+      <span class="visually-hidden">, {t('status.dialect.hint')}</span>
     </span>
   {/if}
   {#each unprotected as path (path)}
@@ -52,11 +56,20 @@
       {t('status.unprotected', { name: fileName(path) })}
     </span>
   {/each}
-  {#each invalidSpecs as spec (spec.id)}
-    <button type="button" class="warning spec" title={spec.problems[0]?.message ?? ''} onclick={() => onSpecs?.()}>
+  {#each invalidSpecs as spec, index (spec.id)}
+    <button
+      type="button"
+      class="warning spec"
+      title={spec.problems[0]?.message ?? ''}
+      aria-describedby={spec.problems[0] ? `${id}-spec-${index}` : undefined}
+      onclick={() => onSpecs?.()}
+    >
       <span class="square" aria-hidden="true"></span>
       {t('status.specInvalid', { location: specLocation(spec) })}
     </button>
+    {#if spec.problems[0]}
+      <span id="{id}-spec-{index}" class="visually-hidden">{spec.problems[0].message}</span>
+    {/if}
   {/each}
   {#if cursor}
     <span class="cursor">{t('status.cursor', { line: String(cursor.line), column: String(cursor.column) })}</span>
@@ -129,5 +142,14 @@
     height: 8px;
     border-radius: 2px;
     background: var(--warn);
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>

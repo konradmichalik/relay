@@ -54,12 +54,35 @@ describe('VariablesPanel', () => {
   it('reveals one value only on request and hides it again', async () => {
     await setup();
 
-    await fireEvent.click(within(row('password')).getByRole('button', { name: 'Reveal the value of password' }));
+    const toggle = within(row('password')).getByRole('button', { name: 'Reveal the value of password' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.focus();
+    await fireEvent.click(toggle);
 
     await waitFor(() => expect(row('password').textContent).toContain('local-secret'));
     expect(row('host').textContent).not.toContain('localhost');
-    await fireEvent.click(within(row('password')).getByRole('button', { name: 'Hide the value of password' }));
+    expect(toggle.isConnected && toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(toggle);
+    await fireEvent.click(toggle);
     expect(row('password').textContent).not.toContain('local-secret');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('takes focus into the search field, where ⎋ clears the text before it closes the screen', async () => {
+    const { onBack } = await setup();
+    const search = screen.getByRole('searchbox', { name: 'Search variables' }) as HTMLInputElement;
+    expect(document.activeElement).toBe(search);
+    await fireEvent.input(search, { target: { value: 'host' } });
+
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    search.dispatchEvent(escape);
+
+    expect(escape.defaultPrevented).toBe(true);
+    await waitFor(() => expect(search.value).toBe(''));
+    const again = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    search.dispatchEvent(again);
+    expect(again.defaultPrevented).toBe(false);
+    expect(onBack).not.toHaveBeenCalled();
   });
 
   it('filters to missing names and searches by file', async () => {
@@ -80,6 +103,7 @@ describe('VariablesPanel', () => {
     await fireEvent.click(within(row('token')).getByRole('button', { name: 'Save to private env file' }));
 
     await waitFor(() => expect(row('token').textContent).toContain('Private env file'));
+    await waitFor(() => expect(document.activeElement).toBe(within(row('token')).getByRole('rowheader')));
     expect(save).toHaveBeenCalledWith({ path: `${MOCK_ROOT}/auth.http`, environment: 'local', name: 'token', value: 't-123' });
     expect(row('token').textContent).not.toContain('t-123');
   });

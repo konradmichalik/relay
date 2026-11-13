@@ -36,6 +36,18 @@ describe('Settings › Workspace › API specs', () => {
     expect(remote.textContent).toMatch(/Loaded \w/);
     await fireEvent.click(within(remote).getByRole('button', { name: 'Remove https://bookshelf.example/openapi.json' }));
     await waitFor(() => expect(screen.queryByText('Bookshelf status API')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  it('keeps buttons focusable while a request runs and ignores presses meanwhile', async () => {
+    const { specs, askServer } = await setup();
+    const ask = screen.getByRole('button', { name: 'Ask the server' });
+    ask.focus();
+    specs.busy = true;
+    await waitFor(() => expect(ask.getAttribute('aria-disabled')).toBe('true'));
+    expect(document.activeElement).toBe(ask);
+    await fireEvent.click(ask);
+    expect(askServer).not.toHaveBeenCalled();
   });
 
   it('asks the server only when the button is pressed', async () => {
