@@ -49,6 +49,9 @@ export const ICONS = {
   'x': [['path', { d: 'M18 6l-12 12' }], ['path', { d: 'M6 6l12 12' }]],
   'api': [['path', { d: 'M4 13h5' }], ['path', { d: 'M12 16v-8h3a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-3' }], ['path', { d: 'M20 8v8' }], ['path', { d: 'M9 16v-5.5a2.5 2.5 0 0 0 -5 0v5.5' }]],
   'book': [['path', { d: 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0' }], ['path', { d: 'M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0' }], ['path', { d: 'M3 6l0 13' }], ['path', { d: 'M12 6l0 13' }], ['path', { d: 'M21 6l0 13' }]],
+  'arrow-bar-to-right': [['path', { d: 'M14 12l-10 0' }], ['path', { d: 'M14 12l-4 4' }], ['path', { d: 'M14 12l-4 -4' }], ['path', { d: 'M20 4l0 16' }]],
+  'link': [['path', { d: 'M9 15l6 -6' }], ['path', { d: 'M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464' }], ['path', { d: 'M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463' }]],
+  'square-x': [['path', { d: 'M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14' }], ['path', { d: 'M9 9l6 6m0 -6l-6 6' }]],
 } as const satisfies Record<string, readonly IconElement[]>;
 
 export type IconName = keyof typeof ICONS;

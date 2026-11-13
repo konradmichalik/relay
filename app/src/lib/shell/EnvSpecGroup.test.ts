@@ -89,6 +89,7 @@ describe('EnvSpecGroup context menus', () => {
     const props = setup();
     await fireEvent.contextMenu(screen.getByRole('button', { name: /http-client\.private\.env\.json/ }));
     expect(items()).toEqual(['Show variables', 'Copy path', 'Copy relative path']);
+    expect(screen.getAllByRole('menuitem').filter((item) => !item.querySelector('svg.icon'))).toEqual([]);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Show variables' }));
     expect(props.onOpenVariables).toHaveBeenCalledWith(expect.objectContaining({ relative: 'http-client.private.env.json' }));
     expect(screen.queryByRole('menu')).toBeNull();

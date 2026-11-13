@@ -8,6 +8,7 @@
   import type { EnvFile } from '../ipc/contract';
   import type { SpecCoverage, SpecSummary } from '../ipc/spec-contract';
   import { tooltip } from '../ui/tooltip';
+  import MenuItem from './MenuItem.svelte';
   import TabMenu from './TabMenu.svelte';
   import { RowMenu } from '../ui/rowMenu.svelte';
 
@@ -92,13 +93,13 @@
   {@const target = menu}
   <TabMenu x={target.x} y={target.y} label={t('sidebar.contextMenu', { name: target.kind === 'env' ? target.file.relative : specName(target.spec) })} onClose={rowMenu.close}>
     {#if target.kind === 'env'}
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenVariables(picked.file))}>{t('context.showVariables')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.file.path))}>{t('context.copyPath')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.file.relative))}>{t('context.copyRelativePath')}</button>
+      <MenuItem icon="braces" onclick={() => rowMenu.pick(target, (picked) => onOpenVariables(picked.file))}>{t('context.showVariables')}</MenuItem>
+      <MenuItem icon="copy" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.file.path))}>{t('context.copyPath')}</MenuItem>
+      <MenuItem icon="copy" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.file.relative))}>{t('context.copyRelativePath')}</MenuItem>
     {:else}
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenSpec(picked.spec))}>{t('context.showSpec')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, () => onOpenSettings())}>{t('context.specSettings')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.spec.id))}>{t('context.copyLocation')}</button>
+      <MenuItem icon="api" onclick={() => rowMenu.pick(target, (picked) => onOpenSpec(picked.spec))}>{t('context.showSpec')}</MenuItem>
+      <MenuItem icon="settings" onclick={() => rowMenu.pick(target, () => onOpenSettings())}>{t('context.specSettings')}</MenuItem>
+      <MenuItem icon="copy" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.spec.id))}>{t('context.copyLocation')}</MenuItem>
     {/if}
   </TabMenu>
 {/if}

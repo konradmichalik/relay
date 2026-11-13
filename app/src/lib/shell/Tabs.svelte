@@ -4,6 +4,7 @@
   import { t } from '../i18n';
   import { isDirty, type Tab } from '../state/tabs.svelte';
   import { baseName, filterTabs, fittingCount, folderSuffixes, visibleTabIndices } from '../state/tabs';
+  import MenuItem from './MenuItem.svelte';
   import TabMenu from './TabMenu.svelte';
   import Icon from '../icons/Icon.svelte';
   import { tooltip } from '../ui/tooltip';
@@ -197,10 +198,10 @@
 
 {#if menu?.kind === 'context'}
   <TabMenu x={menu.x} y={menu.y} label={t('tabs.contextMenu')} onClose={closeMenu}>
-    <button type="button" role="menuitem" onclick={() => contextAction(onClose)}>{t('tabs.closeTab')}</button>
-    <button type="button" role="menuitem" onclick={() => contextAction(onCloseOthers)}>{t('tabs.closeOthers')}</button>
-    <button type="button" role="menuitem" onclick={() => contextAction(onCloseToTheRight)}>{t('tabs.closeToTheRight')}</button>
-    <button type="button" role="menuitem" onclick={() => contextAction(onCopyPath)}>{t('context.copyPath')}</button>
+    <MenuItem icon="x" onclick={() => contextAction(onClose)}>{t('tabs.closeTab')}</MenuItem>
+    <MenuItem icon="square-x" onclick={() => contextAction(onCloseOthers)}>{t('tabs.closeOthers')}</MenuItem>
+    <MenuItem icon="arrow-bar-to-right" onclick={() => contextAction(onCloseToTheRight)}>{t('tabs.closeToTheRight')}</MenuItem>
+    <MenuItem icon="copy" onclick={() => contextAction(onCopyPath)}>{t('context.copyPath')}</MenuItem>
   </TabMenu>
 {:else if menu?.kind === 'all'}
   <TabMenu x={menu.x} y={menu.y} label={t('tabs.all')} onClose={closeMenu}>

@@ -59,6 +59,8 @@ describe('Tabs context menu', () => {
       'Close to the right',
       'Copy path',
     ]);
+    const bare = screen.getAllByRole('menuitem').filter((item) => !item.querySelector('svg.icon'));
+    expect(bare).toEqual([]);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy path' }));
     expect(onCopyPath).toHaveBeenCalledWith('/w/b.http');
   });

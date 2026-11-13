@@ -4,6 +4,7 @@
   import { buildTree, requestPath, type TreeNode } from '../state/files';
   import { GLYPHS, type LastRun } from '../state/glyphs';
   import { methodColor } from '../response/status';
+  import MenuItem from './MenuItem.svelte';
   import TabMenu from './TabMenu.svelte';
   import { RowMenu } from '../ui/rowMenu.svelte';
   import Icon from '../icons/Icon.svelte';
@@ -185,16 +186,16 @@
   {@const target = menu}
   <TabMenu x={target.x} y={target.y} label={t('sidebar.contextMenu', { name: target.name })} onClose={rowMenu.close}>
     {#if target.kind === 'request'}
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenRequest(picked.path, picked.index, true))}>{t('context.open')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onSendRequest(picked.path, picked.index))}>{t('context.send')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.url))}>{t('context.copyUrl')}</button>
+      <MenuItem icon="external-link" onclick={() => rowMenu.pick(target, (picked) => onOpenRequest(picked.path, picked.index, true))}>{t('context.open')}</MenuItem>
+      <MenuItem icon="player-play" onclick={() => rowMenu.pick(target, (picked) => onSendRequest(picked.path, picked.index))}>{t('context.send')}</MenuItem>
+      <MenuItem icon="link" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.url))}>{t('context.copyUrl')}</MenuItem>
     {:else}
       {#if target.kind === 'file'}
-        <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onOpenFile(picked.path, true))}>{t('context.open')}</button>
+        <MenuItem icon="external-link" onclick={() => rowMenu.pick(target, (picked) => onOpenFile(picked.path, true))}>{t('context.open')}</MenuItem>
       {/if}
-      <button type="button" role="menuitem" aria-label={t('sidebar.test.label', { name: target.name })} onclick={() => rowMenu.pick(target, (picked) => onTest(picked.path))}>{t('sidebar.test')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.path))}>{t('context.copyPath')}</button>
-      <button type="button" role="menuitem" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.name.replace(/\/$/, '')))}>{t('context.copyRelativePath')}</button>
+      <MenuItem icon="list-check" label={t('sidebar.test.label', { name: target.name })} onclick={() => rowMenu.pick(target, (picked) => onTest(picked.path))}>{t('sidebar.test')}</MenuItem>
+      <MenuItem icon="copy" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.path))}>{t('context.copyPath')}</MenuItem>
+      <MenuItem icon="copy" onclick={() => rowMenu.pick(target, (picked) => onCopy(picked.name.replace(/\/$/, '')))}>{t('context.copyRelativePath')}</MenuItem>
     {/if}
   </TabMenu>
 {/if}

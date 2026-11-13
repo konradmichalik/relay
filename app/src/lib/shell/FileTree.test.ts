@@ -103,11 +103,13 @@ describe('FileTree context menus', () => {
     return { props, ...render(FileTree, props) };
   }
   const items = () => screen.getAllByRole('menuitem').map((item) => item.textContent?.trim());
+  const withoutIcon = () => screen.getAllByRole('menuitem').filter((item) => !item.querySelector('svg.icon'));
 
   it('offers open, test and the two paths on a file, and copies the one that is picked', async () => {
     const { props, container } = menuSetup();
     await fireEvent.contextMenu(container.querySelector('.row.file .open') as Element);
     expect(items()).toEqual(['Open', 'Test', 'Copy path', 'Copy relative path']);
+    expect(withoutIcon()).toEqual([]);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy relative path' }));
     expect(props.onCopy).toHaveBeenCalledWith('api/auth.http');
     expect(screen.queryByRole('menu')).toBeNull();
@@ -125,6 +127,7 @@ describe('FileTree context menus', () => {
     const rows = container.querySelectorAll('.row.request');
     await fireEvent.contextMenu(rows[1]);
     expect(items()).toEqual(['Open', 'Send', 'Copy URL']);
+    expect(withoutIcon()).toEqual([]);
     await fireEvent.click(screen.getByRole('menuitem', { name: 'Send' }));
     expect(props.onSendRequest).toHaveBeenCalledWith('/w/api/auth.http', 2);
   });
