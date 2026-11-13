@@ -393,6 +393,14 @@ describe('ResponsePanel states (concept §6.7)', () => {
     expect(onSaveBody).toHaveBeenCalledWith({ runId: 'run-1', requestId: 'auth.http#Login' }, 'login.json');
   });
 
+  it('shows the save action as an icon with a short label and keeps the full name for assistive tech and the tooltip', async () => {
+    renderPanel(done({}));
+    const button = await screen.findByRole('button', { name: 'Save body …' });
+    expect(button.textContent?.trim()).toBe('Save');
+    expect(button.getAttribute('title')).toBe('Save body …');
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
   it('saves an image under its file name', async () => {
     const { onSaveBody } = renderPanel(done({ contentType: 'image/png', body: '\x89PNG\r\n', url: 'https://a.test/img/cover.png' }));
     await fireEvent.click(await screen.findByRole('button', { name: 'Save body …' }));

@@ -165,6 +165,7 @@
   "response.redirects.label": "Followed {count} redirects",
   "response.redirects.labelOne": "Followed {count} redirect",
   "response.save": "Save body …",
+  "response.save.short": "Save",
   "response.cancel": "Cancel",
   "response.save.done": "Body saved",
   "response.save.failed": "Could not save the body",

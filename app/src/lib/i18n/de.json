@@ -165,6 +165,7 @@
   "response.redirects.label": "{count} Weiterleitungen gefolgt",
   "response.redirects.labelOne": "{count} Weiterleitung gefolgt",
   "response.save": "Body speichern …",
+  "response.save.short": "Speichern",
   "response.cancel": "Abbrechen",
   "response.save.done": "Body gespeichert",
   "response.save.failed": "Body konnte nicht gespeichert werden",
