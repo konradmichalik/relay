@@ -134,10 +134,11 @@ const theme = EditorView.theme({
     marginTop: '2px',
     marginRight: '4px',
   },
-  // Next to a long line the chips shorten: the status without time and count (the tooltip has
-  // them), Send as icon and shortcut.
+  // Send is always icon and shortcut, so the button looks the same in every block (the tooltip
+  // and aria-label name it). Next to a long line the result chip shortens as well: the status
+  // without time and count (the tooltip has them).
+  '.rl-send > span': { display: 'none' },
   '.rl-head[data-tier="compact"] .rl-result-more': { display: 'none' },
-  '.rl-head[data-tier="compact"] .rl-send > span': { display: 'none' },
   // The spec route, at the end of the request line. `--rl-line` is the length of that line in
   // characters (the font is monospace, so that many `ch`) and `--rl-shared` the room the chips keep
   // when they float on it too. What is left is the most the route may take; it is cut with an
