@@ -11,7 +11,7 @@
   import type { EditorProps } from '../views';
   import { cursorPosition, linePosition, lintDiagnostics, minimalChange, requestSpans, revealPosition } from './blocks';
   import { curlPaste, pasteConverter } from './paste';
-  import { activeRequest, requestBlocks, sendHandler, setRequestSpans, setSpecLabels, specLabelHandler } from './requestBlocks';
+  import { activeRequest, requestBlocks, sendHandler, setRequestSpans, setSpecLabels, setResultChips, specLabelHandler } from './requestBlocks';
   import { specCompletion, specSource } from './specCompletion';
   import { endpointRef, specLabels } from './specLabels';
   import type { EditorSpec } from '../views';
@@ -31,6 +31,7 @@
     explainVariable,
     convertPaste,
     spec = null,
+    results = undefined,
     insert = null,
   }: EditorProps = $props();
 
@@ -136,7 +137,7 @@
   function applyOutline(target: EditorView): void {
     const spans = requestSpans(outline, target.state.doc);
     target.dispatch(setDiagnostics(target.state, lintDiagnostics(outline, target.state.doc)), {
-      effects: [setRequestSpans.of(spans), setSpecLabels.of(specLabels(spec?.matches ?? []))],
+      effects: [setRequestSpans.of(spans), setSpecLabels.of(specLabels(spec?.matches ?? [])), setResultChips.of(results ?? new Map())],
     });
   }
 
@@ -226,6 +227,11 @@
   $effect(() => {
     const matches = spec?.matches ?? [];
     view?.dispatch({ effects: setSpecLabels.of(specLabels(matches)) });
+  });
+
+  $effect(() => {
+    const chips = results ?? new Map();
+    view?.dispatch({ effects: setResultChips.of(chips) });
   });
 
   // Palette "create request": the text goes to the end of the file, the cursor onto its request line.

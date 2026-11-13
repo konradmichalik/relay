@@ -5,6 +5,7 @@ import { Decoration, EditorView, keymap, WidgetType, type Command, type Decorati
 import { t } from '../i18n';
 import { chipAnchor, requestAt, visibleLines, type CharSpan, type ChipAnchor } from './blocks';
 import { iconElement } from '../icons/dom';
+import type { ResultChip } from '../state/resultChip';
 import { attachTooltip } from '../ui/tooltip';
 
 type SendHandler = (index: number) => void;
@@ -26,6 +27,9 @@ export type SpecLabel =
 /** Replaces the spec labels, by `RequestOutline.index`. */
 export const setSpecLabels = StateEffect.define<ReadonlyMap<number, SpecLabel>>();
 
+/** Replaces the latest-result chips of the block headers, by `RequestOutline.index`. */
+export const setResultChips = StateEffect.define<ReadonlyMap<number, ResultChip>>();
+
 export interface SpecLabelHandler {
   /** A matched label was clicked: show the docs of request `index`. */
   show: (index: number) => void;
@@ -41,10 +45,22 @@ interface Blocks {
   spans: CharSpan[];
   active: CharSpan | null;
   labels: ReadonlyMap<number, SpecLabel>;
+  chips: ReadonlyMap<number, ResultChip>;
   decorations: DecorationSet;
 }
 
 const NO_LABELS: ReadonlyMap<number, SpecLabel> = new Map();
+const NO_CHIPS: ReadonlyMap<number, ResultChip> = new Map();
+
+/** The latest result of a request, in front of its Send chip ("200 · 184 ms · 2/2"). */
+function resultDom(chip: ResultChip): HTMLElement {
+  const element = document.createElement('span');
+  element.className = `rl-result rl-result-${chip.tone}`;
+  element.setAttribute('aria-label', chip.label);
+  element.textContent = chip.text;
+  attachTooltip(element, () => chip.label);
+  return element;
+}
 
 function labelKey(label: SpecLabel | null): string {
   if (!label) return '';
@@ -100,6 +116,7 @@ class SendChip extends WidgetType {
     readonly active: boolean,
     readonly placement: ChipAnchor['placement'],
     readonly label: SpecLabel | null,
+    readonly result: ResultChip | null,
   ) {
     super();
   }
@@ -118,7 +135,8 @@ class SendChip extends WidgetType {
       other.active === this.active &&
       other.placement === this.placement &&
       other.blockedLine === this.blockedLine &&
-      labelKey(other.label) === labelKey(this.label)
+      labelKey(other.label) === labelKey(this.label) &&
+      `${other.result?.tone}:${other.result?.text}` === `${this.result?.tone}:${this.result?.text}`
     );
   }
 
@@ -149,9 +167,12 @@ class SendChip extends WidgetType {
     // Keep focus and cursor in the text, so the click does not move the active block.
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', () => sendSpan(view, currentSpan(view.state, this.index)));
-    const parts: HTMLElement[] = this.label ? [specLabelDom(view, this.index, this.label), button] : [button];
+    const parts: HTMLElement[] = [];
+    if (this.label) parts.push(specLabelDom(view, this.index, this.label));
+    if (this.result) parts.push(resultDom(this.result));
+    parts.push(button);
     if (this.placement === 'afterSeparator') {
-      if (!this.label) return button;
+      if (parts.length === 1) return button;
       const head = document.createElement('span');
       head.className = 'rl-head';
       head.append(...parts);
@@ -180,10 +201,11 @@ function buildDecorations(
   spans: readonly CharSpan[],
   active: CharSpan | null,
   labels: ReadonlyMap<number, SpecLabel>,
+  chips: ReadonlyMap<number, ResultChip>,
 ): DecorationSet {
   const ranges = spans.map((span) => {
     const anchor = chipAnchor(state.doc, span);
-    const widget = new SendChip(span, span === active, anchor.placement, labels.get(span.index) ?? null);
+    const widget = new SendChip(span, span === active, anchor.placement, labels.get(span.index) ?? null, chips.get(span.index) ?? null);
     return anchor.placement === 'afterSeparator'
       ? Decoration.widget({ widget, side: 1 }).range(anchor.pos)
       : Decoration.widget({ widget, side: -1, block: true }).range(anchor.pos);
@@ -199,10 +221,11 @@ function buildDecorations(
 }
 
 const blocksField = StateField.define<Blocks>({
-  create: () => ({ spans: [], active: null, labels: NO_LABELS, decorations: Decoration.none }),
+  create: () => ({ spans: [], active: null, labels: NO_LABELS, chips: NO_CHIPS, decorations: Decoration.none }),
   update(value, tr) {
     let spans = value.spans;
     let labels = value.labels;
+    let chips = value.chips;
     if (tr.docChanged) {
       // Edits arrive before the next outline; mapping keeps the blocks roughly in place until then.
       spans = spans.map((span) => ({
@@ -216,10 +239,11 @@ const blocksField = StateField.define<Blocks>({
     for (const effect of tr.effects) {
       if (effect.is(setRequestSpans)) spans = effect.value;
       if (effect.is(setSpecLabels)) labels = effect.value;
+      if (effect.is(setResultChips)) chips = effect.value;
     }
     const active = requestAt(spans, tr.state.selection.main.head);
-    if (spans === value.spans && labels === value.labels && active?.index === value.active?.index) return value;
-    return { spans, active, labels, decorations: buildDecorations(tr.state, spans, active, labels) };
+    if (spans === value.spans && labels === value.labels && chips === value.chips && active?.index === value.active?.index) return value;
+    return { spans, active, labels, chips, decorations: buildDecorations(tr.state, spans, active, labels, chips) };
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });

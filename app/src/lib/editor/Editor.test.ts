@@ -52,6 +52,37 @@ function setup(props: Partial<EditorProps> = {}) {
   return { ...result, view, onSend, onChange, onActiveRequest };
 }
 
+describe('Editor result chips', () => {
+  const ok = { tone: 'ok' as const, text: '200 · 184 ms · 2/2', label: 'Last result: status 200, 184 ms, 2 of 2 checks passed' };
+
+  it('shows the latest result of a request in its block header, in front of the Send chip', () => {
+    const { container } = setup({ results: new Map([[0, ok]]) });
+    const chips = container.querySelectorAll('.rl-result');
+    expect(chips).toHaveLength(1);
+    expect(chips[0].textContent).toBe('200 · 184 ms · 2/2');
+    expect(chips[0].classList.contains('rl-result-ok')).toBe(true);
+    expect(chips[0].getAttribute('aria-label')).toBe(ok.label);
+    const send = chips[0].parentElement?.querySelector('button.rl-send');
+    expect(send).not.toBeNull();
+    expect(chips[0].compareDocumentPosition(send as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows a failing result in red and nothing for a request without one', () => {
+    const { container } = setup({ results: new Map([[1, { ...ok, tone: 'risk' as const, text: '404 · 83 ms' }]]) });
+    expect(container.querySelectorAll('.rl-result')).toHaveLength(1);
+    expect(container.querySelector('.rl-result')?.classList.contains('rl-result-risk')).toBe(true);
+    expect(container.querySelectorAll('button.rl-send')).toHaveLength(2);
+  });
+
+  it('follows a result that arrives later', async () => {
+    const { container, rerender } = setup();
+    expect(container.querySelector('.rl-result')).toBeNull();
+    await rerender({ results: new Map([[0, ok]]) } as never);
+    await tick();
+    expect(container.querySelector('.rl-result')?.textContent).toBe('200 · 184 ms · 2/2');
+  });
+});
+
 describe('Editor selection', () => {
   it('draws the selection above the active block, whose opaque background would hide it', () => {
     setup();

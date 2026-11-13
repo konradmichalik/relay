@@ -93,6 +93,24 @@ const theme = EditorView.theme({
     lineHeight: '20px',
     textAlign: 'right',
   },
+  // The latest result of the request, in front of Send: a dot and "200 · 184 ms · 2/2".
+  '.rl-result': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    height: '20px',
+    padding: '0 8px',
+    borderRadius: '999px',
+    boxShadow: 'inset 0 0 0 1px var(--line)',
+    background: 'var(--content)',
+    color: 'var(--text)',
+    font: '400 var(--text-s)/20px var(--font-code)',
+    whiteSpace: 'nowrap',
+  },
+  '.rl-result::before': { content: '""', width: '6px', height: '6px', borderRadius: '999px', background: 'var(--muted)' },
+  '.rl-result-ok::before': { background: 'var(--ok)' },
+  '.rl-result-risk::before': { background: 'var(--risk)' },
+  '.rl-send-line .rl-result': { float: 'none' },
   // Right-aligned, so the chip sits in the same place in every block, clear of the request name.
   '.rl-send': {
     display: 'inline-flex',

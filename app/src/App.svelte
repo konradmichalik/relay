@@ -5,6 +5,7 @@
   import ViewToggle from './lib/form/ViewToggle.svelte';
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
+  import type { ResultChip } from './lib/state/resultChip';
   import type { BodySource } from './lib/ipc/contract';
   import Palette from './lib/palette/Palette.svelte';
   import ResponsePanel from './lib/response/ResponsePanel.svelte';
@@ -51,6 +52,18 @@
   const showSidebar = $derived(!layout.narrow && layout.prefs.sidebarVisible);
   // The first launch screen gets the whole width; there is nothing to respond to yet.
   const showResponse = $derived(layout.prefs.responseVisible && workspace !== null);
+  // The latest result of each request of the active file, for the headers of its blocks.
+  const resultChips = $derived.by(() => {
+    const chips = new Map<number, ResultChip>();
+    const tab = app.tabs.active;
+    const file = tab ? app.workspace.fileByPath(tab.path) : null;
+    if (!tab?.outline || !file) return chips;
+    for (const request of tab.outline.requests) {
+      const chip = app.workspace.chipFor(file.relative, request.key);
+      if (chip) chips.set(request.index, chip);
+    }
+    return chips;
+  });
   // The stored width may not fit a smaller window; the editor keeps its minimum.
   const responseWidth = $derived(
     clampResponse(layout.prefs.responseWidth, layout.windowWidth, showSidebar ? layout.prefs.sidebarWidth : 0),
@@ -389,6 +402,7 @@
                 explainVariable={(offset, text) => app.explainVariable(active.path, offset, text)}
                 convertPaste={(text) => app.convertPaste(text)}
                 spec={editorSpec}
+              results={resultChips}
                 insert={app.insertRequest && app.insertRequest.path === active.path ? app.insertRequest : null}
               />
             {/key}

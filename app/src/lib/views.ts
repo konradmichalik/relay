@@ -71,6 +71,8 @@ export interface EditorProps {
   convertPaste?: (text: string) => Promise<string | null>;
   /** Spec matches and completion; absent without specs. */
   spec?: EditorSpec | null;
+  /** The latest result of each request in the block headers, by `RequestOutline.index`. */
+  results?: ReadonlyMap<number, import('./state/resultChip').ResultChip>;
   /** Text to insert at the end of the document (palette "create request"); a new `seq` inserts again. */
   insert?: { text: string; seq: number } | null;
 }

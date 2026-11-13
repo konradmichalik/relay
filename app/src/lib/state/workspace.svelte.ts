@@ -4,6 +4,8 @@ import { t } from '../i18n';
 import type { Environment, FileOutline, HttpFile, Ipc, RecentFolder, RequestResult, Workspace } from '../ipc/contract';
 import { reconcileEnvironment } from './environment';
 import { clearFiles, fileGlyph, recordResult, type LastRun, type RunResults } from './glyphs';
+import { requestId } from './history';
+import { resultChip, type ResultChip } from './resultChip';
 import { isRecord, readJson, writeJson } from './storage';
 import type { Toasts } from './toasts.svelte';
 
@@ -26,6 +28,8 @@ export class WorkspaceStore {
   recent = $state<RecentFolder[]>(readJson(RECENT_KEY, [], isRecentList));
   environmentName = $state<string | null>(null);
   results = $state.raw<RunResults>(new Map());
+  /** The latest result of every request by request id, for the block headers. */
+  chips = $state.raw<ReadonlyMap<string, ResultChip>>(new Map());
   /** Outlines of files expanded in the sidebar, by absolute path. */
   outlines = $state<Record<string, FileOutline>>({});
   loading = $state(false);
@@ -54,6 +58,7 @@ export class WorkspaceStore {
       this.workspace = workspace;
       this.outlines = {};
       this.results = new Map();
+      this.chips = new Map();
       const stored = readJson<string | null>(envKey(workspace.root), null, isNullableString);
       this.environmentName = reconcileEnvironment(stored, workspace.environments);
       this.setRecent(addRecent(this.recent, { root: workspace.root, name: workspace.name }));
@@ -126,6 +131,11 @@ export class WorkspaceStore {
 
   recordResult(result: RequestResult): void {
     this.results = recordResult(this.results, result);
+    this.chips = new Map(this.chips).set(result.id, resultChip(result));
+  }
+
+  chipFor(relative: string, key: string): ResultChip | null {
+    return this.chips.get(requestId(relative, key)) ?? null;
   }
 
   startFileRun(relatives: readonly string[]): void {
