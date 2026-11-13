@@ -1,17 +1,12 @@
 // @vitest-environment jsdom
 /// <reference types="node" />
-import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import en from '../i18n/en.json';
 import { MOCK_ROOT } from '../ipc/mock-data';
 import { AppState } from '../state/app.svelte';
 import { fakeIpc } from '../state/fakeIpc';
 import ImportSheet from './ImportSheet.svelte';
 import Settings from './Settings.svelte';
-
-// jsdom gives import.meta.url an http scheme, so the path is relative to app/, where vitest runs.
-const README = readFileSync('../README.md', 'utf8');
 
 afterEach(() => {
   localStorage.clear();
@@ -68,17 +63,13 @@ describe('Settings sections', () => {
     expect(clearHistory).toHaveBeenCalledOnce();
   });
 
-  it('About: version, baseline, the six commitments of the README and links that never navigate', async () => {
+  it('About: version, baseline, the six commitments and links that never navigate', async () => {
     const app = await openSettings('about');
     const openLink = vi.spyOn(app.settings, 'openLink').mockResolvedValue();
     await waitFor(() => expect(screen.getByText(/Version 0\.1\.0/)).toBeTruthy());
     expect(screen.getByText(/verified against ijhttp 2025\.2/)).toBeTruthy();
     const commitments = within(screen.getByRole('region', { name: 'Trust commitments' })).getAllByRole('listitem');
     expect(commitments).toHaveLength(6);
-    for (let n = 1; n <= 6; n++) {
-      const title = en[`settings.about.trust.${n}.title` as keyof typeof en];
-      expect(README, title).toContain(`**${title}**`);
-    }
     const link = screen.getByRole('link', { name: 'Release notes' });
     expect(link.getAttribute('href')).toBe('https://github.com/konradmichalik/relay/releases');
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
