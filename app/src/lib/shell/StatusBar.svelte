@@ -1,12 +1,16 @@
 <script lang="ts">
   import { t } from '../i18n';
-  import type { Dialect, SpecSummary } from '../ipc/contract';
+  import type { Dialect, Environment, SpecSummary } from '../ipc/contract';
+  import { environmentTone } from '../state/environment';
   import { fileName } from '../state/files';
   import Icon from '../icons/Icon.svelte';
   import { tooltip } from '../ui/tooltip';
 
   let {
     unprotected,
+    workspaceRoot = null,
+    save = null,
+    environment = null,
     cursor = null,
     dialect = null,
     invalidSpecs = [],
@@ -14,6 +18,12 @@
   }: {
     /** Private env files `.gitignore` does not cover. */
     unprotected: string[];
+    /** The open folder: the app watches it, so it is "in sync" while it is open. */
+    workspaceRoot?: string | null;
+    /** Whether the active file has unsaved changes; `null` without an open file. */
+    save?: 'saved' | 'unsaved' | null;
+    /** The selected environment, named on the right. */
+    environment?: Environment | null;
     /** 1-based cursor position in the active editor (concept §6.2). */
     cursor?: { line: number; column: number } | null;
     /** Dialect of the active file; anything but `jetBrains` is named next to the format. */
@@ -25,6 +35,8 @@
   } = $props();
 
   const id = $props.id();
+  // "Sites/bookshelf": where the folder is, without the home directory in front.
+  const place = $derived(workspaceRoot ? workspaceRoot.split('/').filter(Boolean).slice(-2).join('/') : '');
 
   function specLocation(spec: SpecSummary): string {
     const problem = spec.problems[0];
@@ -40,11 +52,18 @@
 </script>
 
 <footer class="statusbar" aria-label={t('status.label')}>
+  {#if workspaceRoot}
+    <span class="sync" use:tooltip={workspaceRoot}><span class="dot ok" aria-hidden="true"></span>{t('status.sync')} · {place}</span>
+  {/if}
+  {#if save}
+    <span class="save" class:unsaved={save === 'unsaved'}>{save === 'unsaved' ? t('status.unsaved') : t('status.saved')}</span>
+  {/if}
   <span class="format" use:tooltip={t('status.format.hint')}>
     {t('status.format')}
     <span class="visually-hidden">, {t('status.format.hint')}</span>
     <Icon name="info-circle" size={11} />
   </span>
+  <span class="encoding">UTF-8</span>
   {#if dialect && dialect !== 'jetBrains'}
     <span class="dialect" use:tooltip={t('status.dialect.hint')} data-dialect={dialect}>
       <Icon name="code" size={11} />
@@ -73,8 +92,15 @@
       <span id="{id}-spec-{index}" class="visually-hidden">{spec.problems[0].message}</span>
     {/if}
   {/each}
-  {#if cursor}
-    <span class="cursor">{t('status.cursor', { line: String(cursor.line), column: String(cursor.column) })}</span>
+  {#if environment || cursor}
+    <span class="right">
+      {#if environment}
+        <span class="environment" data-tone={environmentTone(environment)}><span class="dot" aria-hidden="true"></span>{environment.name}</span>
+      {/if}
+      {#if cursor}
+        <span class="cursor">{t('status.cursor', { line: String(cursor.line), column: String(cursor.column) })}</span>
+      {/if}
+    </span>
   {/if}
 </footer>
 
@@ -132,10 +158,49 @@
     background: var(--selection);
   }
 
+  .sync,
+  .save,
+  .environment {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .save.unsaved {
+    color: var(--warn-text);
+  }
+
+  .dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--muted);
+  }
+
+  .dot.ok {
+    background: var(--ok);
+  }
+
+  .environment[data-tone='warn'] .dot {
+    background: var(--warn);
+  }
+
+  .environment[data-tone='risk'] .dot {
+    background: var(--risk);
+  }
+
   .cursor {
     flex: 0 0 auto;
-    margin-left: auto;
     font-variant-numeric: tabular-nums;
+  }
+
+  .right {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 16px;
+    margin-left: auto;
   }
 
   .square {

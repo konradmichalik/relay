@@ -5,6 +5,7 @@
   import ViewToggle from './lib/form/ViewToggle.svelte';
   import { t } from './lib/i18n';
   import { inTauri, ipc } from './lib/ipc';
+  import { isDirty } from './lib/state/tabs.svelte';
   import type { ResultChip } from './lib/state/resultChip';
   import type { BodySource } from './lib/ipc/contract';
   import Palette from './lib/palette/Palette.svelte';
@@ -490,6 +491,9 @@
 
     <StatusBar
       unprotected={workspace?.unprotectedPrivateEnvFiles ?? []}
+      workspaceRoot={workspace?.root ?? null}
+      save={active?.loaded ? (isDirty(active) ? 'unsaved' : 'saved') : null}
+      environment={app.workspace.environment}
       {cursor}
       dialect={active?.outline?.dialect ?? null}
       invalidSpecs={workspace ? specs.invalid : []}

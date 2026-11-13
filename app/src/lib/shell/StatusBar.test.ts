@@ -44,3 +44,37 @@ describe('StatusBar dialect', () => {
     expect(screen.queryByText(/Looks like/)).toBeNull();
   });
 });
+
+describe('StatusBar workspace state', () => {
+  it('says the folder is in sync, with its place, only while a folder is open', () => {
+    const { unmount } = render(StatusBar, { unprotected: [], workspaceRoot: '/Users/me/Sites/bookshelf' });
+    expect(document.querySelector('.sync')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('In sync · Sites/bookshelf');
+    unmount();
+    render(StatusBar, { unprotected: [] });
+    expect(document.querySelector('.sync')).toBeNull();
+  });
+
+  it('says whether the open file is saved', () => {
+    const { unmount } = render(StatusBar, { unprotected: [], save: 'saved' });
+    expect(document.querySelector('.save')?.textContent).toBe('Saved');
+    unmount();
+    const unsaved = render(StatusBar, { unprotected: [], save: 'unsaved' });
+    expect(document.querySelector('.save')?.textContent).toBe('Unsaved changes');
+    expect(document.querySelector('.save')?.classList.contains('unsaved')).toBe(true);
+    unsaved.unmount();
+    render(StatusBar, { unprotected: [] });
+    expect(document.querySelector('.save')).toBeNull();
+  });
+
+  it('names the encoding and, on the right, the environment with its tone', () => {
+    render(StatusBar, { unprotected: [], environment: { name: 'production', production: true }, cursor: { line: 5, column: 12 } });
+    expect(document.querySelector('.encoding')?.textContent).toBe('UTF-8');
+    const env = document.querySelector('.environment');
+    expect(env?.textContent?.trim()).toBe('production');
+    expect(env?.getAttribute('data-tone')).toBe('risk');
+    const cursor = document.querySelector('.cursor') as Element;
+    expect((env as Element).compareDocumentPosition(cursor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.right')?.contains(env as Node)).toBe(true);
+  });
+});
+
