@@ -29,6 +29,7 @@ export const tauriIpc: Ipc = {
   openWorkspace: (root) => invoke('open_workspace', { root }),
   pickFolder: () => invoke('pick_folder'),
   readFile: (path) => invoke('read_file', { path }),
+  referencedFile: (path, reference) => invoke('referenced_file', { path, reference }),
   saveFile: (path, text, baseHash) => invoke('save_file', { path, text, baseHash }),
   outline: (path, text) => invoke('outline', { path, text }),
   externalChange: (baseHash, dirty, path) => invoke('external_change', { baseHash, dirty, path }),

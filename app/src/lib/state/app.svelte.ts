@@ -25,6 +25,16 @@ import { WorkspaceStore } from './workspace.svelte';
 /** `null` when the file was created and opened, otherwise the message to show next to the form. */
 export type CreateOutcome = string | null;
 
+/** A referenced handler or body file as the peek shows it. */
+export interface PeekedFile {
+  /** Relative to the open folder when inside it. */
+  name: string;
+  text: string;
+  truncated: boolean;
+  /** 1-based line to show, when a script error named one. */
+  line: number | null;
+}
+
 export class AppState {
   readonly toasts = new Toasts();
   readonly layout = new LayoutStore();
@@ -47,6 +57,8 @@ export class AppState {
   allTabsRequest = $state(0);
   /** The Import sheet (⌘⇧I, sidebar button). */
   importOpen = $state(false);
+  /** The referenced file on show; `null` closes the peek. */
+  peeked = $state<PeekedFile | null>(null);
   private readonly ipc: Ipc;
   private readonly reloadWindow: () => void;
 
@@ -220,6 +232,27 @@ export class AppState {
       this.toasts.show({ tone: 'info', title: t('curl.failed'), message: errorMessage(error), actions: [] });
     }
     return null;
+  }
+
+  /**
+   * Shows the file `reference` names in the `.http` file `path` (hover or ⌘I on a handler or
+   * body path), read-only. A file that cannot be read says why in a toast.
+   */
+  async showReferencedFile(path: string, reference: string, line: number | null = null): Promise<void> {
+    try {
+      const file = await this.ipc.referencedFile(path, reference);
+      const root = this.workspace.workspace?.root;
+      const name = root && file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
+      this.peeked = { name, text: file.text, truncated: file.truncated, line };
+    } catch (error) {
+      this.toasts.show({ tone: 'warn', title: t('editor.file.failed'), message: errorMessage(error), actions: [] });
+    }
+  }
+
+  /** The handler file a script error names, relative to the workspace, at the line it failed. */
+  showErrorLocation(path: string, file: string, line: number | null): Promise<void> {
+    const root = this.workspace.workspace?.root;
+    return this.showReferencedFile(path, root ? `${root}/${file}` : file, line);
   }
 
   explainVariable(path: string, offset: number, text: string): Promise<VariableInfo | null> {

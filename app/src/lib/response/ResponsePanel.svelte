@@ -22,6 +22,7 @@
     onCancel,
     historyBodyUrl,
     onSaveBody,
+    onShowFile,
     missing,
     lastRun = null,
     onInsertSchemaCheck,
@@ -146,7 +147,7 @@
 
   {#if shown && (browsing || current.kind === 'done')}
     {#key `${position}:${shown.url}:${shown.bodyUrl}`}
-      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} {onInsertSchemaCheck} {spec} {diffTab} />
+      <ResponseView {shown} onLatest={() => navigate(null, false)} {onSaveBody} {onShowFile} {onInsertSchemaCheck} {spec} {diffTab} />
     {/key}
   {:else if current.kind === 'sending'}
     <StatusRow tone={null} label={t(phaseLabel(current.phase))} busy>

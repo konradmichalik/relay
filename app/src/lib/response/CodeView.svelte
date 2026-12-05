@@ -1,11 +1,12 @@
 <script lang="ts">
   // A read-only CodeMirror view for response bodies: folding for JSON, ⌘F search, and rendering
-  // of only the visible lines, so large bodies stay fast (docs/benchmarks.md, M2-14).
+  // of only the visible lines, so large bodies stay fast (docs/benchmarks.md, M2-14). The peek at
+  // a referenced file uses it too, with line numbers and the line a script error names.
   import { json as jsonLanguage } from '@codemirror/lang-json';
   import { codeFolding, foldGutter, foldKeymap, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
   import { search, searchKeymap } from '@codemirror/search';
   import { Compartment, EditorState, type Extension } from '@codemirror/state';
-  import { EditorView, keymap } from '@codemirror/view';
+  import { EditorView, keymap, lineNumbers } from '@codemirror/view';
   import { defaultKeymap } from '@codemirror/commands';
   import { tags } from '@lezer/highlight';
   import { onMount } from 'svelte';
@@ -21,6 +22,9 @@
     schema = null,
     deviations = [],
     reveal = null,
+    numbered = false,
+    line = null,
+    label = t('response.body.label'),
   }: {
     text: string;
     language: 'json' | 'plain';
@@ -31,6 +35,12 @@
     deviations?: BodyDeviation[];
     /** Selects the field of `pointer`; a new `seq` reveals the same pointer again. */
     reveal?: { pointer: string; seq: number } | null;
+    /** Line numbers in the gutter, for text that checks and errors refer to by line. */
+    numbered?: boolean;
+    /** 1-based line to select and scroll to when the view opens. */
+    line?: number | null;
+    /** What a screen reader calls the text. */
+    label?: string;
   } = $props();
 
   // The docs arrive after the body, so the schema is swapped in without rebuilding the view.
@@ -151,9 +161,10 @@
       search({ top: true }),
       hitsField,
       keymap.of([...searchKeymap, ...foldKeymap, ...defaultKeymap]),
-      EditorView.contentAttributes.of({ 'aria-label': t('response.body.label') }),
+      EditorView.contentAttributes.of({ 'aria-label': label }),
     ];
     if (wrap) shared.push(EditorView.lineWrapping);
+    if (numbered) shared.push(lineNumbers());
     if (language === 'json') {
       shared.push(
         jsonLanguage(),
@@ -178,6 +189,10 @@
   onMount(() => {
     shown = text;
     view = new EditorView({ state: EditorState.create({ doc: text, extensions: extensions() }), parent: host });
+    if (line !== null && line >= 1 && line <= view.state.doc.lines) {
+      const at = view.state.doc.line(line);
+      view.dispatch({ selection: { anchor: at.from, head: at.to }, effects: EditorView.scrollIntoView(at.from, { y: 'center' }) });
+    }
     return () => view?.destroy();
   });
 

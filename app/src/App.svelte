@@ -22,6 +22,7 @@
   import StatusBar from './lib/shell/StatusBar.svelte';
   import Tabs from './lib/shell/Tabs.svelte';
   import TitleBar from './lib/shell/TitleBar.svelte';
+  import FilePeek from './lib/shell/FilePeek.svelte';
   import ImportSheet from './lib/shell/ImportSheet.svelte';
   import Toasts from './lib/shell/Toasts.svelte';
   import TrustBanner from './lib/shell/TrustBanner.svelte';
@@ -227,7 +228,7 @@
   function onKey(event: KeyboardEvent): void {
     // The settings, import and palette sheets are modal: ⎋ closes them, and no shortcut acts
     // behind them.
-    if (event.defaultPrevented || app.settings.open || app.importOpen || app.palette.open) {
+    if (event.defaultPrevented || app.settings.open || app.importOpen || app.peeked !== null || app.palette.open) {
       return;
     }
     if (event.key === 'Escape' && layout.narrow && layout.overlayOpen) {
@@ -417,6 +418,7 @@
                 {reveal}
                 onCursor={(line, column) => (app.cursor = { path: active.path, line, column })}
                 explainVariable={(offset, text) => app.explainVariable(active.path, offset, text)}
+                showFile={(reference) => void app.showReferencedFile(active.path, reference)}
                 convertPaste={(text) => app.convertPaste(text)}
                 spec={editorSpec}
               results={resultChips}
@@ -485,6 +487,7 @@
               onCancel={() => void app.runs.cancel()}
               {historyBodyUrl}
               onSaveBody={(source, name) => void saveBody(source, name)}
+              onShowFile={(file, line) => void app.showErrorLocation(active.path, file, line)}
               missing={{
                 environment: app.workspace.environmentName,
                 onUseOnce: (values) => void app.runs.sendOnce(active.path, values),
@@ -521,6 +524,7 @@
   <Toasts toasts={app.toasts} />
   <Settings settings={app.settings} trust={app.trust} terminal={app.terminal} workspaceName={workspace?.name ?? null} {specs} {askServer} />
   <Palette {app} />
+  <FilePeek file={app.peeked} onClose={() => (app.peeked = null)} />
   <ImportSheet
     open={app.importOpen}
     onClose={() => (app.importOpen = false)}

@@ -16,6 +16,7 @@
   import { endpointRef, specLabels } from './specLabels';
   import type { EditorSpec } from '../views';
   import { relayTheme } from './theme';
+  import { filePeek, fileReferenceOpener } from './filePeek';
   import { variableExplainer, variablePopover } from './variablePopover';
 
   let {
@@ -29,6 +30,7 @@
     reveal,
     onCursor,
     explainVariable,
+    showFile,
     convertPaste,
     spec = null,
     results = undefined,
@@ -75,6 +77,8 @@
       methodColors(),
       requestBlocks(),
       sendHandler.of((index) => onSend(index)),
+      filePeek(),
+      fileReferenceOpener.of((reference) => showFile?.(reference)),
       variablePopover(),
       variableExplainer.of((offset, source) => explainVariable?.(offset, source) ?? Promise.resolve(null)),
       specSource.of(liveSpec),

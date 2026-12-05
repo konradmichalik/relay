@@ -22,6 +22,7 @@
     shown,
     onLatest,
     onSaveBody,
+    onShowFile,
     onInsertSchemaCheck,
     spec = null,
     diffTab = null,
@@ -29,6 +30,8 @@
     shown: Shown;
     onLatest: () => void;
     onSaveBody: (source: BodySource, suggestedName: string) => void;
+    /** Show the handler file of a script error at its line. */
+    onShowFile?: (file: string, line: number | null) => void;
     onInsertSchemaCheck?: () => void;
     spec?: SpecView | null;
     diffTab?: DiffTab | null;
@@ -156,7 +159,7 @@
   </StateNote>
 {:else if shown.error && scriptFailed}
   <StateNote detail={shown.error.message}>
-    {#if scriptLocation}{t('response.error.location')} <code>{scriptLocation}</code>. {/if}{t('response.error.script.hint')}
+    {#if scriptLocation}{t('response.error.location')} <code>{scriptLocation}</code>. {/if}{#if onShowFile && shown.error.location}{@const where = shown.error.location}<button type="button" class="show-file" onclick={() => onShowFile(where.file, where.line)}>{t('editor.file.show')}</button> {/if}{t('response.error.script.hint')}
   </StateNote>
 {:else if shown.status === null}
   <StateNote>{t('response.cancelled.hint')}</StateNote>
@@ -197,6 +200,16 @@
 <ResponseFooter globals={shown.globalsSet} at={shown.at} />
 
 <style>
+  .show-file {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--action);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   .aborted {
     margin-left: -8px;
     font-family: var(--font-ui);

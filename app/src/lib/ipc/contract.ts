@@ -151,6 +151,15 @@ export interface ReceivedResponse {
   redirects: Redirect[];
 }
 
+/** A handler or body file a request refers to, as the peek shows it. */
+export interface ReferencedFile {
+  /** Absolute, symlinks resolved. */
+  path: string;
+  text: string;
+  /** The file is longer than `text` (1 MiB is shown). */
+  truncated: boolean;
+}
+
 /** Error of one request; `kind` is a stable code from docs/output-schema.md. */
 export interface RequestError {
   kind: string;
@@ -462,6 +471,11 @@ export interface Ipc extends SpecIpc, DiffIpc, FormIpc {
   /** Native folder picker; `null` when cancelled. */
   pickFolder(): Promise<string | null>;
   readFile(path: string): Promise<OpenedFile>;
+  /**
+   * The text of a file the `.http` file `path` refers to (`> checks.js`, `< ./body.json`), for
+   * reading only. Resolved and confined like a send resolves it.
+   */
+  referencedFile(path: string, reference: string): Promise<ReferencedFile>;
   saveFile(path: string, text: string, baseHash: string): Promise<SaveResult>;
   /** Parses unsaved text with the core parser (outline, request boundaries, diagnostics). */
   outline(path: string, text: string): Promise<FileOutline>;
