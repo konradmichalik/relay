@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main]
 
+# No job writes to the repository; the token of a run can only read it.
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its run in progress; every commit on main is checked.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     name: Lint (rustfmt, clippy)
