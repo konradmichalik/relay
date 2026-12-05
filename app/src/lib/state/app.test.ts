@@ -166,3 +166,45 @@ describe('a rescan of the workspace', () => {
     expect(check.mock.calls.map(([path]) => path).sort()).toEqual([AUTH, CATALOG].sort());
   });
 });
+
+describe('opening another folder', () => {
+  async function dirty(): Promise<{ app: AppState; mock: MockIpc; edited: string }> {
+    const { app, mock } = await setup();
+    await app.tabs.open(CATALOG, false);
+    const edited = `${app.tabs.get(CATALOG)!.text}\n### Extra\nGET {{host}}/extra\n`;
+    app.tabs.edit(CATALOG, edited);
+    return { app, mock, edited };
+  }
+
+  it('asks before it closes tabs with unsaved edits, also for a relay:// open request', async () => {
+    const { app, mock, edited } = await dirty();
+    const stop = await app.listen();
+    const open = vi.spyOn(mock, 'openWorkspace');
+
+    mock.simulateOpenRequest('/elsewhere');
+    await settle();
+
+    expect(open).not.toHaveBeenCalled();
+    expect(app.tabs.get(CATALOG)!.text).toBe(edited);
+    expect(app.toasts.items.map((toast) => toast.actions.length)).toEqual([2]);
+    stop();
+  });
+
+  it('saves every edit before it opens the folder, or discards them when told to', async () => {
+    const saved = await dirty();
+    const save = vi.spyOn(saved.mock, 'saveFile');
+    await saved.app.openFolder(MOCK_ROOT);
+    saved.app.toasts.act(saved.app.toasts.items[0].id, saved.app.toasts.items[0].actions[0]);
+    await settle();
+    expect(save).toHaveBeenCalledWith(CATALOG, saved.edited, expect.any(String));
+    expect(saved.app.tabs.tabs).toHaveLength(0);
+
+    const discarded = await dirty();
+    const untouched = vi.spyOn(discarded.mock, 'saveFile');
+    await discarded.app.openFolder(MOCK_ROOT);
+    discarded.app.toasts.act(discarded.app.toasts.items[0].id, discarded.app.toasts.items[0].actions[1]);
+    await settle();
+    expect(untouched).not.toHaveBeenCalled();
+    expect(discarded.app.tabs.tabs).toHaveLength(0);
+  });
+});
