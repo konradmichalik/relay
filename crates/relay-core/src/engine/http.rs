@@ -218,7 +218,8 @@ impl HttpEngine {
                     (name.as_str().to_owned(), value)
                 })
                 .collect(),
-            body: body.to_vec(),
+            // Takes over the buffer of a collected body instead of copying it.
+            body: body.into(),
             timings: Timings {
                 dns: Some(opened.dns),
                 connect: Some(opened.connect),
