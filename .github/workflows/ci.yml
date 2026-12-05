@@ -15,6 +15,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Full debug info makes the target folder of the workspace tests 15 GB, more than the Ubuntu
+  # runner has free; line tables keep file and line in the backtrace of a failing test (7 GB).
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
 jobs:
   lint:
     name: Lint (rustfmt, clippy)
