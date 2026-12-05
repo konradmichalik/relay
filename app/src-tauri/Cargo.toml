@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-# The app ships as a signed bundle (release-app.yml), not through crates.io or cargo-dist.
+# The app ships as a bundle (app-release.yml), not through crates.io or cargo-dist.
 publish = false
 
 [[bin]]
