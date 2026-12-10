@@ -34,6 +34,17 @@ impl CommandError {
     }
 }
 
+/// A file a request refers to (`> checks.js`, `< ./body.json`), for reading only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReferencedFile {
+    /// Absolute, symlinks resolved.
+    pub path: String,
+    pub text: String,
+    /// The file is longer than what `text` holds.
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {

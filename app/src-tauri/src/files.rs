@@ -2,15 +2,18 @@
 //! changes"), and what the sidebar shows of a workspace.
 
 use std::fs::OpenOptions;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Component, Path, PathBuf};
 
 use relay_core::env::{EnvFiles, load_env};
-use relay_core::paths::{canonical_or_same, replace_file};
-use relay_core::runner::ProductionPattern;
+use relay_core::paths::{PathError, canonical_or_same, replace_file, trusted_path};
+use relay_core::runner::{ProductionPattern, trust_root};
 use relay_core::workspace::{ContentHash, EnvFileKind, ExternalChange, WorkspaceScan};
 
-use crate::dto::{CommandError, EnvFile, Environment, OpenedFile, SaveResult};
+use crate::dto::{CommandError, EnvFile, Environment, OpenedFile, ReferencedFile, SaveResult};
+
+/// A referenced file is shown up to this many bytes.
+pub const REFERENCED_LIMIT: usize = 1024 * 1024;
 
 pub fn hash(bytes: &[u8]) -> String {
     ContentHash::of(bytes).to_hex()
@@ -47,6 +50,67 @@ pub fn save(path: &Path, text: &str, base_hash: &str) -> io::Result<SaveResult> 
     Ok(SaveResult::Saved {
         saved: true,
         hash: hash(text.as_bytes()),
+    })
+}
+
+/// The text of the file `reference` names in `http_file` (`> checks.js`, `< ./body.json`), for
+/// reading only. The path is resolved like a send resolves it: relative to the `.http` file and
+/// inside its trust root unless the folder is `trusted`, so the view shows exactly the files a
+/// send would read and no others. A path with `{{variables}}` depends on the environment and is
+/// not looked up.
+pub fn referenced(
+    http_file: &Path,
+    reference: &str,
+    trusted: bool,
+) -> Result<ReferencedFile, CommandError> {
+    let reference = reference.trim();
+    if reference.is_empty() || reference.contains("{{") {
+        return Err(CommandError::new(
+            "usage.variable_path",
+            format!("{reference} depends on variables; it is resolved when the request is sent"),
+        ));
+    }
+    let dir = http_file.parent().unwrap_or(Path::new(""));
+    let path =
+        trusted_path(&dir.join(reference), &trust_root(http_file), trusted).map_err(|error| {
+            match error {
+                PathError::Missing(_) => CommandError::new(
+                    "resolve.missing_file",
+                    format!("{reference} does not exist"),
+                ),
+                PathError::OutsideWorkspace => CommandError::new(
+                    "resolve.path_outside_workspace",
+                    format!("{reference} is outside the workspace; trust the folder to read it"),
+                ),
+            }
+        })?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(&path)
+        .and_then(|file| {
+            file.take(REFERENCED_LIMIT as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|error| CommandError::io(&path, &error))?;
+    let truncated = bytes.len() > REFERENCED_LIMIT;
+    bytes.truncate(REFERENCED_LIMIT);
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        // A cut can split the last character; anything else is not text.
+        Err(error) if truncated && error.utf8_error().error_len().is_none() => {
+            let end = error.utf8_error().valid_up_to();
+            String::from_utf8_lossy(&error.as_bytes()[..end]).into_owned()
+        }
+        Err(_) => {
+            return Err(CommandError::new(
+                "usage.not_text",
+                format!("{reference} is not a text file"),
+            ));
+        }
+    };
+    Ok(ReferencedFile {
+        path: path.display().to_string(),
+        text,
+        truncated,
     })
 }
 
@@ -276,6 +340,75 @@ mod tests {
             "resolve.path_outside_workspace"
         );
         assert!(!outside.path().join("deeper").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_referenced_file_is_read_like_a_send_reads_it() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().canonicalize().expect("root").join("repo");
+        std::fs::create_dir_all(root.join(".git")).expect("repository");
+        std::fs::create_dir_all(root.join("api/checks")).expect("dirs");
+        let http = root.join("api/books.http");
+        std::fs::write(&http, "GET http://h\n\n> checks/list.js\n").expect("http");
+        std::fs::write(
+            root.join("api/checks/list.js"),
+            "client.test('ok', () => {});\n",
+        )
+        .expect("handler");
+        std::fs::write(root.join("shared.js"), "// shared\n").expect("shared");
+        std::fs::write(
+            root.parent().expect("parent").join("outside.js"),
+            "// outside\n",
+        )
+        .expect("outside");
+        std::fs::write(root.join("api/logo.png"), [0x89, b'P', b'N', b'G', 0xff]).expect("png");
+        let kind = |reference: &str| {
+            referenced(&http, reference, false)
+                .expect_err(reference)
+                .kind
+        };
+
+        let shown = referenced(&http, "checks/list.js", false).expect("shown");
+
+        assert_eq!(shown.text, "client.test('ok', () => {});\n");
+        assert_eq!(
+            shown.path,
+            root.join("api/checks/list.js").display().to_string()
+        );
+        assert!(!shown.truncated);
+        // Up to the repository, as a send: the trust root is the folder with `.git`.
+        assert_eq!(
+            referenced(&http, "../shared.js", false)
+                .expect("shared")
+                .text,
+            "// shared\n"
+        );
+        assert_eq!(kind("../../outside.js"), "resolve.path_outside_workspace");
+        assert_eq!(
+            referenced(&http, "../../outside.js", true)
+                .expect("trusted")
+                .text,
+            "// outside\n"
+        );
+        assert_eq!(kind("checks/gone.js"), "resolve.missing_file");
+        assert_eq!(kind("{{dir}}/list.js"), "usage.variable_path");
+        assert_eq!(kind("logo.png"), "usage.not_text");
+    }
+
+    #[test]
+    fn a_long_referenced_file_is_cut_on_a_character() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let http = temp.path().join("a.http");
+        std::fs::write(&http, "").expect("http");
+        let mut text = "a".repeat(REFERENCED_LIMIT - 1);
+        text.push_str("éé");
+        std::fs::write(temp.path().join("big.js"), &text).expect("big");
+
+        let shown = referenced(&http, "big.js", false).expect("shown");
+
+        assert!(shown.truncated);
+        assert_eq!(shown.text.len(), REFERENCED_LIMIT - 1);
     }
 
     #[test]

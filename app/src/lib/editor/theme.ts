@@ -230,6 +230,17 @@ const theme = EditorView.theme({
     color: 'var(--text)',
     font: 'var(--text-m)/1.5 var(--font-ui)',
   },
+  '.rl-file-peek': { display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 8px' },
+  '.rl-file-peek button': {
+    height: 'var(--control-height)',
+    padding: '0 10px',
+    border: '1px solid var(--line)',
+    borderRadius: 'var(--radius-m)',
+    background: 'var(--raised)',
+    color: 'var(--ink)',
+    font: 'inherit',
+  },
+  '.rl-file-peek kbd': { font: 'var(--text-s)/1 var(--font-ui)', color: 'var(--muted)' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-code)', fontSize: 'var(--text-code)', maxHeight: '16em' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '2px 8px', lineHeight: '20px' },
   // The selected option is a filled row with a bar, not a colour change alone (as in the palette).

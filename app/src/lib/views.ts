@@ -69,6 +69,8 @@ export interface EditorProps {
   onCursor?: (line: number, column: number) => void;
   /** Hover and ⌘I on `{{name}}`; byte offset into the current text. */
   explainVariable?: (offset: number, text: string) => Promise<import('./ipc/contract').VariableInfo | null>;
+  /** Hover and ⌘I on the path of a handler or body file: show the file the path names, as written. */
+  showFile?: (reference: string) => void;
   /** Pasted text that looks like a cURL command; returns the `.http` text to insert, or `null` to paste as is. */
   convertPaste?: (text: string) => Promise<string | null>;
   /** Spec matches and completion; absent without specs. */
@@ -92,6 +94,8 @@ export interface ResponsePanelProps {
   historyBodyUrl: (entryId: string) => string;
   /** Save the body shown, through the native save dialog. */
   onSaveBody: (source: BodySource, suggestedName: string) => void;
+  /** Show the handler file a script error points into, at its line; absent leaves the location as text. */
+  onShowFile?: (file: string, line: number | null) => void;
   /** Actions of a send refused for missing variables (concept §6.7); without them only the names show. */
   missing?: MissingVariableActions;
   /** Reopens the runner with the last run; absent before the first run. */

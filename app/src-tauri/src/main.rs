@@ -40,6 +40,7 @@ fn main() {
             commands::workspace::pick_folder,
             commands::workspace::read_file,
             commands::workspace::save_file,
+            commands::workspace::referenced_file,
             commands::workspace::outline,
             commands::workspace::external_change,
             commands::run::send,

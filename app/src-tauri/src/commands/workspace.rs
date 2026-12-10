@@ -8,7 +8,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::dto::{
-    CommandError, FileOutline, HttpFile, LastRun, OpenedFile, SaveResult, Workspace, WorkspaceEvent,
+    CommandError, FileOutline, HttpFile, LastRun, OpenedFile, ReferencedFile, SaveResult,
+    Workspace, WorkspaceEvent,
 };
 use crate::files;
 use crate::state::{AppState, WorkspaceState, lock};
@@ -156,6 +157,22 @@ pub async fn save_file(
             format!("{}: {error}", path.display()),
         )
     })
+}
+
+/// The text of the file `reference` names in the `.http` file `path` (handler or body file), so
+/// the view can show what a send would run or send. Reads what a send may read, nothing else:
+/// see [`files::referenced`].
+#[tauri::command]
+pub async fn referenced_file(
+    state: State<'_, AppState>,
+    path: String,
+    reference: String,
+) -> Result<ReferencedFile, CommandError> {
+    let http_file = inside_workspace(&state, &path)?;
+    let trusted = state
+        .workspace()
+        .is_some_and(|workspace| lock(&workspace.config).trusted);
+    files::referenced(&http_file, &reference, trusted)
 }
 
 /// Outline and diagnostics of unsaved `text` as the content of `path`.

@@ -167,6 +167,30 @@ describe('a rescan of the workspace', () => {
   });
 });
 
+describe('a referenced handler or body file', () => {
+  it('is shown with its path below the folder, at the line a script error names', async () => {
+    const { app, mock } = await setup();
+    const read = vi.spyOn(mock, 'referencedFile');
+
+    await app.showReferencedFile(CATALOG, 'checks/list.js');
+    expect(app.peeked).toMatchObject({ name: 'checks/list.js', truncated: false, line: null });
+    expect(app.peeked!.text).toContain('client.test');
+
+    await app.showErrorLocation(SHELVES, 'checks/list.js', 2);
+    expect(read).toHaveBeenLastCalledWith(SHELVES, `${MOCK_ROOT}/checks/list.js`);
+    expect(app.peeked).toMatchObject({ name: 'checks/list.js', line: 2 });
+  });
+
+  it('says why in a toast when it cannot be read, and shows nothing', async () => {
+    const { app } = await setup();
+
+    await app.showReferencedFile(CATALOG, 'checks/gone.txt');
+
+    expect(app.peeked).toBeNull();
+    expect(app.toasts.items.map((toast) => toast.message)).toEqual(['checks/gone.txt does not exist']);
+  });
+});
+
 describe('opening another folder', () => {
   async function dirty(): Promise<{ app: AppState; mock: MockIpc; edited: string }> {
     const { app, mock } = await setup();

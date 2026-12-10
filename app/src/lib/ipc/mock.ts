@@ -18,6 +18,7 @@ import type {
   Ipc,
   NetworkSettings,
   OpenedFile,
+  ReferencedFile,
   PrivateVariable,
   RecentFolder,
   RequestResult,
@@ -158,6 +159,21 @@ export class MockIpc implements Ipc {
   async readFile(path: string): Promise<OpenedFile> {
     const text = this.diskText(path);
     return { path, text, hash: await sha256(text) };
+  }
+
+  /** Stand-in for the core rules: any `.js` or `.json` reference without variables has a text. */
+  async referencedFile(path: string, reference: string): Promise<ReferencedFile> {
+    if (reference.includes('{{')) {
+      throw { kind: 'usage.variable_path', message: `${reference} depends on variables; it is resolved when the request is sent` };
+    }
+    if (!/\.(js|json)$/.test(reference)) {
+      throw { kind: 'resolve.missing_file', message: `${reference} does not exist` };
+    }
+    const name = reference.startsWith('/') ? reference : `${path.slice(0, path.lastIndexOf('/'))}/${reference.replace(/^\.\//, '')}`;
+    const text = reference.endsWith('.json')
+      ? '{\n  "title": "A Wizard of Earthsea"\n}\n'
+      : "client.test('status is 200', () => {\n  client.assert(response.status === 200, 'expected 200');\n});\n";
+    return { path: name, text, truncated: false };
   }
 
   async saveFile(path: string, text: string, baseHash: string): Promise<SaveResult> {
