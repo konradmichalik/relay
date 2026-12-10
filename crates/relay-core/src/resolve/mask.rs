@@ -7,6 +7,7 @@
 //! left alone, because replacing them would also hit unrelated text; such a
 //! value stays visible.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use super::url::{decode, form_encode, non_ascii_escaped};
@@ -38,11 +39,17 @@ impl Masker {
         Self { needles }
     }
 
+    /// A value that does not occur costs one search, not a copy of the text: a response body is
+    /// copied once per value it contains instead of once per form of every private value.
     #[must_use]
     pub fn apply(&self, text: &str) -> String {
-        self.needles
-            .iter()
-            .fold(text.to_owned(), |out, needle| out.replace(needle, MASK))
+        let mut out = Cow::Borrowed(text);
+        for needle in &self.needles {
+            if out.contains(needle.as_str()) {
+                out = Cow::Owned(out.replace(needle, MASK));
+            }
+        }
+        out.into_owned()
     }
 }
 
@@ -131,6 +138,15 @@ mod tests {
     #[test]
     fn longer_values_win_over_contained_ones() {
         assert_eq!(masker(&["abcd", "abcdef"]).apply("x abcdef"), "x ***");
+    }
+
+    #[test]
+    fn values_that_do_not_occur_leave_the_text_as_it_is() {
+        let values: Vec<String> = (0..50).map(|i| format!("secret-{i:02}")).collect();
+        let m = Masker::new(&values);
+        assert_eq!(m.apply("nothing private here"), "nothing private here");
+        assert_eq!(m.apply("a secret-07 b secret-49"), "a *** b ***");
+        assert_eq!(Masker::default().apply("s3cret"), "s3cret");
     }
 
     #[test]

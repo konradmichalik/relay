@@ -1,13 +1,14 @@
 //! Baseline benchmarks for the CPU-bound stages: parse, resolve, response handler.
 //! Targets are in `docs/concept.md` §10, results in `docs/benchmarks.md`.
 
+use std::fmt::Write as _;
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use relay_core::env::{EnvVariable, ValueSource, Visibility};
-use relay_core::resolve::{ResolveContext, resolve};
+use relay_core::resolve::{Masker, ResolveContext, resolve};
 use relay_core::script::{Globals, HandlerInput, HandlerOrigin, Limits, run_response_handler};
 use relay_core::{Response, Timings, parse_file};
 use serde_json::{Value, json};
@@ -212,6 +213,24 @@ fn bench_script(c: &mut Criterion) {
     });
 }
 
+/// Ten private values that do not occur in a 2 MB JSON body: what every response of a workspace
+/// with a private env file goes through before it is shown or stored.
+fn bench_mask(c: &mut Criterion) {
+    let values: Vec<String> = (0..10).map(|i| format!("s3cr3t-value-{i:02}")).collect();
+    let masker = Masker::new(&values);
+    let mut body = String::new();
+    for i in 0.. {
+        if body.len() >= 2 * 1024 * 1024 {
+            break;
+        }
+        let _ = writeln!(body, "{{\"id\": {i}, \"title\": \"Book {i}\"}},");
+    }
+    assert_eq!(masker.apply(&body), body);
+    c.bench_function("mask/2mb_json_10_values", |b| {
+        b.iter(|| masker.apply(black_box(&body)));
+    });
+}
+
 fn config() -> Criterion {
     Criterion::default().measurement_time(Duration::from_secs(5))
 }
@@ -219,6 +238,6 @@ fn config() -> Criterion {
 criterion_group! {
     name = benches;
     config = config();
-    targets = bench_parse, bench_resolve, bench_script
+    targets = bench_parse, bench_resolve, bench_script, bench_mask
 }
 criterion_main!(benches);
