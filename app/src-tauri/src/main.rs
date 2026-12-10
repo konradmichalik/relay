@@ -16,13 +16,14 @@ mod i18n;
 mod launch;
 mod menu;
 mod network;
+mod quit;
 mod run_command;
 mod settings;
 mod spec_state;
 mod state;
 mod updates;
 
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 fn main() {
     tauri::Builder::default()
@@ -33,6 +34,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol(body_protocol::SCHEME, body_protocol::handle)
         // Managed before the menu is built, which reads it for File › Open Recent.
         .manage(menu::RecentFolders::default())
+        .manage(quit::UnsavedEdits::default())
         .invoke_handler(tauri::generate_handler![
             commands::workspace::open_workspace,
             commands::workspace::pick_folder,
@@ -69,6 +71,8 @@ fn main() {
             commands::app::network_settings,
             commands::app::save_network_settings,
             commands::app::set_recent_folders,
+            commands::app::set_unsaved,
+            commands::app::quit_app,
             commands::app::open_link,
             commands::updates::update_status,
             commands::updates::check_for_updates,
@@ -92,6 +96,14 @@ fn main() {
         ])
         .menu(menu::build)
         .on_menu_event(|app, event| menu::handle_event(app, event.id().as_ref()))
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.state::<quit::UnsavedEdits>().get()
+            {
+                api.prevent_close();
+                quit::ask_view(window.app_handle());
+            }
+        })
         .setup(|app| {
             app.manage(state::AppState::new(app.path().app_data_dir()?));
             launch::setup(app);

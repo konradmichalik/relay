@@ -10,6 +10,7 @@ use tauri::{AppHandle, State};
 use crate::dto::CommandError;
 use crate::menu::{self, RecentFolder, RecentFolders};
 use crate::network::NetworkSettings;
+use crate::quit::UnsavedEdits;
 use crate::settings::{self, AppSettings};
 use crate::state::AppState;
 
@@ -197,6 +198,22 @@ pub async fn set_recent_folders(
 
 fn refresh_menu(app: &AppHandle) -> Result<(), CommandError> {
     menu::refresh(app).map_err(|error| CommandError::new("app.menu", error.to_string()))
+}
+
+/// The view reports whether a tab has unsaved edits, so Quit and closing the window ask first.
+// Tauri injects `State` by value into commands.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn set_unsaved(unsaved_edits: State<'_, UnsavedEdits>, unsaved: bool) {
+    unsaved_edits.set(unsaved);
+}
+
+/// Quits after the view asked, or when nothing is unsaved.
+// Tauri injects `AppHandle` by value into commands.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]

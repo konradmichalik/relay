@@ -101,6 +101,10 @@ export class MockIpc implements Ipc {
   private readonly workspaceListeners = new Set<(event: WorkspaceEvent) => void>();
   private readonly lastRun = new Map<string, 'passed' | 'failed'>();
   private readonly openListeners = new Set<(path: string) => void>();
+  private readonly quitListeners = new Set<() => void>();
+  /** The last `setUnsaved` value and how often `quitApp` ran; read by tests. */
+  unsaved = false;
+  quits = 0;
   private productionPattern = MOCK_DEFAULT_PRODUCTION_PATTERN;
   private storedAppSettings: AppSettings = { language: 'system', checkForUpdates: false };
   private storedNetwork: NetworkSettings = { ...MOCK_DEFAULT_NETWORK };
@@ -459,6 +463,19 @@ export class MockIpc implements Ipc {
     return () => this.openListeners.delete(listener);
   }
 
+  async setUnsaved(unsaved: boolean): Promise<void> {
+    this.unsaved = unsaved;
+  }
+
+  async quitApp(): Promise<void> {
+    this.quits += 1;
+  }
+
+  async onQuitRequest(listener: () => void): Promise<() => void> {
+    this.quitListeners.add(listener);
+    return () => this.quitListeners.delete(listener);
+  }
+
   async cliStatus(): Promise<CliStatus> {
     return this.cli.status();
   }
@@ -519,6 +536,11 @@ export class MockIpc implements Ipc {
   /** Test and demo hook: `relay open <path>` asked the app to open `path`. */
   simulateOpenRequest(path: string): void {
     for (const listener of this.openListeners) listener(path);
+  }
+
+  /** Test and demo hook: ⌘Q or closing the window was held back by the native side. */
+  simulateQuitRequest(): void {
+    for (const listener of this.quitListeners) listener();
   }
 
   /** Test and demo hook: another program wrote `text` to `path`. */

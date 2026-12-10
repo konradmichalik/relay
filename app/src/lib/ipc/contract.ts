@@ -560,6 +560,12 @@ export interface Ipc extends SpecIpc, DiffIpc, FormIpc {
   exportJunit(runId: string): Promise<string | null>;
   /** `relay open <path>` / `relay://open?path=…` asked this app to open a folder or file. */
   onOpenRequest(listener: (path: string) => void): Promise<() => void>;
+  /** Whether a tab holds unsaved edits; while it does, quitting and closing the window ask first (`onQuitRequest`). */
+  setUnsaved(unsaved: boolean): Promise<void>;
+  /** Quits the app without asking again. */
+  quitApp(): Promise<void>;
+  /** Quit (⌘Q) or closing the window was held back because of unsaved edits; the view decides. */
+  onQuitRequest(listener: () => void): Promise<() => void>;
 
   /** Which `relay` is installed; checks the known locations, not `PATH`. */
   cliStatus(): Promise<CliStatus>;

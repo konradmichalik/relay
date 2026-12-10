@@ -71,7 +71,7 @@ export class AppState {
     this.runs = new RunStore(ipc, this.tabs, this.workspace, this.toasts, (kind) => this.trust.offer(kind));
     this.settings = new SettingsStore(ipc, this.workspace, {
       reload: () => this.reload(),
-      hasUnsaved: () => this.tabs.tabs.some(isDirty),
+      hasUnsaved: () => this.hasUnsavedTabs(),
       historyCleared: () => this.forgetHistory(),
     });
     this.specs = new SpecStore(ipc);
@@ -403,8 +403,64 @@ export class AppState {
       this.ipc.onWorkspaceEvent((event) => void this.handleWorkspaceEvent(event)),
       this.ipc.onOpenRequest((path) => void this.handleOpenRequest(path)),
       this.ipc.onSpecEvent(() => void this.specs.reload()),
+      this.ipc.onQuitRequest(() => void this.handleQuitRequest()),
     ]);
-    return () => stops.forEach((stop) => stop());
+    // The native side decides about ⌘Q and the window's close button without waiting for this view,
+    // so it has to know whether anything is unsaved.
+    const stopReporting = $effect.root(() => {
+      $effect(() => {
+        void this.ipc.setUnsaved(this.hasUnsavedTabs());
+      });
+    });
+    return () => {
+      stopReporting();
+      stops.forEach((stop) => stop());
+    };
+  }
+
+  private hasUnsavedTabs(): boolean {
+    return this.tabs.tabs.some(isDirty);
+  }
+
+  #quitToast: number | null = null;
+
+  /** Quit or window close held back by the native side: ask before dropping unsaved edits. */
+  private async handleQuitRequest(): Promise<void> {
+    if (!this.hasUnsavedTabs()) {
+      await this.ipc.quitApp();
+      return;
+    }
+    // Pressing ⌘Q again must not stack a second question.
+    if (this.toasts.items.some((toast) => toast.id === this.#quitToast)) {
+      return;
+    }
+    // A modal sheet makes everything behind it, the toasts included, unreachable.
+    this.palette.close();
+    this.settings.close();
+    this.importOpen = false;
+    this.#quitToast = this.toasts.show({
+      tone: 'warn',
+      title: t('quit.unsaved.title'),
+      actions: [
+        { label: t('quit.unsaved.save'), primary: true, run: () => void this.saveAllAndQuit() },
+        { label: t('quit.unsaved.discard'), run: () => void this.ipc.quitApp() },
+      ],
+    });
+  }
+
+  /** A save conflict keeps its tab dirty with its own toast; a failed save is named, and the app stays open. */
+  private async saveAllAndQuit(): Promise<void> {
+    try {
+      for (const tab of this.tabs.tabs.filter(isDirty)) {
+        await this.tabs.save(tab.path);
+      }
+    } catch (error) {
+      this.toasts.show({ tone: 'warn', title: t('quit.saveFailed'), message: errorMessage(error), actions: [] });
+      return;
+    }
+    if (!this.hasUnsavedTabs()) {
+      await this.ipc.quitApp();
+    }
   }
 
   /** Handlers for the native menu ids; returns a function that removes them all. */
