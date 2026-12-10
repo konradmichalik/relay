@@ -18,12 +18,14 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::i18n::Catalog;
 use crate::launch::OPEN_REQUEST_EVENT;
+use crate::quit::{self, UnsavedEdits};
 use crate::settings::{self, AppSettings};
 use crate::state::lock;
 
 pub const MENU_EVENT: &str = "menu";
 pub const WINDOW_MENU_ID: &str = "window";
 pub const HELP_MENU_ID: &str = "help";
+const QUIT_MENU_ID: &str = "app.quit";
 const RECENT_PREFIX: &str = "file.openRecent.";
 const MAX_RECENT: usize = 10;
 
@@ -82,8 +84,15 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     register_special_menus(&menu)
 }
 
-/// Recent folders open like `relay open <folder>`; every other item goes to the webview.
+/// Quit is handled here (`quit.rs`) and recent folders open like `relay open <folder>`; every other
+/// item goes to the webview.
 pub fn handle_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if id == QUIT_MENU_ID {
+        if let Some(unsaved) = app.try_state::<UnsavedEdits>() {
+            quit::request_quit(app, &unsaved);
+        }
+        return;
+    }
     let recent = app
         .try_state::<RecentFolders>()
         .and_then(|folders| folders.root_for(id));
@@ -120,6 +129,8 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>, catalog: &Catalog) -> tauri::Result<
         version: Some(info.version.to_string()),
         ..AboutMetadata::default()
     };
+    // Only macOS has a Quit shortcut by convention; Windows and Linux quit through the close button.
+    let quit_accelerator = cfg!(target_os = "macos").then_some("CmdOrCtrl+Q");
     let builder = SubmenuBuilder::new(app, &info.name);
     let builder = if cfg!(target_os = "macos") {
         builder.item(&command(app, catalog, "app.about", None)?)
@@ -136,7 +147,7 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>, catalog: &Catalog) -> tauri::Result<
         .hide_others_with_text(catalog.get("menu.app.hideOthers"))
         .show_all_with_text(catalog.get("menu.app.showAll"))
         .separator()
-        .quit_with_text(catalog.get("menu.app.quit"))
+        .item(&command(app, catalog, QUIT_MENU_ID, quit_accelerator)?)
         .build()
 }
 

@@ -10,6 +10,8 @@ export const WORKSPACE_EVENT = 'workspace-event';
 export const MENU_EVENT = 'menu';
 /** Emitted by the launch handoff (`relay open`, `relay://open`) with the absolute path to open. */
 export const OPEN_REQUEST_EVENT = 'open-request';
+/** Emitted when a quit or window close waits for the view; `QUIT_REQUEST_EVENT` in `src-tauri/src/quit.rs`. */
+export const QUIT_REQUEST_EVENT = 'quit-request';
 /** Emitted after the specs of the workspace were read again; `SPEC_EVENT` in `src-tauri/src/commands/spec.rs`. */
 export const SPEC_EVENT = 'spec-event';
 const BODY_PROTOCOL = 'relay-body';
@@ -76,6 +78,9 @@ export const tauriIpc: Ipc = {
     if (pending !== null) listener(pending);
     return unlisten;
   },
+  setUnsaved: (unsaved) => invoke('set_unsaved', { unsaved }),
+  quitApp: () => invoke('quit_app'),
+  onQuitRequest: (listener) => listen(QUIT_REQUEST_EVENT, () => listener()),
   cliStatus: () => invoke('cli_status'),
   installCli: () => invoke('install_cli'),
   uninstallCli: () => invoke('uninstall_cli'),
