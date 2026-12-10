@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>relay – the calm client for .http files</title>
+<meta name="description" content="relay opens the .http files already in your repository, sends them, runs their tests and shows the answer first. A macOS app and a CLI on one Rust core. Open source, no account.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="icon.png" alt="" width="30" height="30">relay</a>
+    <nav class="nav" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#cli">CLI</a>
+      <a href="#trust">Commitments</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-ghost btn-sm" href="https://github.com/konradmichalik/relay"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.6 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.3.2 2.3.1 2.6.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>GitHub</a>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <span class="pill"><span class="dot" aria-hidden="true"></span>Beta · JetBrains HTTP Client format · macOS · MIT</span>
+      <h1 id="hero-title">The calm client for the <span class="mono">.http</span> files in your repo.</h1>
+      <p class="lead">relay opens the request files you already have, sends them, runs their tests and shows the answer first. No import, no account, no new format. The same engine runs in CI.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/konradmichalik/relay#-installation"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.7.9-.8 0-2-.9-3.2-.8-1.7 0-3.2 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.6-1-2.4-3.7zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.1.6-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3z"/></svg>Install relay</a>
+        <button class="btn copy" type="button" data-copy="brew install konradmichalik/tap/relay"><span class="dollar" aria-hidden="true">$</span>brew install konradmichalik/tap/relay<span class="tag" aria-hidden="true" data-copy-label>Copy</span></button><span class="sr-only" role="status" data-copy-status></span>
+      </div>
+      <p class="fine">Open source, no telemetry. Homebrew works from the first release, until then <a href="https://github.com/konradmichalik/relay#-installation">build from source</a>.</p>
+      <div class="shot">
+        <div class="win" role="img" aria-label="relay main window: a .http file with a Login request, its response 200 OK in 184 ms with 2 of 2 checks passed">
+          <div class="win-side">
+            <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="row"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>auth.http</div>
+            <div class="row req on"><span class="verb post">POST</span>Login</div>
+            <div class="row req"><span class="verb get">GET</span>Current user</div>
+            <div class="row"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>pages.http</div>
+            <div class="row"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>content.http</div>
+          </div>
+          <div class="win-main">
+            <div class="win-bar"><span class="search">Jump to …<span>⌘K</span></span><span class="envchip"><i></i>staging</span></div>
+            <div class="panes">
+              <div class="pane editor">
+                <div class="reqhead"><b>### Login</b><span class="send">Send<span>⌘↵</span></span></div>
+<pre><span class="n">POST</span> <span class="v">{{baseUrl}}</span>/auth/login
+<span class="m">Content-Type:</span> application/json
+
+<span class="p">{</span>
+  <span class="k">"username"</span><span class="p">: </span><span class="s">"<span class="v">{{user}}</span>"</span><span class="p">,</span>
+  <span class="k">"password"</span><span class="p">: </span><span class="s">"<span class="v">{{password}}</span>"</span>
+<span class="p">}</span>
+
+<span class="m">&gt; {%</span>
+  client.test(<span class="s">"Token present"</span>, () =&gt;
+    client.assert(response.body.token));
+<span class="m">%}</span></pre>
+              </div>
+              <div class="pane response">
+                <div class="status"><span class="code">200</span><span class="time">184 ms<small>time</small></span><span class="checks"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>2/2 checks</span></div>
+                <div class="body"><pre><span class="p">{</span>
+  <span class="k">"token"</span><span class="p">: </span><span class="s">"eyJhbGciOi…"</span><span class="p">,</span>
+  <span class="k">"expiresIn"</span><span class="p">: </span><span class="n">3600</span><span class="p">,</span>
+  <span class="k">"user"</span><span class="p">: { </span><span class="k">"uid"</span><span class="p">: </span><span class="n">12</span><span class="p"> }</span>
+<span class="p">}</span></pre></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="works" aria-labelledby="works-title">
+    <div class="wrap">
+      <h2 id="works-title">Your files stay usable in the tools you already run</h2>
+      <ul class="chips" role="list">
+        <li>IntelliJ IDEA · PhpStorm</li>
+        <li>ijhttp CLI</li>
+        <li>httpYac (largely)</li>
+        <li>Kulala.nvim (largely)</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="features" id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow">Features</span>
+        <h2 class="h2" id="features-title">Everything a request needs. Nothing it doesn’t.</h2>
+      </div>
+      <ul class="grid" role="list">
+        <li class="card"><span class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16l14-8z"/></svg></span><h3>Send from the file</h3><p>Every request has a Send button and ⌘↵. Edit the text or switch to a form: the form changes only the bytes you edit, so comments and formatting stay.</p></li>
+        <li class="card"><span class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg></span><h3>Tests you can read</h3><p>Handlers with <code>client.test</code> run on every send. Status, timing and checks sit side by side, with history and a diff against an earlier response.</p></li>
+        <li class="card"><span class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v16l8-8zM13 4v16l8-8z"/></svg></span><h3>Run a file or a folder</h3><p>The runner sends requests in order with shared variables, shows progress live and exports JUnit. It also gives you the matching <code>relay run</code> command for CI.</p></li>
+        <li class="card"><span class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span><h3>Every value explained</h3><p>Hover a <code>{{variable}}</code> to see its value, its env file and what it overrides. Writing requests against a production environment ask first.</p></li>
+        <li class="card"><span class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg></span><h3>Docs from your API spec</h3><p>Point relay at an OpenAPI or Swagger file or URL for endpoint completion, field descriptions on hover and a schema check on every response.</p></li>
+        <li class="card"><span class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 10 3 2-3 2M12 14h5"/></svg></span><h3>One core, two front ends</h3><p>One Rust core runs app and CLI, checked against <code>ijhttp</code>. <code>relay .</code> opens the current folder in the app.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="cli" id="cli" aria-labelledby="cli-title">
+    <div class="wrap">
+      <div class="cli-copy">
+        <span class="eyebrow">Command line</span>
+        <h2 class="h2" id="cli-title">From your terminal to your pipeline.</h2>
+        <ul class="ticks" role="list">
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Same engine as the app: a test that passes on your Mac passes in CI.</span></li>
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>A single binary for macOS and Linux. No JDK, no Node.</span></li>
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Flags compatible with <code>ijhttp</code> where they overlap. Exit codes: 0 passed, 1 failed check, 2 transport, 3 parse or resolve.</span></li>
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>JUnit and versioned JSON output.</span></li>
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span>Non-interactive OAuth 2.0 grants in pipelines.</span></li>
+        </ul>
+        <p><a href="https://github.com/konradmichalik/relay/blob/main/docs/cli.md">CLI reference</a></p>
+      </div>
+      <div class="term">
+        <div class="term-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span>~/code/shop-api</span></div>
+<pre tabindex="0" role="region" aria-label="Example relay run output"><span class="d">$</span> relay run api/ --env staging
+
+<span class="w">auth.http</span>
+  <span class="g">✓</span> <span class="o">POST</span>   Login               200  184 ms  2/2
+  <span class="g">✓</span> <span class="g">GET</span>    Current user        200   96 ms  1/1
+<span class="w">pages.http</span>
+  <span class="g">✓</span> <span class="g">GET</span>    Load page tree      200  241 ms  3/3
+  <span class="r">✕</span> <span class="o">POST</span>   Create page         403   88 ms  0/2
+      <span class="r">expected response.status === 201</span>
+
+<span class="w">3 passed · 1 failed</span> <span class="d">· 0.6 s · exit 1</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="trust" id="trust" aria-labelledby="trust-title">
+    <div class="wrap">
+      <div class="trust-box">
+        <div class="head">
+          <span class="eyebrow">Our commitments</span>
+          <h2 class="h2" id="trust-title">Built so you never have to trust us.</h2>
+          <p>API clients have forced logins, paywalled storage and shut down. relay is designed so none of that can hurt you.</p>
+        </div>
+        <ul class="pledges" role="list">
+          <li><b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>No account, ever.</b><span>No login screen and nothing to sign up for.</span></li>
+          <li><b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Your files work without relay.</b><span>relay never writes anything into a .http file that IntelliJ cannot read.</span></li>
+          <li><b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Nothing moves behind a paywall later.</b><span>The runner and the CLI have no limits.</span></li>
+          <li><b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>No network calls you did not trigger.</b><span>No telemetry. The update check is opt-in.</span></li>
+          <li><b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>If relay stops, nothing is lost.</b><span>Your requests stay plain text in your repo.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <h2 class="h2" id="faq-title">Questions</h2>
+      <div class="qa">
+        <details open><summary>Do I need IntelliJ or PhpStorm?</summary><p>No. relay reads and writes the JetBrains HTTP Client format on its own. If you do use a JetBrains IDE, the same files keep working there.</p></details>
+        <details><summary>Can I import from Postman?</summary><p>Not yet. <code>relay import curl</code> turns a cURL command into a request. Files written for VS Code REST Client or httpYac open too, and <code>relay check</code> flags syntax the JetBrains dialect reads differently.</p></details>
+        <details><summary>Where are my secrets stored?</summary><p>In <code>http-client.private.env.json</code>, exactly like in IntelliJ. Keep that file out of Git. relay masks private values in output, reports and history.</p></details>
+        <details><summary>Is relay signed and notarised?</summary><p>Not in the first release. macOS blocks the first launch: open the app with right-click › Open. The <a href="https://github.com/konradmichalik/relay/blob/main/docs/app.md#known-limitations">known limitations</a> list the details.</p></details>
+        <details><summary>Does it run on Linux or Windows?</summary><p>The CLI runs on macOS and Linux. The app is macOS only for now (macOS 13 or later).</p></details>
+        <details><summary>What does it cost?</summary><p>relay is open source under the MIT license.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" aria-labelledby="cta-title">
+    <div class="wrap">
+      <img src="icon.png" alt="" width="64" height="64">
+      <h2 class="h2" id="cta-title">Open the folder you already have.</h2>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/konradmichalik/relay#-installation">Install relay</a>
+        <a class="btn btn-ghost" href="https://github.com/konradmichalik/relay"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.6 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.3.2 2.3.1 2.6.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>View on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span class="brand"><img src="icon.png" alt="" width="22" height="22">relay</span>
+    <span>MIT license</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/konradmichalik/relay">GitHub</a>
+      <a href="https://github.com/konradmichalik/relay/tree/main/docs">Documentation</a>
+      <a href="https://github.com/konradmichalik/relay/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/konradmichalik/relay/issues">Report an issue</a>
+    </nav>
+  </div>
+</footer>
+<script>
+(function () {
+  var btn = document.querySelector("[data-copy]");
+  if (!btn) return;
+  var label = btn.querySelector("[data-copy-label]");
+  var status = document.querySelector("[data-copy-status]");
+  var timer;
+  btn.addEventListener("click", function () {
+    var show = function (text) {
+      label.textContent = text;
+      status.textContent = text;
+      clearTimeout(timer);
+      timer = setTimeout(function () { label.textContent = "Copy"; status.textContent = ""; }, 1400);
+    };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(btn.dataset.copy).then(function () { show("Copied"); }, function () { show("Copy failed"); });
+    } else {
+      show("Copy failed");
+    }
+  });
+})();
+</script>
+</body>
+</html>
