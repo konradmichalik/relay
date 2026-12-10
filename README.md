@@ -9,6 +9,13 @@ A calm, fast client for `.http` files in the JetBrains HTTP Client dialect. rela
 > [!NOTE]
 > relay is a prototype in beta. Expect rough edges and changes between releases.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.png">
+    <img src="docs/images/app-light.png" width="680" alt="The relay app showing catalog.http with the List books request and its 200 response, a passed check and the matching API spec operation">
+  </picture>
+</p>
+
 ## ✨ Features
 
 - **CLI:** `run`, `send`, `check` and `import` for `.http` files, JUnit and JSON reports, `ijhttp`-compatible exit codes, response checks against an OpenAPI spec ([CLI reference](docs/cli.md))
