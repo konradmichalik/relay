@@ -150,7 +150,38 @@ export class AppState {
     }
   }
 
+  /**
+   * Opens `root`, or the folder picked in the dialog. Another folder closes every tab, so tabs
+   * with unsaved edits ask first, like closing one of them does.
+   */
   async openFolder(root?: string): Promise<void> {
+    if (!this.tabs.tabs.some(isDirty)) {
+      return this.openFolderNow(root);
+    }
+    this.toasts.show({
+      tone: 'warn',
+      title: t('workspace.unsaved.title'),
+      message: t('workspace.unsaved.message'),
+      actions: [
+        {
+          label: t('workspace.unsaved.save'),
+          primary: true,
+          run: async () => {
+            for (const tab of this.tabs.tabs.filter(isDirty)) {
+              await this.tabs.save(tab.path);
+            }
+            // A save conflict keeps its tab dirty with its own toast; the folder stays open.
+            if (!this.tabs.tabs.some(isDirty)) {
+              await this.openFolderNow(root);
+            }
+          },
+        },
+        { label: t('workspace.unsaved.discard'), run: () => void this.openFolderNow(root) },
+      ],
+    });
+  }
+
+  private async openFolderNow(root?: string): Promise<void> {
     const opened = root === undefined ? await this.workspace.pickAndOpen() : await this.workspace.open(root);
     if (opened) {
       this.tabs.reset();
