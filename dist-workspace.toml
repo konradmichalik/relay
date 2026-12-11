@@ -24,6 +24,5 @@ tag-namespace = "cli"
 formula = "relay"
 # Tap that receives the formula (`brew install konradmichalik/tap/relay`)
 tap = "konradmichalik/homebrew-tap"
-# TODO(owner): add the HOMEBREW_TAP_TOKEN secret (write access to the tap), then enable this line
-# and run `dist generate` so cli-release.yml gets the publish-homebrew-formula job.
-# publish-jobs = ["homebrew"]
+# Pushes the formula to the tap; needs the HOMEBREW_TAP_TOKEN secret (write access to the tap)
+publish-jobs = ["homebrew"]

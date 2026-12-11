@@ -394,7 +394,7 @@ Error kinds (stable identifiers, used in JSON output and GUI states). The prefix
 | `ci.yml` | PR, main | fmt, clippy, nextest (macOS, Linux), cargo-deny, conformance against golden outputs |
 | `conformance-upstream.yml` | weekly | fresh `ijhttp` run (request and CLI cases), opens an issue on differences |
 | `bench.yml` | main, manual | criterion + hyperfine, results as artifact |
-| `release-cli.yml` | tag `cli-v*` | cargo-dist build, checksums, Homebrew formula PR |
+| `cli-release.yml` | tag `cli/v*` | cargo-dist build, checksums, formula pushed to the tap |
 | `app.yml` | PR touching `app/` (from M2) | lint, typecheck, Playwright against the dev server, `tauri-driver` smoke test on Linux, i18n key check |
 | `app-release.yml` | tag `app-v*` (from M4) | universal build, DMG and zip on the GitHub release; signing, notarisation and the cask update once available |
 
