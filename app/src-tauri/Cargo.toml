@@ -33,3 +33,7 @@ tempfile = "3.27.0"
 
 [lints]
 workspace = true
+
+# dist would build the whole workspace, including this Tauri crate, on every release target.
+[package.metadata.dist]
+dist = false
