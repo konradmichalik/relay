@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-11)
 
 First release: the `relay` CLI and the macOS app, both on one Rust core, verified against `ijhttp` 2025.2 (see `conformance/README.md`).
 
