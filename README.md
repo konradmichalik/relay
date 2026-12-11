@@ -38,37 +38,13 @@ relay runs the request files already in your repository as they are: no import, 
 
 - CLI: macOS or Linux
 - App: macOS 13 or later
-- To build from source: Rust (the toolchain is pinned in `rust-toolchain.toml`), plus Node.js with npm for the app
-
-### From source
-
-```bash
-git clone https://github.com/konradmichalik/relay.git
-cd relay
-cargo install --locked --path crates/relay-cli
-```
-
-To build the app as well:
-
-```bash
-cd app
-npm ci
-npm run tauri -- build --bundles app    # target/release/bundle/macos/relay.app
-```
-
-The bundle contains the CLI. Settings › Terminal links it to `/usr/local/bin/relay`.
 
 ### Homebrew
-
-Not released yet. From the first release on: the CLI as a formula, the app as a cask that depends on it.
 
 ```bash
 brew install konradmichalik/tap/relay
 brew install --cask konradmichalik/tap/relay-app
 ```
-
-> [!IMPORTANT]
-> The first app release is not signed or notarised. macOS blocks the first launch: open the app with right-click › Open ([known limitations](docs/app.md#known-limitations)).
 
 ## 🚀 Quick start
 
@@ -125,16 +101,12 @@ Add `--spec openapi.yaml` to `relay run` to compare every response with the spec
 | [`docs/spec.md`](docs/spec.md) | How OpenAPI and Swagger specs are detected, loaded and checked, and where the checks stop |
 | [`docs/script-api.md`](docs/script-api.md) | Which members of the JetBrains script API relay implements, and what it does with the rest |
 | [`docs/output-schema.md`](docs/output-schema.md) | JSON report format (`--json`, `--report json`) |
-| [`docs/benchmarks.md`](docs/benchmarks.md) | Baseline timings against the performance budget |
-| [`docs/concept.md`](docs/concept.md) | Product concept, UX, trust model |
-| [`docs/implementation.md`](docs/implementation.md) | Decisions, milestones, deviations from the concept |
 | [`docs/ipc.md`](docs/ipc.md) | Contract between the app's frontend and its Rust backend |
-| [`CHANGELOG.md`](CHANGELOG.md) | Release notes |
 | [`conformance/README.md`](conformance/README.md) | How relay is compared against `ijhttp` |
 
 ## 🧑‍💻 Contributing
 
-Build, test and lint commands, the code layout and the commit format are in [`AGENTS.md`](AGENTS.md). Fixtures are synthetic: never copy `.http` or env files from client projects into the repository.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for building from source, tests and the commit format.
 
 ## 💎 Credits
 
