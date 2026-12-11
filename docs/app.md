@@ -128,6 +128,6 @@ relay completions zsh > ~/.zfunc/_relay
 
 ## Known limitations
 
-- The 0.1 app is not signed or notarised. macOS blocks the first launch; open it with right-click › Open, or remove the quarantine flag with `xattr -dr com.apple.quarantine /Applications/relay.app`.
+- The app is not signed or notarised, and will not be. macOS blocks the first launch of a downloaded copy; open it with right-click › Open, or remove the quarantine flag with `xattr -dr com.apple.quarantine /Applications/relay.app`. The Homebrew cask removes the flag on install.
 - macOS only. The core and CLI run on Linux, the app is not built for it yet.
 - Quitting from the Dock, with an Apple Event or at logout does not ask about unsaved edits. Quit (⌘Q) and the window's close button do.

@@ -46,6 +46,9 @@ brew install konradmichalik/tap/relay
 brew install --cask konradmichalik/tap/relay-app
 ```
 
+> [!NOTE]
+> The app is not signed or notarised. The cask removes the quarantine flag. For a downloaded copy, open the app the first time with right-click › Open ([known limitations](docs/app.md#known-limitations)).
+
 ## 🚀 Quick start
 
 Put a request in a `.http` file, with a check on the response:

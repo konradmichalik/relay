@@ -215,7 +215,7 @@ Moved out of M0 compared with 1.2: baseline benchmarks (now M1-14), Digest auth 
 - [x] **M4-02** Command palette (⌘K) with requests, commands, variables.
 - [x] **M4-03** First-launch window, "install command line tool" (skipped when a Homebrew install exists).
 - [x] **M4-04** Accessibility pass: keyboard-only, VoiceOver, contrast in all themes, no information by colour alone.
-- [x] **M4-05** Signing and notarisation, opt-in update check, Homebrew cask that depends on the formula (D14).
+- [x] **M4-05** Opt-in update check, Homebrew cask that depends on the formula (D14).
 - [ ] **M4-06** README, docs site (optional), screenshots, release notes.
 
 ### After 0.1
@@ -396,7 +396,7 @@ Error kinds (stable identifiers, used in JSON output and GUI states). The prefix
 | `bench.yml` | main, manual | criterion + hyperfine, results as artifact |
 | `cli-release.yml` | tag `cli/v*` | cargo-dist build, checksums, formula pushed to the tap |
 | `app.yml` | PR touching `app/` (from M2) | lint, typecheck, Playwright against the dev server, `tauri-driver` smoke test on Linux, i18n key check |
-| `app-release.yml` | tag `app-v*` (from M4) | universal build, DMG and zip on the GitHub release; signing, notarisation and the cask update once available |
+| `app-release.yml` | tag `app-v*` (from M4) | universal build, DMG and zip on the GitHub release; the cask update once the tap token exists. Never signed or notarised |
 
 Shared steps can reuse existing reusable GitHub Actions workflows where they fit.
 
@@ -532,6 +532,7 @@ Entries as `date · area · deviation · reason`; folded back into the concept a
 - 2026-11-13 · Block header, one line each · The result and Send chips float at the end of the first line of the block (title or comment) and the spec route at the end of the request line, so a header never needs a line of its own and the active block stays one surface; the rows between lines of the earlier layout did not take its tint. Up to 24 characters of the first line the chips show in full, up to 43 they shorten (the status without time and count, Send as icon and shortcut, `data-tier`), beyond that they move to the request line. The route takes what the request line and the chips leave and is cut with an ellipsis, down to nothing; `.cm-content` has `min-width: 0` so a header can never widen the pane. The widths assume the monospace editor font (`ch`). · Owner review of the app on a real project.
 - 2026-11-13 · Opening a large project · The file watcher is built on a thread of its own after the workspace is returned, with a rescan when it is ready, and only once per workspace (`claim_watcher`). Building it walks every folder below the root, `vendor`, `node_modules` and `var` included, which `scan` skips: 424 ms for 100,000 files in those folders (synthetic tree, warm cache), more on a cold cache or in a bigger project, and the folder did not show until it was done. · Owner report: five seconds of nothing after clicking a recent TYPO3 project. The cause is derived from the code and that measurement, not yet confirmed on the project itself.
 - 2026-11-13 · Board comparison, decisions · (1) The Send button stays 24 px, the board's 26 px does not fit the editor line. (2) The trust banner stays, a non-blocking banner under the toolbar; the boards show none. (3) The environment stays in the toolbar and the status bar for now (first review F5 wanted one place; revisit after use). The board "Implemented state" carries these decisions and the list of deliberate differences. · Owner decisions after the board comparison.
+- 2026-12-11 · No signing (M4-05) · The app is never signed or notarised: there is no Apple Developer membership and none is planned. This replaces "signing and notarisation" in M4-05 and concept §14. The cask clears the quarantine flag in `postflight` like the other casks in the tap. Homebrew 7 audits Gatekeeper signing only for the official tap (`cask/audit.rb`), so an unsigned cask in `konradmichalik/tap` installs. A test install of a locally built DMG succeeded; Gatekeeper was off on that machine, so the first-launch block itself is unverified.
 
 ---
 

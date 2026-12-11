@@ -1,5 +1,5 @@
 # Builds the macOS app as a universal bundle and DMG and attaches both to a GitHub release.
-# Releases are not signed or notarised yet (no Apple Developer membership); see docs/app.md.
+# Releases are not signed or notarised and will not be (no Apple Developer membership); see docs/app.md.
 name: App release
 
 on:

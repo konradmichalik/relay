@@ -37,7 +37,7 @@ First release: the `relay` CLI and the macOS app, both on one Rust core, verifie
 
 ### Known limitations
 
-- The app is not signed or notarised; open it the first time with right-click › Open
+- The app is not signed or notarised, and will not be; open a downloaded copy the first time with right-click › Open. The Homebrew cask removes the quarantine flag
 - The app is macOS only
 - Quitting from the Dock, with an Apple Event or at logout does not ask about unsaved edits
 - Interactive OAuth flows, importing Postman, HAR and Insomnia files, and other protocols come later
