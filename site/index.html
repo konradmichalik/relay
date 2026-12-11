@@ -163,7 +163,7 @@
         <details open><summary>Do I need IntelliJ or PhpStorm?</summary><p>No. relay reads and writes the JetBrains HTTP Client format on its own. If you do use a JetBrains IDE, the same files keep working there.</p></details>
         <details><summary>Can I import from Postman?</summary><p>Not yet. <code>relay import curl</code> turns a cURL command into a request. Files written for VS Code REST Client or httpYac open too, and <code>relay check</code> flags syntax the JetBrains dialect reads differently.</p></details>
         <details><summary>Where are my secrets stored?</summary><p>In <code>http-client.private.env.json</code>, exactly like in IntelliJ. Keep that file out of Git. relay masks private values in output, reports and history.</p></details>
-        <details><summary>Is relay signed and notarised?</summary><p>Not in the first release. macOS blocks the first launch: open the app with right-click › Open. The <a href="https://github.com/konradmichalik/relay/blob/main/docs/app.md#known-limitations">known limitations</a> list the details.</p></details>
+        <details><summary>Is relay signed and notarised?</summary><p>No, and it will not be. macOS blocks the first launch of a downloaded copy: open the app with right-click › Open. The Homebrew cask removes the quarantine flag on install. The <a href="https://github.com/konradmichalik/relay/blob/main/docs/app.md#known-limitations">known limitations</a> list the details.</p></details>
         <details><summary>Does it run on Linux or Windows?</summary><p>The CLI runs on macOS and Linux. The app is macOS only for now (macOS 13 or later).</p></details>
         <details><summary>What does it cost?</summary><p>relay is open source under the MIT license.</p></details>
       </div>

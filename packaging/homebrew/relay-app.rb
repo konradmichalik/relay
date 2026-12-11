@@ -11,9 +11,15 @@ cask "relay-app" do
 
   # The CLI comes from the formula; the cask never links the CLI bundled in the app.
   depends_on formula: "konradmichalik/tap/relay"
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "relay.app"
+
+  # The app is not signed or notarised; without this macOS blocks the first launch.
+  postflight do
+    system_command "/usr/bin/xattr",
+                   args: ["-cr", "#{appdir}/relay.app"]
+  end
 
   zap trash: [
     "~/Library/Application Support/io.github.konradmichalik.relay",
