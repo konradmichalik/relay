@@ -78,6 +78,31 @@ Measured on 2026-11-12, same machine, criterion in the release profile (commit `
 - The spec is the generator of the index bench with 100 paths; the schema is one component with nine string properties and a `$ref` to a second component. The first number excludes loading and dropping the spec (`iter_batched`).
 - Compiled validators are cached in the `Spec` per schema location and direction (`spec/validators.rs`), so the cache lives as long as the run (CLI) or the spec in the app's state. Bundling, translating and compiling take about 90 % of a first check; larger schemas shift the share further. `spec::validate::tests` proves with a counter that a second response of an operation does not compile again.
 
+## Re-run before 0.1
+
+| | |
+|---|---|
+| Date | 2026-12-11 |
+| Commit | `a14df27` |
+| Machine | Apple M4 Pro, macOS 27.0.1, rustc 1.92.0, release profile |
+| Load | Not idle: Spotlight indexing, a browser and OrbStack ran, load average 5 to 12 |
+
+| Measurement | 2026-11-10 | 2026-12-11 | Concept §10 target |
+|---|---|---|---|
+| `relay --version` (mean, 100 runs) | 6.0 ms | 7.5 ± 3.5 ms | < 20 ms |
+| Parse a 1,000-line `.http` file | 151 µs | 116 µs | < 5 ms |
+| Resolve one request with 21 variables | 8.1 µs | 10.9 µs | none |
+| Response handler (`client.test`, 2 KB JSON) | 644 µs | 786 µs | < 2 ms |
+| `HttpEngine` GET against the echo server | 845 µs | 91 µs | none |
+| Raw hyper round trip | 164 µs | 88 µs | none |
+| `relay run fixtures/project` (31 requests, mean) | 38.8 ms | 67.9 ± 25.0 ms | none |
+| curl, one process (`--next`) | 25.4 ms | 16.0 ms | none |
+| Overhead per request, `relay run` vs. one curl process | 0.43 ms | (67.9 − 16.0) / 31 = 1.7 ms | < 5 ms |
+| `ijhttp` on the same files (5 runs) | 4.72 s | 4.07 s | none |
+| Spec index, 5 MB JSON / YAML | | 43.7 ms / 101.9 ms | none |
+
+All targets with a budget are met. The load was higher than in the first run, so the `relay run` mean (min 36.8 ms, max 156.6 ms) and the per-request overhead are upper bounds. The engine and raw hyper numbers are far below the first run. The cause is not analysed, so do not compare them across the two runs. Still not regression baselines: repeat on an idle machine for that.
+
 ## Reproduce
 
 ```bash
