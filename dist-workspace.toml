@@ -24,5 +24,7 @@ tag-namespace = "cli"
 formula = "relay"
 # Tap that receives the formula (`brew install konradmichalik/tap/relay`)
 tap = "konradmichalik/homebrew-tap"
+# Build only relay-cli (`--package`) instead of `--workspace`: the workspace holds the Tauri app, which needs GTK on Linux
+precise-builds = true
 # Pushes the formula to the tap; needs the HOMEBREW_TAP_TOKEN secret (write access to the tap)
 publish-jobs = ["homebrew"]
